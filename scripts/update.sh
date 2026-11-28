@@ -377,6 +377,9 @@ UP_ERR=$(docker compose up -d 2>&1 >/dev/null) || {
   STACK_NOTE="; the rest of the stack (OpenVAS) is still starting: ${WHY:-no reason given}"
   say "the Sentinel is updated; the rest of the stack did not come up yet (${WHY:-no reason given}): OpenVAS work waits until gvmd is ready"
 }
+# The deploy record of the Greenbone images now running (version, license, registry digest): scripts/greenbone-record.sh, never fatal. Guarded: an
+# older checkout has no such file.
+[ ! -f scripts/greenbone-record.sh ] || sh scripts/greenbone-record.sh || true
 ctl report 'done' --phase finished --detail "running $TARGET$STACK_NOTE" --from "$CURRENT" --to "$TARGET" 2>/dev/null || true
 RESULT=updated
 DETAIL="updated $CURRENT -> $TARGET$PULL_NOTE$STACK_NOTE"
