@@ -148,12 +148,11 @@ class ComposeTests(unittest.TestCase):
             self.assertIn(needle, smoke)
 
     def test_the_sentinel_container_carries_the_seccomp_profile_chromiums_sandbox_needs(self):
-        # Playwright's profile, vendored unchanged (its hash is the one THIRD-PARTY-style note in docker-compose.yml names), on the sentinel service
-        # only: the browser runs there and nowhere else, so no other service is loosened.
+        # Docker's default profile plus Playwright's user namespace rule, on the sentinel service only: the browser runs there and nowhere else, so no
+        # other service is loosened.
         profile = os.path.join(ROOT, 'config', 'seccomp', 'playwright-chromium.json')
         with open(profile, 'rb') as handle:
             raw = handle.read()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), 'cc3e61cabda6bbc1e53e54d27ba4d55a9d3be829b6dd1a596f4a7b31b1cc7849')
         body = json.loads(raw)
         self.assertEqual(body['defaultAction'], 'SCMP_ACT_ERRNO')
         allowed = {name for rule in body['syscalls'] if rule['action'] == 'SCMP_ACT_ALLOW' for name in rule['names']}
@@ -188,7 +187,6 @@ class ComposeTests(unittest.TestCase):
         self.assertIn('ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers', dockerfile)
         self.assertIn('runuser -u sentinel', dockerfile.split('playwright install')[1].split('# bbot (GPLv3')[0])  # launched as the run-time user too
         self.assertLess(dockerfile.index('playwright install'), dockerfile.index('USER sentinel'))  # installed as root, run as the account
-        self.assertIn(f'v{pin.group(1)}', text('docker-compose.yml'))  # the vendored profile is the one of the pinned release
 
     def test_the_entrypoint_does_not_refresh_templates_unless_asked(self):
         with open(os.path.join(ROOT, 'docker-entrypoint.sh')) as handle:
@@ -444,6 +442,46 @@ class GreenboneTagTests(unittest.TestCase):
         out = self.check()
         self.assertEqual(out.returncode, 1)
         self.assertIn('pinned by digest', out.stderr)
+
+
+class SeccompProfileTests(unittest.TestCase):
+    """cvENGINE issue #898: a profile older than the syscalls runc and libpathrs use while starting a container (openat2, close_range, statx, the new
+    mount API, pidfd_*) made runc 1.5 crash before the container started. The profile keeps every rule of Docker's current default unchanged, with
+    its default action and errno, and adds only Chromium's user namespace rule."""
+
+    # Vendored unchanged as config/seccomp/moby-default.json, fetched 2026-11-28.
+    MOBY_SOURCE = 'https://github.com/moby/profiles/blob/9ee3204f0d0cfa19ca2c6a7b0fcf5a2b353954ae/seccomp/default.json'
+    MOBY_DATE = '2026-11-10'
+    MOBY_SHA256 = '3320527d4568265ac97a077609b1bfd4cfd0d789eeb9239b7e094b1526675406'
+    CHROMIUM_RULE = {'names': ['clone', 'setns', 'unshare'], 'action': 'SCMP_ACT_ALLOW'}
+
+    def load(self, name):
+        with open(os.path.join(ROOT, 'config', 'seccomp', name), 'rb') as handle:
+            return handle.read()
+
+    def test_the_vendored_default_is_the_named_upstream_file(self):
+        self.assertEqual(hashlib.sha256(self.load('moby-default.json')).hexdigest(), self.MOBY_SHA256)
+        self.assertIn('9ee3204f', text('docker-compose.yml'))
+        self.assertIn(self.MOBY_DATE, text('docker-compose.yml'))
+
+    def test_the_profile_is_a_superset_of_dockers_default(self):
+        profile, moby = json.loads(self.load('playwright-chromium.json')), json.loads(self.load('moby-default.json'))
+        for key in ('defaultAction', 'defaultErrnoRet', 'archMap'):
+            self.assertEqual(profile.get(key), moby.get(key), key)
+        self.assertEqual(profile['defaultErrnoRet'], 1)  # EPERM, as Docker; not ENOSYS
+
+        def allowed(data):
+            return {name for rule in data['syscalls'] if rule['action'] == 'SCMP_ACT_ALLOW' for name in rule['names']}
+        missing = allowed(moby) - allowed(profile)
+        self.assertEqual(missing, set(), f'syscalls Docker allows that this profile does not: {sorted(missing)}')
+        rest = list(profile['syscalls'])
+        for rule in moby['syscalls']:
+            self.assertIn(rule, rest)  # each upstream rule verbatim, conditions (caps, arches, args, errnoRet) included
+            rest.remove(rule)
+        self.assertEqual([{k: v for k, v in r.items() if k != 'comment'} for r in rest], [self.CHROMIUM_RULE])
+        for name in ('openat2', 'close_range', 'statx', 'pidfd_open', 'pidfd_send_signal', 'faccessat2', 'epoll_pwait2', 'landlock_create_ruleset',
+                     'name_to_handle_at', 'clone', 'setns', 'unshare'):
+            self.assertIn(name, allowed(profile), name)
 
 
 if __name__ == '__main__':
