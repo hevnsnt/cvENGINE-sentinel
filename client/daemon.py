@@ -241,11 +241,20 @@ def runnable_kinds():
 
 _shot_state = {'blocked': None}
 SHOT_RECHECK_SECONDS = 600  # a failed sandbox proof is tried again this often, so a host fixed in the meantime takes screenshots again
+SHOT_UNPROVEN = "Chromium's sandbox has not been proved yet on this Sentinel"
 
 
 def shot_blocked_reason():
-    """Why this Sentinel takes no screenshot work (its browser sandbox could not start), or None."""
+    """Why this Sentinel takes no screenshot work (its browser sandbox could not start, or has not been proved yet), or None."""
     return _shot_state['blocked']
+
+
+def hold_screenshots_until_proven():
+    """Called once at process start, before the first enrolment or registration: ``web_screenshot`` is not declared until the start check
+    (``Daemon._check_screenshot_sandbox``) has seen Chromium's sandbox engage, so a server is never told about a kind this Sentinel cannot run yet.
+    The other kinds are declared and run meanwhile."""
+    if shot.available():
+        _shot_state['blocked'] = SHOT_UNPROVEN
 
 
 def declared_kinds():
@@ -506,17 +515,19 @@ class Daemon:
 
     def _check_screenshot_sandbox(self):
         """Start the screenshot browser once and say whether Chromium's sandbox engaged. A task proves it again before it opens any page; this says early,
-        in the log, what that proof will find, and while it fails ``web_screenshot`` is neither declared nor polled for (``runnable_kinds``): the work stays
-        due or goes to another Sentinel. A failing proof is repeated every ``SHOT_RECHECK_SECONDS``, so fixing the host brings screenshots back."""
+        in the log, what that proof will find, and until it passes ``web_screenshot`` is neither declared nor polled for (``runnable_kinds``): the work
+        stays due or goes to another Sentinel, and every other kind runs as usual. A proof that fails, or that could not finish, is repeated every
+        ``SHOT_RECHECK_SECONDS``, so fixing the host brings screenshots back."""
         while not self.stop_event.is_set():
             try:
                 engaged, reason, version = shot.sandbox_probe()
-            except Exception:  # noqa: BLE001 - a log line must never stop a Sentinel
+            except Exception as exc:  # noqa: BLE001 - a failed check must never stop a Sentinel; it keeps screenshots off and is tried again
                 logger.exception('the screenshot sandbox check could not run')
-                return
+                engaged, reason, version = None, f'the check could not run ({type(exc).__name__})', ''
             if engaged is True:
                 if _shot_state['blocked']:
-                    logger.info('screenshots: the sandbox starts now; taking screenshot work again')
+                    logger.info('screenshots: the sandbox starts now; taking screenshot work')
+                    self._register_pending = True  # the next heartbeat declares web_screenshot
                 _shot_state['blocked'] = None
                 logger.info("screenshots: Chromium %s runs inside its sandbox", version or '(version unknown)')
                 return
@@ -524,9 +535,9 @@ class Daemon:
                 _shot_state['blocked'] = reason or "Chromium's sandbox could not start"
                 logger.error('screenshots stay off on this Sentinel until its sandbox can start: %s', reason)
             else:
-                logger.warning('the screenshot sandbox check did not finish: %s', reason)
-                return
-            self._register_pending = True  # the next heartbeat tells the server web_screenshot is no longer declared
+                _shot_state['blocked'] = f"{SHOT_UNPROVEN}: {reason or 'the check did not finish'}"
+                logger.warning('the screenshot sandbox check did not finish; screenshots stay off until it does: %s', reason)
+            self._register_pending = True  # the next heartbeat tells the server web_screenshot is not declared
             if self.stop_event.wait(SHOT_RECHECK_SECONDS):
                 return
 
