@@ -11,3 +11,8 @@ dist/
 .deployed-commit.tmp
 .update-no-target
 docker-compose.override.yml
+# the deploy record of the Greenbone images (scripts/greenbone-record.sh)
+greenbone-images.json
+greenbone-images.json.tmp
+greenbone-images.log
+greenbone-images.log.tmp

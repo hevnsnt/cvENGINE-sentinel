@@ -699,6 +699,11 @@ compose file.
   update leaves the images this machine has and does not fail the update. To move a stack to the current `stable` by
   hand: `docker compose pull && docker compose up -d`. `./scripts/greenbone-tags.sh` checks that every tag
   `docker-compose.yml` names exists in the registry (`ok` with the digest it points to now, or `MISSING`; exit 1).
+- Every update and every feed refresh records which Greenbone images run (`scripts/greenbone-record.sh`):
+  `greenbone-images.json` in the checkout holds, for each Greenbone image, its registry digest and the version, license,
+  source revision and feed version Greenbone stamps into the image's labels, and `greenbone-images.log` keeps one line
+  per run. The Sentinel never builds or changes these images; it runs them as Greenbone publishes them. Run the script
+  by hand to record the current state at any time.
 
 ## Updates
 
