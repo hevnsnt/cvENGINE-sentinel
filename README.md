@@ -55,6 +55,10 @@ checkout in `/opt/cvengine-sentinel` owned by that user, and runs `setup.sh`, `d
 that user. Nothing is owned by root and nothing runs as root by default, so you do not clone into `/root` and run a
 Sentinel from there (a checkout under `/root` can never be handed to another user: a non-root user cannot enter `/root`).
 
+A full Sentinel also runs OpenVAS. OpenVAS components are downloaded directly from Greenbone and are licensed to you by Greenbone and its contributors. Each Greenbone image and the Community Feed come from
+Greenbone's registry (`registry.community.greenbone.net`) straight to this machine, never through a cvENGINE or FieldCraft
+host; see [OpenVAS](#openvas).
+
 1. In your cvENGINE instance, open **Scanners**, then its **Sentinels** tab (`/cve/sentinels/`). Under **Provision a
    Sentinel** pick the scope, **Where it runs** (external or internal) and **Size** (full or light, see
    [Full or light](#full-or-light)), then click **Provision**. Copy the one-time blob (or the command the page shows,
@@ -699,11 +703,12 @@ compose file.
   update leaves the images this machine has and does not fail the update. To move a stack to the current `stable` by
   hand: `docker compose pull && docker compose up -d`. `./scripts/greenbone-tags.sh` checks that every tag
   `docker-compose.yml` names exists in the registry (`ok` with the digest it points to now, or `MISSING`; exit 1).
-- Every update and every feed refresh records which Greenbone images run (`scripts/greenbone-record.sh`):
-  `greenbone-images.json` in the checkout holds, for each Greenbone image, its registry digest and the version, license,
-  source revision and feed version Greenbone stamps into the image's labels, and `greenbone-images.log` keeps one line
-  per run. The Sentinel never builds or changes these images; it runs them as Greenbone publishes them. Run the script
-  by hand to record the current state at any time.
+- Every install, update and feed refresh records which Greenbone images run (`scripts/greenbone-record.sh`):
+  `greenbone-images.json` in the checkout is an append-only record, one dated JSON object per line (JSON Lines). Each
+  run appends a line holding the time, the Sentinel commit and, for each Greenbone image, its registry digest and the
+  version, license, source revision and feed version Greenbone stamps into the image's labels. Earlier lines are never
+  rewritten, trimmed or removed. The Sentinel never builds or changes these images; it runs them as Greenbone publishes
+  them. Run the script by hand to record the current state at any time.
 
 ## Updates
 
