@@ -1,6 +1,6 @@
 """scripts/greenbone-record.sh in a temporary checkout with a stand-in `docker`: it proves the record names every Greenbone image of the stack with
 its registry digest and the version and license labels, escapes what a label holds, marks an image this machine lacks, ignores other images,
-appends one log line per run, keeps the log bounded, and never fails."""
+appends one dated line per run without rewriting the earlier ones, and never fails."""
 import json
 import os
 import shutil
@@ -62,9 +62,12 @@ class GreenboneRecordTests(unittest.TestCase):
     def run_script(self, **env):
         return subprocess.run(['sh', 'scripts/greenbone-record.sh'], cwd=self.checkout, env={**self.env, **env}, capture_output=True, text=True, timeout=60)
 
-    def record(self):
+    def lines(self):
         with open(os.path.join(self.checkout, 'greenbone-images.json')) as fh:
-            return json.load(fh)
+            return fh.read().splitlines()
+
+    def record(self):
+        return json.loads(self.lines()[-1])
 
     def test_records_version_license_and_digest_of_each_greenbone_image(self):
         gvmd, feed, missing = f'{REG}/gvmd:stable', f'{REG}/vulnerability-tests:community', f'{REG}/ospd-openvas:stable'
@@ -88,16 +91,42 @@ class GreenboneRecordTests(unittest.TestCase):
         self.assertTrue(by_image[missing]['missing'])
         self.assertEqual(rec['registry'], 'registry.community.greenbone.net')
 
-    def test_log_gets_a_line_per_run_and_stays_bounded(self):
-        self.images(f'{REG}/gvmd:stable')
-        self.image(f'{REG}/gvmd:stable', 'sha256:aaa')
-        for _ in range(4):
-            self.assertEqual(self.run_script(RECORD_LOG_LINES='3').returncode, 0)
-        with open(os.path.join(self.checkout, 'greenbone-images.log')) as fh:
-            lines = fh.read().splitlines()
-        self.assertEqual(len(lines), 3)
-        for line in lines:
-            json.loads(line)
+    def test_each_run_appends_a_dated_line_and_never_rewrites_earlier_ones(self):
+        ref = f'{REG}/gvmd:stable'
+        self.images(ref)
+        self.image(ref, 'sha256:aaa', **{'org.opencontainers.image.version': 'v1'})
+        path = os.path.join(self.checkout, 'greenbone-images.json')
+        # a record an earlier version wrote (one object, its last line cut short by an interrupted run) stays byte for byte
+        older = '{"recorded_at": "2026-01-01T00:00:00Z", "images": []}'
+        with open(path, 'w') as fh:
+            fh.write(older)
+        seen = []
+        for version in ('v1', 'v2', 'v3', 'v4', 'v5'):
+            with open(os.path.join(self.state, ref.replace('/', '_').replace(':', '_'), 'org.opencontainers.image.version'), 'w') as fh:
+                fh.write(version + '\n')
+            self.assertEqual(self.run_script(RECORD_LOG_LINES='2').returncode, 0)  # the old trim knob is ignored
+            with open(path) as fh:
+                now = fh.read()
+            self.assertTrue(now.startswith(''.join(seen) or older), 'an earlier line was rewritten')
+            seen = [line + '\n' for line in now.splitlines()]
+        lines = self.lines()
+        self.assertEqual(lines[0], older)
+        self.assertEqual(len(lines), 6)
+        recs = [json.loads(line) for line in lines[1:]]
+        self.assertEqual([r['images'][0]['version'] for r in recs], ['v1', 'v2', 'v3', 'v4', 'v5'])
+        for r in recs:
+            self.assertRegex(r['recorded_at'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
+        self.assertFalse(os.path.exists(os.path.join(self.checkout, 'greenbone-images.log')))
+
+    def test_script_only_appends_to_the_record(self):
+        with open(os.path.join(ROOT, 'scripts', 'greenbone-record.sh')) as fh:
+            code = [line for line in fh.read().splitlines() if not line.lstrip().startswith('#')]
+        writes = [line for line in code if '$OUT' in line and '>' in line]
+        self.assertTrue(writes)
+        for line in writes:
+            self.assertNotRegex(line.replace('>>', '').replace('2>/dev/null', ''), r'>', line)  # never a truncating `>` on the record
+        self.assertNotIn('mv ', '\n'.join(code))
+        self.assertNotIn('tail -n', '\n'.join(code))
 
     def test_no_openvas_profile_records_no_image_and_never_fails(self):
         self.images('cvengine-sentinel-local', 'redis:7')

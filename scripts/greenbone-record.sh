@@ -4,8 +4,9 @@
 # version that Greenbone stamps into the image's OCI labels. The record is the deploy audit note the Greenbone terms review asks for: which
 # unmodified Greenbone image, at which version and under which license, ran here and since when.
 #
-#   greenbone-images.json  the current record (replaced on each run), one JSON object
-#   greenbone-images.log   one line per run, appended (the newest RECORD_LOG_LINES lines are kept)
+#   greenbone-images.json  append-only: one dated JSON object per line (JSON Lines), one line appended per run. Earlier lines are never
+#                          rewritten, trimmed or removed, so the file is the full history of which image ran here and since when. A file an
+#                          older version wrote (one object on one line) is simply the first line of that history.
 #
 # Unmodified: the Sentinel never builds a Greenbone image (no `build:` for them in docker-compose.yml); each one is pulled as published, and the
 # digest recorded is the registry's own (RepoDigests), so the record shows the exact image Greenbone published. A service whose image this
@@ -17,8 +18,6 @@ set -u
 cd "$(dirname "$0")/.." || exit 0
 REGISTRY=registry.community.greenbone.net
 OUT=${GREENBONE_RECORD_FILE:-greenbone-images.json}
-LOG=${GREENBONE_RECORD_LOG:-greenbone-images.log}
-RECORD_LOG_LINES=${RECORD_LOG_LINES:-2000}
 
 command -v docker >/dev/null 2>&1 || exit 0
 # the images of the services this stack runs (the openvas profile adds the Greenbone ones); every Greenbone reference once
@@ -46,9 +45,8 @@ done
 
 COMMIT=$(git rev-parse --short=12 HEAD 2>/dev/null || true)
 RECORD="{\"recorded_at\": \"$NOW\", \"sentinel_commit\": $(js "$COMMIT"), \"registry\": \"$REGISTRY\", \"images\": [${ENTRIES}]}"
-printf '%s\n' "$RECORD" > "$OUT.tmp" && mv "$OUT.tmp" "$OUT" || { rm -f "$OUT.tmp"; exit 0; }
-printf '%s\n' "$RECORD" >> "$LOG" 2>/dev/null || exit 0
-if [ "$(wc -l < "$LOG")" -gt "$RECORD_LOG_LINES" ]; then
-  tail -n "$RECORD_LOG_LINES" "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
-fi
+# One append (O_APPEND, a single write of one line): the old lines are never opened for writing. A last line an interrupted older run left
+# without its newline gets one first, so the new record starts on a line of its own.
+if [ -s "$OUT" ] && [ "$(tail -c 1 "$OUT" | od -An -c | tr -d ' ')" != '\n' ]; then printf '\n' >> "$OUT" 2>/dev/null || exit 0; fi
+printf '%s\n' "$RECORD" >> "$OUT" 2>/dev/null || exit 0
 exit 0
