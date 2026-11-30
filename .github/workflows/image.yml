@@ -241,11 +241,12 @@ jobs:
           docker run --rm --entrypoint wpscan cvengine-sentinel-local:ci --version | grep -F "$(grep -m1 '^ARG WPSCAN_VERSION=' Dockerfile | cut -d= -f2)"
           docker run --rm --entrypoint sh cvengine-sentinel-local:ci -c '! ls /home/sentinel/.wpscan/db/*.json >/dev/null 2>&1' \
             || { echo "::error::the image carries a WPScan database fetched at build time"; exit 1; }
-      - name: The image carries no git, Go, GVM stack or docker socket
+      - name: The image carries no Go, GVM stack or docker socket, and git for bbot's repository downloads
         run: |
           docker run --rm --entrypoint sh cvengine-sentinel-local:ci -c '
             bad=""
-            for tool in git go gvmd openvas ospd-openvas docker; do command -v "$tool" >/dev/null 2>&1 && bad="$bad $tool"; done
+            command -v git >/dev/null 2>&1 || bad="$bad (git is missing: git_clone and gitdumper need it)"
+            for tool in go gvmd openvas ospd-openvas docker; do command -v "$tool" >/dev/null 2>&1 && bad="$bad $tool"; done
             [ -e /usr/local/go ] && bad="$bad /usr/local/go"
             [ -e /root/go ] && bad="$bad /root/go"
             [ -S /var/run/docker.sock ] && bad="$bad docker.sock"

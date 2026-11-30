@@ -663,7 +663,7 @@ RELEASED_CONTRACT_VERSIONS = {2, 11}
 RECORDED_SHAPES = {
     2: 'f48a943d8529aceccca63f5fcfbe1236bf9974e1c63ef6bf8739337b94d7ed39',
     11: 'c294eff971bfc91cab4b607546af20168f683ba5e8d6ff42531705506f6aedf0',
-    12: '4512b28c72666984d4cd373921ec3063b80dadc8abe4c01ed2dd48a06bbd294a',  # the access summary, the nuclei kept fields, the SSH bypass hits, the script origins and the OpenVAS host details
+    12: '383c3e6a3e5a17b09ebc491c7c9a80bb8bee01b37286b9492b60ad72dd9cb624',  # the access summary, the nuclei kept fields, the bbot extras, the SSH bypass hits, the script origins and the OpenVAS host details
 }
 
 

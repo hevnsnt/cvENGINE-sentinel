@@ -57,10 +57,10 @@ class RepositoryLicenseTests(unittest.TestCase):
     def test_the_source_offer_names_the_pinned_sources(self):
         offer = read('docker', 'licenses', 'SOURCE-OFFER.txt')
         args = dockerfile_args()
-        for name in ('NMAP_SHA256', 'GOWITNESS_SRC_SHA256'):
+        for name in ('NMAP_SHA256', 'GOWITNESS_SRC_SHA256', 'TRUFFLEHOG_SRC_SHA256', 'FINGERPRINTX_SRC_SHA256'):
             self.assertIn(args[name], offer, name)
         for name in ('NMAPVERSION', 'GOWITNESS_VERSION', 'TESTSSL_VERSION', 'BBOT_VERSION', 'WPSCAN_VERSION', 'NUCLEI_VERSION', 'NAABU_VERSION',
-                     'SSHAMBLE_VERSION', 'TRAJAN_VERSION', 'KINGFISHER_VERSION', 'NUCLEI_TEMPLATES_VERSION', 'GOVERSION', 'PLAYWRIGHT_CHROMIUM_VERSION'):
+                     'SSHAMBLE_VERSION', 'TRAJAN_VERSION', 'TRUFFLEHOG_VERSION', 'FINGERPRINTX_VERSION', 'KINGFISHER_VERSION', 'NUCLEI_TEMPLATES_VERSION', 'GOVERSION', 'PLAYWRIGHT_CHROMIUM_VERSION'):
             self.assertIn(args[name], offer, name)
         self.assertIn('Written offer', offer)
         self.assertIn('MODIFIED', offer)
@@ -128,7 +128,7 @@ class ImageCheckTests(unittest.TestCase):
         for rel in ('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'SOURCE-OFFER.txt', 'nmap/LICENSE', 'node2shell-scanner/LICENSE', 'wpscan/LICENSE'):
             self.assertIn(rel, self.collect.REQUIRED_FILES)
             self.assertIn(rel, self.check.FILES)
-        for name in ('nuclei', 'naabu', 'sshamble', 'gowitness', 'trajan', 'go', 'testssl.sh', 'nuclei-templates', 'kingfisher'):
+        for name in ('nuclei', 'naabu', 'sshamble', 'gowitness', 'trajan', 'trufflehog', 'fingerprintx', 'go', 'testssl.sh', 'nuclei-templates', 'kingfisher'):
             self.assertIn(name, self.collect.REQUIRED_DIRS)
 
     def test_collect_reads_a_python_venv_and_a_gem_tree(self):

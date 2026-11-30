@@ -35,6 +35,15 @@ ARG GOWITNESS_VERSION=3.2.2
 ARG GOWITNESS_SRC_SHA256=8c63b547bcafcae2b93246a598fb06124d8794cb8d5d3719c5cfc791a78ad3d2
 ARG TRAJAN_VERSION=1.0.2
 ARG TRAJAN_SRC_SHA256=d2fd0fc58bc9a73c5854014582d53f3cf7711086aef45b7c69058f52f6d402c7
+# trufflehog for bbot's module of that name: it checks for secrets in the pages discovery fetches and in the code repositories, container images and
+# API collections discovery downloads (git_clone, gitdumper, docker_pull, postman_download), and confirms each one against its issuer. bbot would
+# download its own default release (3.99.8) unchecked, so the image builds the pinned release from source and bbot's install leaves it alone.
+ARG TRUFFLEHOG_VERSION=3.100.1
+ARG TRUFFLEHOG_SRC_SHA256=a993cf42408e6cb44b2931d7b170516ed7a9b58e1b4ab9269784ac7ae0940278
+# fingerprintx for bbot's module of that name: it names the service on an open port that is not a web port (RDP, SSH, databases, ...). bbot would
+# download an older release (1.1.4); the image builds the current one from source.
+ARG FINGERPRINTX_VERSION=1.1.19
+ARG FINGERPRINTX_SRC_SHA256=90cf8b96f3d1ad0f525486d10bc83588144b3eed62ef2b431629f5bb030a5468
 # The lowest version of each listed Go module a tool may be built with: a release that still requires an older one (each of these had a high or critical
 # advisory fixed at or below the floor when it was set) is raised to the floor before it is built; a tool that does not use the module is left alone.
 # Raise a floor when an advisory names a newer fixed version; drop it once every tool's own go.mod is above it.
@@ -75,6 +84,10 @@ ARG GOWITNESS_VERSION
 ARG GOWITNESS_SRC_SHA256
 ARG TRAJAN_VERSION
 ARG TRAJAN_SRC_SHA256
+ARG TRUFFLEHOG_VERSION
+ARG TRUFFLEHOG_SRC_SHA256
+ARG FINGERPRINTX_VERSION
+ARG FINGERPRINTX_SRC_SHA256
 ARG GO_DEPENDENCY_FLOOR
 ENV DEBIAN_FRONTEND="noninteractive" GOTOOLCHAIN=local GOFLAGS=-mod=mod GOROOT=/usr/local/go GOPATH=/root/go PATH="/usr/local/go/bin:${PATH}"
 RUN apt-get update -y && \
@@ -96,6 +109,9 @@ RUN set -e; mkdir -p /out; GH=https://github.com; \
         "-X=github.com/sensepost/gowitness/internal/version.GitHash=${GOWITNESS_VERSION} -X=github.com/sensepost/gowitness/internal/version.GoBuildEnv=go${GOVERSION}"; \
     build-go-tool trajan "${GH}/praetorian-inc/trajan/archive/refs/tags/v${TRAJAN_VERSION}.tar.gz" "${TRAJAN_SRC_SHA256}" ./cmd/trajan 0 \
         "-X=main.Version=${TRAJAN_VERSION}"; \
+    build-go-tool trufflehog "${GH}/trufflesecurity/trufflehog/archive/refs/tags/v${TRUFFLEHOG_VERSION}.tar.gz" "${TRUFFLEHOG_SRC_SHA256}" . 0 \
+        "-X=github.com/trufflesecurity/trufflehog/v3/pkg/version.BuildVersion=${TRUFFLEHOG_VERSION}"; \
+    build-go-tool fingerprintx "${GH}/praetorian-inc/fingerprintx/archive/refs/tags/v${FINGERPRINTX_VERSION}.tar.gz" "${FINGERPRINTX_SRC_SHA256}" ./cmd/fingerprintx 0; \
     mkdir -p /out/doc/go && cp /usr/local/go/LICENSE /usr/local/go/PATENTS /out/doc/go/; \
     ls -l /out
 
@@ -308,15 +324,31 @@ ARG BBOT_VERSION
 # The venv comes finished from the bbot-builder stage above (no compiler or headers in this image for it).
 COPY --from=bbot-builder /opt/bbot-venv /opt/bbot-venv
 RUN ln -s /opt/bbot-venv/bin/bbot /usr/local/bin/bbot && bbot --version | grep -F "${BBOT_VERSION}"
-# gowitness and trajan for bbot's modules of those names, built in the gotools stage (see GOWITNESS_VERSION above), put where bbot looks for them before
-# bbot installs its module dependencies below: bbot downloads gowitness only when the file is absent, and trajan is left out of that install.
+# gowitness, trajan, trufflehog and fingerprintx for bbot's modules of those names, built in the gotools stage (see GOWITNESS_VERSION above), put where
+# bbot looks for them before bbot installs its module dependencies below: bbot downloads gowitness only when the file is absent, and trajan and
+# trufflehog are left out of that install (fingerprintx is in no preset it installs for).
 ARG GOWITNESS_VERSION
 ARG TRAJAN_VERSION
-COPY --from=gotools --chown=sentinel:sentinel /out/gowitness /out/trajan /home/sentinel/.bbot/tools/
+ARG TRUFFLEHOG_VERSION
+ARG FINGERPRINTX_VERSION
+COPY --from=gotools --chown=sentinel:sentinel /out/gowitness /out/trajan /out/trufflehog /out/fingerprintx /home/sentinel/.bbot/tools/
 COPY --from=gotools /out/doc/gowitness /usr/share/doc/gowitness
 COPY --from=gotools /out/doc/trajan /usr/share/doc/trajan
+COPY --from=gotools /out/doc/trufflehog /usr/share/doc/trufflehog
+COPY --from=gotools /out/doc/fingerprintx /usr/share/doc/fingerprintx
 RUN /home/sentinel/.bbot/tools/gowitness version 2>&1 | grep -F "${GOWITNESS_VERSION}" && \
-    /home/sentinel/.bbot/tools/trajan version 2>&1 | grep -F "${TRAJAN_VERSION}"
+    /home/sentinel/.bbot/tools/trajan version 2>&1 | grep -F "${TRAJAN_VERSION}" && \
+    /home/sentinel/.bbot/tools/trufflehog --version 2>&1 | grep -F "${TRUFFLEHOG_VERSION}" && \
+    /home/sentinel/.bbot/tools/fingerprintx -h > /dev/null 2>&1
+# gowitness renders pages with the Chromium bbot finds at ~/.bbot/tools/chrome-linux/chrome. bbot would fetch the newest Chromium snapshot there,
+# unpinned and unchecked; that path is instead Playwright's pinned headless shell (PLAYWRIGHT_CHROMIUM_VERSION above, the one the web_screenshot kind
+# uses), so both screenshot engines run one pinned browser. bbot skips its download when the directory exists, and its sandbox step needs the
+# chrome_sandbox file there, which is an empty placeholder removed again after the install below.
+RUN set -e; shell=$(ls /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell); \
+    [ "$(printf '%s\n' "$shell" | wc -l)" = 1 ]; \
+    mkdir -p /home/sentinel/.bbot/tools/chrome-linux && ln -s "$shell" /home/sentinel/.bbot/tools/chrome-linux/chrome && \
+    : > /home/sentinel/.bbot/tools/chrome-linux/chrome_sandbox && \
+    /home/sentinel/.bbot/tools/chrome-linux/chrome --version | grep -F "${PLAYWRIGHT_CHROMIUM_VERSION}"
 # Fail the build when this bbot no longer reads API keys the way client/bbot.py hands them over (a preset file listed after the named presets) or
 # no longer loads gowitness. It runs no scan, but bbot installs the dependencies of the modules it loads before the dry run stops, so this is also
 # what bakes gowitness and its browser into the image instead of fetching them in a running Sentinel. It runs as root (bbot installs system
@@ -338,18 +370,20 @@ RUN printf '{"config": {"modules": {"shodan_dns": {"api_key": "build-check"}}}}\
 # client/bbot.py starts bbot with --no-deps, and this image has to carry what the modules need: the check below runs bbot the way the client does.
 # trajan and jadx are left out of this install: trajan is the build above (bbot would unpack its own older release over it), and jadx never runs here
 # (client/bbot.py holds it out: it needs a Java runtime the image does not carry). The last line proves bbot kept the builds above and installed no jadx.
-RUN HOME=/home/sentinel bbot -t example.com -p kitchen-sink -em trajan jadx --force --dry-run -y --no-color > /tmp/bbot-deps.txt 2>&1; \
+RUN HOME=/home/sentinel bbot -t example.com -p kitchen-sink -em trajan trufflehog jadx --force --dry-run -y --no-color > /tmp/bbot-deps.txt 2>&1; \
     status=$?; tail -n 20 /tmp/bbot-deps.txt; [ "$status" = 0 ] && rm -f /tmp/bbot-deps.txt && rm -rf /var/lib/apt/lists/* /root/.cache && \
     chown -R sentinel:sentinel /home/sentinel && \
     /home/sentinel/.bbot/tools/gowitness version 2>&1 | grep -F "${GOWITNESS_VERSION}" && \
     /home/sentinel/.bbot/tools/trajan version 2>&1 | grep -F "${TRAJAN_VERSION}" && \
+    /home/sentinel/.bbot/tools/trufflehog --version 2>&1 | grep -F "${TRUFFLEHOG_VERSION}" && \
+    rm -f /home/sentinel/.bbot/tools/chrome-linux/chrome_sandbox && \
+    /home/sentinel/.bbot/tools/chrome-linux/chrome --version | grep -F "${PLAYWRIGHT_CHROMIUM_VERSION}" && \
     test ! -e /home/sentinel/.bbot/tools/jadx
-# bbot installs git as one of its core dependencies during the checks above, and the image must not carry git. bbot records in its cache
-# (~/.bbot/cache) that its core dependencies were installed and does not look again, so git goes once that is written: then a start as the run-time
-# user, as the client makes it (--no-deps), must neither try to install anything nor fail. The client's own command is checked the same way
-# after the client is copied in, below.
-RUN apt-get purge -y git git-man && rm -rf /var/lib/apt/lists/* && \
-    ! command -v git && \
+# git stays in the image: bbot's git_clone and gitdumper modules clone the code repositories discovery finds (the organization's public repositories,
+# an exposed .git on one of its sites) so trufflehog can check their whole history for secrets, and neither works without it. bbot installed it
+# as a core dependency above and records that in its cache (~/.bbot/cache), so a start as the run-time user, as the client makes it (--no-deps),
+# must neither try to install anything nor fail. The client's own command is checked the same way after the client is copied in, below.
+RUN command -v git && \
     runuser -u sentinel -- env HOME=/home/sentinel bbot -t example.com -p subdomain-enum -rf safe --dry-run -y --no-deps > /tmp/bbot-user.txt 2>&1; \
     status=$?; cat /tmp/bbot-user.txt | tail -n 20; \
     [ "$status" = 0 ] && ! grep -qi 'Installing core BBOT dependencies' /tmp/bbot-user.txt && rm -f /tmp/bbot-user.txt
