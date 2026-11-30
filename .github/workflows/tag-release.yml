@@ -77,6 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write  # starts publish.yml on the new tag
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -98,3 +99,12 @@ jobs:
           git tag -a "$TAG" "$target" -m "Release $TAG"
           git push origin "refs/tags/$TAG"
           echo "Tagged $TAG at $target" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the image of the new tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          # A tag pushed with the workflow token starts no workflow, so the push trigger of publish.yml never sees it: start it here. It builds
+          # the image from the tag, attests it and records the digest in the tag's GitHub release.
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+          echo "Started publish.yml on $TAG" >> "$GITHUB_STEP_SUMMARY"
