@@ -104,6 +104,10 @@ _HELD_OUT = ('nowafpls', 'js_unpacker', 'jadx')
 #  - fingerprintx: names the service on an open port that is not a web port.
 _EXTRA_MODULES = ('dnsbrute', 'waf_bypass', 'trufflehog', 'git', 'git_clone', 'gitdumper', 'docker_pull', 'dockerhub', 'github_org', 'postman',
                   'postman_download', 'fingerprintx', 'baddns_zone')
+# Keyed modules no preset turns on (or only deep's does): a project that stored a key for one gets it in every mode, so a customer who adds a key
+# gets the module. Each is added only when the run was handed that module's key (``read_keys``), and never when the task excludes it.
+_KEY_ADDS_MODULE = ('dehashed', 'credshed', 'censys_ip', 'shodan_enterprise', 'github_usersearch', 'github_workflows', 'ip2location', 'ipstack',
+                    'postman', 'postman_download', 'trickest', 'subdomainradar', 'dnsdumpster', 'otilabs')
 _NEEDS_KEY = ('dnsdumpster', 'otilabs')
 # DNS. 3.0.2 ran dns.threads 25 under subdomain-enum (its preset set it) and 10 otherwise, per resolver; 3.1.0 raised the default to 50, added a 256 ceiling over
 # all resolvers and brute force through up to 600 resolvers with no rate limit and 20 retries a name. dns.max_concurrency is the same number as threads, so the
@@ -674,6 +678,7 @@ def build_command(target, out_dir, blacklist_file, keys_file=None, keys=None):
     keyed = (keys or {}).get('modules') if isinstance((keys or {}).get('modules'), dict) else {}
     exclude += [m for m in _HELD_OUT + tuple(m for m in _NEEDS_KEY if not (isinstance(keyed.get(m), dict) and keyed[m].get('api_key'))) if m not in exclude]
     modules = [m for m in dict.fromkeys(target.get('modules') or []) if m in _EXTRA_MODULES and m not in exclude]
+    modules += [m for m in _KEY_ADDS_MODULE if isinstance(keyed.get(m), dict) and any(keyed[m].values()) and m not in exclude and m not in modules]
     cmd = [BBOT_BIN, '-t', domain, '-p', *presets, *([keys_file] if keys_file else [])]
     if modules:
         cmd += ['-m', *modules]

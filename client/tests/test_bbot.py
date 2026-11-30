@@ -173,6 +173,17 @@ class CommandTests(unittest.TestCase):
             self.assertIn('trufflehog', self.excluded(cmd))
             self.assertNotIn('-m', cmd)
 
+    def test_a_stored_key_turns_its_module_on(self):
+        """A keyed module no preset of the mode runs (dehashed, credshed, ipstack...) runs when the project stored its key, and only then."""
+        keys = {'modules': {'dehashed': {'api_key': 'k'}, 'credshed': {'username': 'u', 'password': 'p', 'credshed_url': 'https://c.example'},
+                            'ipstack': {'api_key': ''}, 'shodan_dns': {'api_key': 'j'}}}
+        cmd = bbot.build_command({**TARGET, 'exclude_modules': []}, '/o', '/b', None, keys)
+        added = cmd[cmd.index('-m') + 1:cmd.index('-em')]
+        self.assertEqual(added, ['dehashed', 'credshed'])
+        excluded = bbot.build_command({**TARGET, 'exclude_modules': ['dehashed']}, '/o', '/b', None, keys)
+        self.assertNotIn('dehashed', excluded[excluded.index('-m') + 1:excluded.index('-em')])
+        self.assertNotIn('-m', bbot.build_command({**TARGET, 'exclude_modules': []}, '/o', '/b'))
+
     def test_waf_bypass_never_tries_neighbouring_addresses(self):
         """An origin candidate is only an address an in-scope name resolves to: the neighbours of that address are nobody's shown property."""
         config = self.config_of(bbot.build_command({**TARGET, 'modules': ['waf_bypass']}, '/o', '/b'))
