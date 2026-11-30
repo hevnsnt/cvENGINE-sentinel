@@ -434,7 +434,9 @@ V10_SHA256 = {  # every result fixture of contract version 10, copied when versi
     'wpscan.json': '548ae1d7ad40e9c5a81bf183a39fba3b3b7a270d92380da8602384db0d53b736',
     'wpscan_thorough.json': '548ae1d7ad40e9c5a81bf183a39fba3b3b7a270d92380da8602384db0d53b736',
 }
-V11_SHA256 = {  # every result fixture of contract version 11, copied when version 12 added the SSH bypass hits, script origins and OpenVAS host details
+
+
+V11_SHA256 = {  # every result fixture of contract version 11, copied when version 12 added the access summary of a validated secret
     'alive_check.json': '4a0f573792e25b1a3a11bb69975ec739479140733c4f5caad135d9a1743c2774',
     'bbot_discovery.json': '52e06dac5583e2980b367a4c286cb1687dd50f9e3d2716d517788371f6f32a72',
     'bucket_check.json': '4cfb30682f23402e37e43f2db93cfd051dcede5d0105830c7a75208f355377ae',
@@ -507,7 +509,7 @@ class ContractVersionFourTests(unittest.TestCase):
     says from which version a Sentinel other than the built-in scanner may be offered a kind the built-in scanner used to keep to itself."""
 
     def test_version_four_rules_hold_and_old_sentinels_are_still_served(self):
-        self.assertEqual(contract.version(), 12)  # 12 since the SSH bypass hits (ContractVersionTwelveTests); the version-4 rules below still hold
+        self.assertEqual(contract.version(), 12)  # 12 since the access summary (ContractVersionTwelveTests); 11 since the template index (class ContractVersionElevenTests); the version-4 rules below still hold
         self.assertEqual(contract.min_supported(), 1)
 
     def test_external_since_names_the_two_kinds_and_never_predates_a_kind(self):
@@ -661,7 +663,7 @@ RELEASED_CONTRACT_VERSIONS = {2, 11}
 RECORDED_SHAPES = {
     2: 'f48a943d8529aceccca63f5fcfbe1236bf9974e1c63ef6bf8739337b94d7ed39',
     11: 'c294eff971bfc91cab4b607546af20168f683ba5e8d6ff42531705506f6aedf0',
-    12: '51bad2e4464ce1569196447487c29839f45e041e9ffa85c9c37a55eac6229ac8',
+    12: '039409a8adee1f8b7cb834b0f0b78ca19f84fb53da1ad2fb057286f2feffe264',  # the access summary, the SSH bypass hits, the script origins and the OpenVAS host details
 }
 
 
@@ -723,7 +725,7 @@ class ContractVersionSixTests(unittest.TestCase):
 
     def test_the_kind_is_new_in_six(self):
         self.assertEqual(contract.kind_since('java_runtime'), 6)
-        self.assertEqual(contract.version(), 12)  # 12 since the SSH bypass hits (ContractVersionTwelveTests); java_runtime is unchanged
+        self.assertEqual(contract.version(), 12)  # 12 since the access summary (ContractVersionTwelveTests); 11 since the template index (ContractVersionElevenTests); java_runtime is unchanged
         self.assertEqual(contract.min_supported(), 1)
 
     def test_the_target_names_only_the_fixed_checks_and_needs_a_scope(self):
@@ -760,7 +762,7 @@ class ContractVersionSevenTests(unittest.TestCase):
 
     def test_the_kind_is_new_in_seven(self):
         self.assertEqual(contract.kind_since('version_read'), 7)
-        self.assertEqual(contract.version(), 12)  # 12 since the SSH bypass hits (ContractVersionTwelveTests); version_read is unchanged
+        self.assertEqual(contract.version(), 12)  # 12 since the access summary (ContractVersionTwelveTests); 11 since the template index (ContractVersionElevenTests); version_read is unchanged
         self.assertEqual(contract.min_supported(), 1)
 
     def test_the_target_is_get_only_bounded_and_needs_a_scope(self):
@@ -803,7 +805,7 @@ class ContractVersionEightTests(unittest.TestCase):
 
     def test_the_kind_is_new_in_eight(self):
         self.assertEqual(contract.kind_since('version_digest'), 8)
-        self.assertEqual(contract.version(), 12)  # 12 since the SSH bypass hits (ContractVersionTwelveTests); version_digest is unchanged
+        self.assertEqual(contract.version(), 12)  # 12 since the access summary (ContractVersionTwelveTests); 11 since the template index (ContractVersionElevenTests); version_digest is unchanged
         self.assertEqual(contract.min_supported(), 1)
 
     def test_version_read_never_takes_a_digest_read(self):
@@ -847,7 +849,7 @@ class ContractVersionNineTests(unittest.TestCase):
 
     def test_the_kind_is_new_in_nine(self):
         self.assertEqual(contract.kind_since('version_rows'), 9)
-        self.assertEqual(contract.version(), 12)  # 12 since the SSH bypass hits (ContractVersionTwelveTests); version_rows is unchanged
+        self.assertEqual(contract.version(), 12)  # 12 since the access summary (ContractVersionTwelveTests); 11 since the template index (ContractVersionElevenTests); version_rows is unchanged
         self.assertEqual(contract.min_supported(), 1)
 
     def test_version_read_and_version_digest_never_take_a_rows_read(self):
@@ -894,7 +896,7 @@ class ContractVersionTenTests(unittest.TestCase):
     or later (``flags.NUCLEI_DETECTION_SINCE``); the result is a nuclei_light result as before, so the frozen v9 set still validates."""
 
     def test_the_version_is_ten_and_no_kind_is_new(self):
-        self.assertEqual(contract.version(), 12)  # 12 since the SSH bypass hits (ContractVersionTwelveTests); the field is unchanged
+        self.assertEqual(contract.version(), 12)  # 12 since the access summary (ContractVersionTwelveTests); 11 since the template index (ContractVersionElevenTests); the field is unchanged
         self.assertEqual(contract.min_supported(), 1)
         self.assertEqual(max(contract.load()['kind_since'].values()), 9)
         from cvengine_scanner import flags
@@ -931,10 +933,10 @@ class ContractVersionElevenTests(unittest.TestCase):
 
     def test_the_version_is_eleven_and_no_kind_is_new(self):
         from cvengine_scanner import flags
-        self.assertEqual(contract.version(), 12)  # 12 since the SSH bypass hits (ContractVersionTwelveTests)
+        self.assertEqual(contract.version(), 12)  # 12 since the access summary (ContractVersionTwelveTests)
         self.assertEqual(contract.min_supported(), 1)
         self.assertEqual(max(contract.load()['kind_since'].values()), 9)
-        self.assertEqual(flags.TEMPLATE_INDEX_SINCE, 11)  # the template index came with 11; 12 added fields only
+        self.assertEqual(flags.TEMPLATE_INDEX_SINCE, 11)
 
     def test_a_policy_names_the_index_or_an_older_bundle(self):
         for kind in ('nuclei_light', 'nuclei_targeted', 'nuclei_deep'):
@@ -985,8 +987,27 @@ if __name__ == '__main__':
 
 
 class ContractVersionTwelveTests(unittest.TestCase):
-    """Version 12 adds what a result may carry, no kind: ``auth-bypass`` check hits of ssh_probe (sshamble's pre-authentication bypass checks),
-    ``script_origins`` of a web_screenshot page, and ``host_details`` of an openvas result (gvmd's OS and application CPEs per host)."""
+    """Version 12 adds no kind and no required field. A ``secrets_scan`` finding the validating pass confirmed active may carry ``access``, Kingfisher's
+    access summary of the credential (``cvengine_scanner.secrets.access_summary``), sent only to a server that declared 12 or later
+    (``flags.ACCESS_SUMMARY_SINCE``), so the frozen v11 set still validates. 12 also adds ``auth-bypass`` check hits
+    of ssh_probe, ``script_origins`` of a web_screenshot page and ``host_details`` of an openvas result."""
+
+    def test_the_version_is_twelve_and_access_is_optional(self):
+        from cvengine_scanner import flags
+        self.assertEqual(contract.version(), 12)
+        self.assertEqual(flags.ACCESS_SUMMARY_SINCE, 12)
+        check = validator(contract.result_schema('secrets_scan'))
+        good = fixture('results', 'secrets_scan')
+        self.assertTrue(check.is_valid(good))
+        self.assertIn('access', good['findings'][0])
+        bare = json.loads(json.dumps(good))
+        bare['findings'][0].pop('access')
+        self.assertTrue(check.is_valid(bare))
+        for bad in ({'resources': -1}, {'risk': 'extreme'}, {'groups': []}, {'permissions': {'admin': ['x'] * 11}}):
+            wrong = json.loads(json.dumps(good))
+            wrong['findings'][0]['access'].update(bad)
+            with self.subTest(bad=bad):
+                self.assertFalse(check.is_valid(wrong))
 
     def test_the_version_is_twelve_and_no_kind_is_new(self):
         self.assertEqual(contract.version(), 12)
