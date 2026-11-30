@@ -5,7 +5,10 @@ name: Publish
 # workflow pushed, and the digest is printed in the job summary for that pin.
 #
 # Tags: `sha-<12 characters of the commit>` (the version the client reports, client/config.py version()), `main` for the newest build of main, and
-# for a git tag `vX.Y.Z` the tags `X.Y.Z` and `X.Y`. A tag is only a name: what a server pins is the digest.
+# for a git tag `vX.Y.Z` the tags `X.Y.Z` and `X.Y`. A tag is only a name: what a server pins is the digest. Every published image also gets a signed
+# GitHub attestation (`gh attestation verify oci://IMAGE@DIGEST --repo hevnsnt/cvENGINE-sentinel`), and a release tag gets a GitHub release that
+# records its digest (notes plus an image.json asset). tag-release.yml starts this workflow on the new tag, because a tag pushed with the workflow
+# token starts no workflow by itself.
 #
 # Each platform builds on a runner of its own architecture (nmap is compiled on arm64, which under emulation takes hours), pushes its image by
 # digest only, and the last job joins the two into one multi-platform image under the tags. Pull requests never push: image.yml builds and checks
@@ -90,8 +93,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      contents: read
+      contents: write  # a release tag only: the GitHub release that records the image digest (step "Release record")
       packages: write
+      id-token: write  # the signed GitHub attestation of the image's build provenance
+      attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -163,6 +168,43 @@ jobs:
             [ -e /root/go ] && bad="$bad /root/go"
             [ -S /var/run/docker.sock ] && bad="$bad docker.sock"
             [ -z "$bad" ] || { echo "the image carries:$bad"; exit 1; }'
+      - name: Signed build provenance attestation (gh attestation verify)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.digest.outputs.digest }}
+          push-to-registry: true
+      - name: Release record (release tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          DIGEST: ${{ steps.digest.outputs.digest }}
+          SHORT: ${{ steps.digest.outputs.short }}
+          SHA: ${{ github.sha }}
+        run: |
+          # The GitHub release of a tag is the public record of what the tag shipped: the image digest built from it, so anyone pinning the
+          # Sentinel (cvENGINE's scanner.lock.json, an operator, an orchestrator) can check a digest against the tag without trusting a moving
+          # registry tag. image.json carries the same facts for a machine; the attestation above proves the digest was built here from this commit.
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not a release tag (vMAJOR.MINOR.PATCH)"; exit 1; }
+          python3 -c 'import json, os; print(json.dumps({"image": os.environ["IMAGE"], "digest": os.environ["DIGEST"], "tag": os.environ["TAG"], "commit": os.environ["SHA"], "version": os.environ["SHORT"]}, indent=2))' > "$RUNNER_TEMP/image.json"
+          {
+            echo "Image: \`${IMAGE}@${DIGEST}\`"
+            echo
+            echo "Built from \`${SHA}\` by the Publish workflow, with an SBOM, build provenance and a signed attestation:"
+            echo
+            echo '```'
+            echo "gh attestation verify oci://${IMAGE}@${DIGEST} --repo ${GITHUB_REPOSITORY}"
+            echo '```'
+            echo
+            echo "Changes: [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md)"
+          } > "$RUNNER_TEMP/notes.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" --verify-tag --title "cvENGINE Sentinel $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP/image.json" --clobber
       - name: Job summary
         run: |
           {

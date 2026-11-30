@@ -57,11 +57,12 @@ def max_bytes():
 
 
 def default_dir():
-    """``CVENGINE_SENTINEL_SPOOL_DIR``, else ``spool`` next to the token file (the state volume, which survives a container restart)."""
+    """``CVENGINE_SENTINEL_SPOOL_DIR``, else ``spool`` in the state directory (``config.state_dir()``: the state volume, which survives a container
+    restart)."""
     explicit = os.environ.get('CVENGINE_SENTINEL_SPOOL_DIR')
     if explicit:
         return explicit
-    return os.path.join(os.path.dirname(config.token_path()) or '.', 'spool')
+    return os.path.join(config.state_dir(), 'spool')
 
 
 def _fsync_dir(directory):

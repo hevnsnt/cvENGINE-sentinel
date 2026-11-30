@@ -62,13 +62,18 @@ services:
     stop_grace_period: 75s
     pids_limit: 512
     mem_limit: 2g
-    # Chromium's sandbox for the web_screenshot kind (client/shot.py) needs user namespaces, which Docker's default seccomp profile refuses. This is
-    # Playwright's own profile for running Chromium with its sandbox in Docker (Docker's default plus clone, setns and unshare), vendored unchanged from
-    # microsoft/playwright v1.65.1, the driver that Playwright for Python v1.65.2 bundles (the file is identical on its release-1.65 branch and unchanged since v1.64.1; SHA-256 cc3e61cabda6bbc1e53e54d27ba4d55a9d3be829b6dd1a596f4a7b31b1cc7849). Without it the sandbox cannot start and this
+    # Chromium's sandbox for the web_screenshot kind (client/shot.py) needs user namespaces, which Docker's default seccomp profile refuses. The
+    # profile is Docker's current default (config/seccomp/moby-default.json, vendored unchanged from moby/profiles commit 9ee3204f of 2026-11-10) plus
+    # Playwright's rule for clone, setns and unshare, so runc starts this container as it starts any default one (cvENGINE issue #898). Without it the sandbox cannot start and this
     # Sentinel takes no screenshot (its log and the result say why); every other kind is unaffected. A host that refuses unprivileged user namespaces
     # (a kernel setting or an AppArmor rule) needs that allowed as well. `docker compose up -d` recreates the container, so an update applies it.
+    # The AppArmor entry: Docker's own default profile (docker-default, what every container gets anyway) unless .env names another. With AppArmor 4
+    # that default refuses Chromium's user namespace, and `sudo scripts/apparmor.sh install` loads config/apparmor/cvengine-sentinel (docker-default
+    # plus `userns,`) and writes CVENGINE_SENTINEL_APPARMOR=cvengine-sentinel to .env (README.md, "Screenshots and AppArmor"). Docker ignores the entry
+    # on a host without AppArmor, so nothing changes there.
     security_opt:
       - seccomp=./config/seccomp/playwright-chromium.json
+      - apparmor=${CVENGINE_SENTINEL_APPARMOR:-docker-default}
     # Healthy while the daemon keeps writing a fresh status (client/control.py health).
     healthcheck:
       test: ["CMD", "python3", "-m", "client.control", "health"]
@@ -156,10 +161,12 @@ services:
   # community containers (greenbone.github.io/docs, "Greenbone Community Containers"): without the web interface
   # (gsa, gsad, nginx), the certificate generator and the gvm-tools shell. On its own network, not reachable from
   # outside this compose project, and publishing no ports. Greenbone publishes no version tags, only the moving tags
-  # stable and community, so the program images are pinned by tag AND digest (to update, pick the new digests from
-  # registry.community.greenbone.net), while the feed data images (vulnerability tests, scap, cert and gvmd data)
-  # follow their moving tag on purpose: they are data, refreshed daily and checked against Greenbone's GPG signing
-  # keys, and a pinned feed would be a stale one.
+  # stable and community, so the program images follow `stable`, Greenbone's latest release, and are not pinned by
+  # digest: Greenbone deletes the old images behind `stable`, so a digest pin kept stopping a fresh install from
+  # pulling. scripts/update.sh pulls them at every update and install.sh before the first start
+  # (scripts/greenbone-tags.sh checks that every tag exists). The feed data images (vulnerability tests,
+  # scap, cert and gvmd data) follow their moving tag too: they are data, refreshed daily by scripts/refresh-feeds.sh
+  # and checked against Greenbone's GPG signing keys.
   openvas-vulnerability-tests:
     profiles: ["openvas"]
     logging: *logging
@@ -256,7 +263,7 @@ services:
   openvas-gpg-data:
     profiles: ["openvas"]
     logging: *logging
-    image: "registry.community.greenbone.net/community/gpg-data:stable@sha256:c18618252f7d874cd1fe09413b043cfc40b57e6464d8c5973d4a93b074d5d91a"
+    image: "registry.community.greenbone.net/community/gpg-data:stable"
     volumes:
       - openvas_gpg_data_vol:/mnt
     networks:
@@ -266,7 +273,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/redis-server:stable@sha256:83227e34b276bf7c7453a91bbfc070341af58f7ff40eb707ed6724965fe3846c"
+    image: "registry.community.greenbone.net/community/redis-server:stable"
     volumes:
       - openvas_redis_socket_vol:/run/redis/
     networks:
@@ -276,7 +283,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: "no"
-    image: "registry.community.greenbone.net/community/pg-gvm-migrator:stable@sha256:8fc1cc11cac0481674527e01ec7610a8195110cf117d700bd47fe3af7012b34d"
+    image: "registry.community.greenbone.net/community/pg-gvm-migrator:stable"
     volumes:
       - openvas_psql_data_vol:/var/lib/postgresql
       - openvas_psql_socket_vol:/var/run/postgresql
@@ -287,7 +294,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/pg-gvm:stable@sha256:a18d9e2f0cbba7839e65547a2331ce8f984500e8c4fbe91d08f9a48036d03fa2"
+    image: "registry.community.greenbone.net/community/pg-gvm:stable"
     volumes:
       - openvas_psql_data_vol:/var/lib/postgresql
       - openvas_psql_socket_vol:/var/run/postgresql
@@ -301,7 +308,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/gvmd:stable@sha256:e59a6a684b112ea77fe4ddd7e5ca35e6a07d36bf854f1b411d11d12f9b0c608a"
+    image: "registry.community.greenbone.net/community/gvmd:stable"
     volumes:
       - openvas_gvmd_data_vol:/var/lib/gvm
       - openvas_scap_data_vol:/var/lib/gvm/scap-data/
@@ -335,7 +342,7 @@ services:
   openvas-configure:
     profiles: ["openvas"]
     logging: *logging
-    image: "registry.community.greenbone.net/community/openvas-scanner:stable@sha256:f5e4e447d440f66a3215d46e190405a34956514b6ed6b3a5de69acf136cf24b6"
+    image: "registry.community.greenbone.net/community/openvas-scanner:stable"
     volumes:
       - openvas_data_vol:/mnt
       - openvas_log_data_vol:/var/log/openvas
@@ -358,7 +365,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/openvas-scanner:stable@sha256:f5e4e447d440f66a3215d46e190405a34956514b6ed6b3a5de69acf136cf24b6"
+    image: "registry.community.greenbone.net/community/openvas-scanner:stable"
     environment:
       OPENVASD_MODE: service_notus
       GNUPGHOME: /etc/openvas/gnupg
@@ -389,7 +396,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/ospd-openvas:stable@sha256:31a85272abc77521c98451ce6834ed7d2f887e98ff1b26ff3fd94f00d000b169"
+    image: "registry.community.greenbone.net/community/ospd-openvas:stable"
     hostname: ospd-openvas.local
     cap_add:
       - NET_ADMIN

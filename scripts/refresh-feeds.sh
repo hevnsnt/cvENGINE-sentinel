@@ -25,3 +25,5 @@ docker compose pull --quiet $FEEDS
 # shellcheck disable=SC2086
 docker compose up -d --no-deps $FEEDS
 say "feed images pulled; any feed whose image changed was recreated and copies its new data"
+# the feed data images changed version: record what runs now (scripts/greenbone-record.sh)
+[ ! -f scripts/greenbone-record.sh ] || sh scripts/greenbone-record.sh || true
