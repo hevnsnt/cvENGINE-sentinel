@@ -3,7 +3,7 @@
   "$id": "https://github.com/hevnsnt/CVEngine/agentapi/sentinel_contract.json",
   "title": "cvENGINE Sentinel result contract",
   "description": "Both halves of the exchange between cvENGINE and a Sentinel. $defs/targets is what the server hands a Sentinel for each task kind (the task's target); $defs/results is what a Sentinel sends to POST /api/v1/sentinel/tasks/{id}/result; $defs/partials is what a streamed kind (bbot_discovery) sends to POST /api/v1/sentinel/tasks/{id}/partial while it runs, before the result that closes it. The server clips and validates every result anyway (agentapi.sentinel_broker.clean_result); this file is what a correct client keeps to, so the server never has to. Bounds are asserted equal to the server's own limits, and every target the server builds is validated against it, by tests/test_sentinel_contract.py. Bump contract_version (and say so in CHANGELOG) for any change a client must follow.",
-  "contract_version": 11,
+  "contract_version": 12,
   "min_supported_contract_version": 1,
   "kind_since": {"nmap": 1, "naabu": 1, "nuclei_light": 1, "nuclei_targeted": 1, "nuclei_deep": 1, "testssl": 1, "nmap_udp": 1, "wpscan": 1, "discover": 1, "openvas": 1, "waf": 2, "bbot_discovery": 3, "http_probe": 3, "dns_resolve": 3, "bucket_check": 3, "vhost_probe": 3, "subdir_probe": 3, "alive_check": 3, "supplier_check": 3, "secrets_scan": 3, "nmap_full": 3, "nmap_verify": 3, "node2shell": 3, "rdp_shot": 3, "db_probe": 3, "path_probe": 3, "nuclei_validate": 3, "hygiene_check": 3, "dangling_dns_check": 3, "route_probe": 3, "wpscan_thorough": 3, "identity_check": 3, "web_screenshot": 3, "route_probe_signed": 3, "page_read": 3, "ssh_probe": 3, "java_runtime": 6, "version_read": 7, "version_digest": 8, "version_rows": 9},
   "external_since": {"nuclei_validate": 4, "path_probe": 3},
@@ -3428,7 +3428,7 @@
                       "type": "string",
                       "minLength": 8,
                       "maxLength": 8192,
-                      "description": "the value itself, over the authenticated channel only: the server fingerprints and masks it and never stores it"
+                      "description": "the value itself, over the authenticated channel only: the server fingerprints it, masks it for emails, reports and exports, and stores it encrypted at rest so the team can hand it to the owner of the credential"
                     },
                     "context": {
                       "type": "string",
@@ -3475,6 +3475,111 @@
                         "account_type": {
                           "type": "string",
                           "maxLength": 60
+                        }
+                      }
+                    },
+                    "access": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "description": "a credential validated active: Kingfisher's access summary of it (scan --blast-radius on the validating pass): the account and identity it belongs to, how many permissions it holds at each level and up to ten names per level, how many resources it reaches (never their names), the capability risk and the token's scopes. Optional: only a validating pass of a Sentinel that maps sends it.",
+                      "properties": {
+                        "provider": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "account": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "identity": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "access_type": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "counts": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "admin": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "privilege_escalation": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "risky": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "read_only": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "permissions": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "admin": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              }
+                            },
+                            "privilege_escalation": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              }
+                            },
+                            "risky": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              }
+                            },
+                            "read_only": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              }
+                            }
+                          }
+                        },
+                        "resources": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "risk": {
+                          "enum": [
+                            "",
+                            "unknown",
+                            "low",
+                            "medium",
+                            "high",
+                            "critical"
+                          ]
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "maxItems": 10,
+                          "items": {
+                            "type": "string",
+                            "maxLength": 120
+                          }
                         }
                       }
                     }
