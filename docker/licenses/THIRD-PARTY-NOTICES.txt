@@ -27,7 +27,7 @@ nuclei 3.11.1 (ARG NUCLEI_VERSION)
   License: MIT, Copyright (c) ProjectDiscovery. Text: nuclei/.
 naabu 2.7.0 (ARG NAABU_VERSION)
   License: MIT, Copyright (c) ProjectDiscovery. Text: naabu/.
-nuclei-templates v10.5.2 (ARG NUCLEI_TEMPLATES_VERSION)
+nuclei-templates v10.5.3 (ARG NUCLEI_TEMPLATES_VERSION)
   License: MIT. Text: nuclei-templates/.
 testssl.sh 3.2.5 (ARG TESTSSL_VERSION)
   License: GPL-2.0. Text: testssl.sh/. Shipped as its own source in /opt/testssl.

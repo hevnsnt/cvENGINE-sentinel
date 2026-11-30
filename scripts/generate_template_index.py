@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the nuclei template index (``cvengine_scanner/data/nuclei_template_index.json``) from a nuclei-templates release.
 
-  python3 scripts/generate_template_index.py --templates DIR [--release v10.5.2] [--write | --check]
+  python3 scripts/generate_template_index.py --templates DIR [--release v10.5.3] [--write | --check]
 
 The index is what the cvENGINE server knows about the template library (it keeps no copy of it) and what a Sentinel builds its approved set from
 (``cvengine_scanner/template_index.py`` says how both read it). For every template file of the release (a ``.yaml`` or ``.yml`` file with an ``id``, outside

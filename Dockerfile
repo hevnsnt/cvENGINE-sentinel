@@ -139,8 +139,8 @@ ARG TESTSSL_SHA256=23bb53d50ae093b89631e9fff547c087f632bf35f7a3d7dc78dd4ffff56cd
 ARG KINGFISHER_VERSION=2.19.1
 ARG KINGFISHER_SHA256_AMD64=3449ba41007df91e6774a816dd64cc9385900a304ef3cbb58ab61e0a83448e1c
 ARG KINGFISHER_SHA256_ARM64=273744b70304704e46fb980cbe37fc9a94a96f62d65aaf07af1f21ea94b4b09f
-ARG NUCLEI_TEMPLATES_VERSION=v10.5.2
-ARG NUCLEI_TEMPLATES_SHA256=016b7abbf931d4d1a851a5a568e44510dc61691dc8a5202e3b24e701515ec574
+ARG NUCLEI_TEMPLATES_VERSION=v10.5.3
+ARG NUCLEI_TEMPLATES_SHA256=6a4b0670b52c5186391ed41bbe26de5f14a682aa7dc37aa9bec6e896accf2be5
 
 ENV DEBIAN_FRONTEND="noninteractive" \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -276,7 +276,7 @@ COPY requirements.txt /opt/sentinel/requirements.txt
 # library below without build isolation, so the build tools are these pins and nothing fetched at build time.
 # The client's own packages come from the wheels built in the first stage, and only from there (--no-index).
 COPY --from=wheels /wheels /tmp/wheels
-RUN pip install --no-cache-dir pip==26.3 setuptools==84.2.1 wheel==0.48.0 setuptools-scm==10.3.4 packaging==26.3 && \
+RUN pip install --no-cache-dir pip==26.3 setuptools==84.2.1 wheel==0.48.0 setuptools-scm==10.3.4 packaging==26.4 && \
     pip install --no-cache-dir --no-index --find-links /tmp/wheels -r /opt/sentinel/requirements.txt && \
     rm -rf /tmp/wheels
 
