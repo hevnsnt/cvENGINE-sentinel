@@ -281,9 +281,10 @@ class BypassTests(unittest.TestCase):
                 self.assertFalse([h for h in entry['check_hits'] if h['check'] == 'auth-bypass'])
                 self.assertNotIn('ssh_auth_bypass', by_id(entry))
 
-    def test_the_clean_sample_has_no_bypass(self):
+    def test_the_clean_sample_has_no_bypass_and_says_the_checks_ran(self):
         entry = ssh_probe.parse_host(ADDRESS, PORT, SAMPLE, True)
         self.assertNotIn('ssh_auth_bypass', by_id(entry))
+        self.assertTrue(by_id(entry)[ssh_probe.BYPASS_CLEAR_ID]['verified'])
         self.assertFalse([h for h in entry['check_hits'] if h['check'] == 'auth-bypass'])
 
     def test_the_bypass_hit_is_kept_even_when_the_blocklist_data_is_missing(self):

@@ -26,6 +26,7 @@ import re
 SSHAMBLE_VERSION = '0.5.1'  # the release the Dockerfile pins (a test holds them together)
 CHECK_HIT_ID = 'badkeys-blocklist'
 BYPASS_HIT_ID = 'auth-bypass'  # the contract's check name of a pre-authentication bypass hit
+BYPASS_CLEAR_ID = 'ssh_auth_bypass_clear'  # the verified observation that every bypass check ran and none opened a session
 # sshamble's "bypass" category (a session without authentication, or after a refused or malformed one) and the vuln checks that need no credential
 # of the customer: the RouterOS pre-auth rekey (CVE-2026-67279) and fd2 login injection (CVE-2026-86060), sshhole (musl sshd accepting any long
 # password for a locked account) and the CoreOS PAM permit (CVE-2016-4455). Left out: the userenum timing checks (thousands of attempts), password
@@ -368,9 +369,10 @@ def parse_host(address, port, text, badkeys_checked, badkeys_age_hours=None, fea
         observations.append(extension)
 
     bypass = bypass_hits(record)
-    observations[1:1] = [  # right after the banner, so the cap on observations never cuts a bypass
-        _obs('ssh_auth_bypass', BYPASS_TITLES.get(hit['id'], 'SSH authentication bypass'), 4, f"{hit['id']}: {hit['proof']}", True)
-        for hit in bypass]
+    bypass_verdict = [  # right after the banner, so the cap on observations never cuts a bypass
+        _obs('ssh_auth_bypass', BYPASS_TITLES.get(hit['id'], 'SSH authentication bypass'), 4, f"{hit['id']}: {hit['proof']}", True) for hit in bypass
+    ] or [_obs(BYPASS_CLEAR_ID, 'No pre-authentication bypass opened a session', 0, 'checks run: ' + ', '.join((*BYPASS_CHECKS, *VULN_CHECKS)), True)]
+    observations[1:1] = bypass_verdict
     hits = _check_hits(record.get('vulns')) if badkeys_checked else []
     if not badkeys_checked:
         observations.append(not_checked_observation())

@@ -28,14 +28,14 @@ class WpscanRedirectBudgetTests(unittest.TestCase):
         return out, asked
 
     def test_the_hops_of_a_quick_scan_never_add_up_to_more_than_its_one_limit(self):
-        _out, asked = self.chain(tools.run_wpscan, 400)
-        self.assertEqual(asked[0], 900)
-        self.assertEqual(asked[1], 500)  # the second hop gets what the first left
-        self.assertEqual(asked[2], 100)  # and the third what is left after that
-        self.assertEqual(len(asked), 3)  # 300 s... the fourth would have nothing: 100 - 400 is over, so the chain ends there
+        _out, asked = self.chain(tools.run_wpscan, 650)
+        self.assertEqual(asked[0], 1500)
+        self.assertEqual(asked[1], 850)  # the second hop gets what the first left
+        self.assertEqual(asked[2], 200)  # and the third what is left after that
+        self.assertEqual(len(asked), 3)  # the fourth would have nothing: 200 - 650 is over, so the chain ends there
 
     def test_a_hop_with_too_little_time_left_is_not_started(self):
-        out, asked = self.chain(tools.run_wpscan, 880)
+        out, asked = self.chain(tools.run_wpscan, 1480)
         self.assertEqual(len(asked), 1)  # 20 seconds left: not a scan, so the redirect text is the outcome the server reads
         self.assertEqual(out['returncode'], 4)
 
