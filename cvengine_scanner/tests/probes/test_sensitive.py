@@ -82,11 +82,11 @@ class PatternTests(SimpleTestCase):
 		self.assertEqual(sv.mask(EMAIL), 'jo**@****.io')
 		self.assertNotIn('johndoe', sv.mask(EMAIL))
 
-	def test_scan_text_returns_only_counts_and_masked_samples(self):
+	def test_scan_text_masks_credentials_and_lists_personal_data(self):
 		found = sv.scan_text(f'{EMAIL} {AWS_KEY}')
 		self.assertEqual(found['aws_key'], {'count': 1, 'sample': 'AWS access key, 20 chars (AKIA...)'})
 		self.assertNotIn(AWS_KEY, json.dumps(found))
-		self.assertNotIn('johndoe', json.dumps(found))
+		self.assertEqual(found['email']['items'], [{'value': EMAIL, 'line': 1}])  # whose data leaked, for the defender
 
 	def test_score_tiers(self):
 		self.assertEqual(sv.sensitive_score({}), 0)
@@ -104,3 +104,22 @@ class PatternTests(SimpleTestCase):
 			self.assertTrue(sv.is_text(ok), ok)
 		for bad in ('image/png', 'font/woff2', 'application/pdf', 'application/octet-stream', '', None):
 			self.assertFalse(sv.is_text(bad), bad)
+
+
+class ItemTests(SimpleTestCase):
+	def test_personal_data_and_internal_names_list_every_value_with_its_line(self):
+		found = sv.scan_text(f'contact\n{EMAIL}\nsupport: ops@acme-corp.io card {CARD}\nhost db1.prod.corp.local 10.1.2.3')
+		self.assertEqual(found['email']['items'], [{'value': EMAIL, 'line': 2}, {'value': 'ops@acme-corp.io', 'line': 3}])
+		self.assertEqual(found['card']['items'], [{'value': '411111******1111', 'line': 3}])  # first six and last four only
+		self.assertEqual(found['internal_host']['items'], [{'value': 'db1.prod.corp.local', 'line': 4}])
+		self.assertEqual(found['internal_ip']['items'], [{'value': '10.1.2.3', 'line': 4}])
+		self.assertEqual(found['email']['count'], 2)
+
+	def test_a_credential_never_lists_its_value(self):
+		found = sv.scan_text(f'key {AWS_KEY} token {GITHUB}')
+		self.assertNotIn('items', found['aws_key'])
+		self.assertNotIn(AWS_KEY, json.dumps(found))
+
+	def test_the_list_is_capped_per_kind(self):
+		body = '\n'.join(f'user{i}@acme-corp.io' for i in range(sv.MAX_PER_TYPE + 10))
+		self.assertEqual(len(sv.scan_text(body)['email']['items']), sv.MAX_PER_TYPE)

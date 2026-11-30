@@ -2244,12 +2244,12 @@
                         },
                         "objects": {
                           "type": "array",
-                          "maxItems": 20,
+                          "maxItems": 200,
                           "items": {
                             "type": "string",
                             "maxLength": 1024
                           },
-                          "description": "raw names from the first listing page; the server redacts them before anything is stored or shown"
+                          "description": "raw names from the first listing page, at most 200; the server keeps them encrypted for the people who can see the finding"
                         },
                         "truncated": {
                           "type": "boolean"
@@ -2277,6 +2277,11 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 20
+                        },
+                        "object_key": {
+                          "type": "string",
+                          "maxLength": 1024,
+                          "description": "the listed object HEAD asked for: a sensitive-looking one first"
                         }
                       }
                     }
@@ -3483,7 +3488,7 @@
               },
               "fetched": {
                 "type": "array",
-                "maxItems": 1000,
+                "maxItems": 3000,
                 "items": {
                   "type": "object",
                   "required": [
@@ -7207,7 +7212,7 @@
                 },
                 "urls": {
                   "type": "array",
-                  "maxItems": 20,
+                  "maxItems": 60,
                   "items": {
                     "type": "string",
                     "minLength": 1,
@@ -7216,7 +7221,7 @@
                 },
                 "script_urls": {
                   "type": "array",
-                  "maxItems": 8,
+                  "maxItems": 24,
                   "items": {
                     "type": "string",
                     "minLength": 1,
@@ -7258,10 +7263,15 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "max_urls_per_host": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 60
+              },
               "max_scripts_per_host": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 8
+                "maximum": 24
               },
               "max_script_bytes": {
                 "type": "integer",
@@ -7276,7 +7286,7 @@
               "max_total_bytes": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 33554432
+                "maximum": 100663296
               },
               "follow_sourcemaps": {
                 "type": "boolean"

@@ -231,3 +231,28 @@ class DeclareTests(unittest.TestCase):
             self.assertIn('secrets_scan', daemon.runnable_kinds())
         with mock.patch.object(tools, 'gvm_ready', return_value=False), mock.patch.object(tools, 'kingfisher_ready', return_value=False):
             self.assertNotIn('secrets_scan', daemon.runnable_kinds())
+
+
+class ReaderLimitTests(unittest.TestCase):
+    def test_the_server_sets_the_pages_per_host_within_the_clients_ceilings(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as work:
+            old = secrets_scan.Reader(work, {})
+            self.assertEqual((old.max_urls, old.max_scripts), (20, 8))  # an older server sends neither limit
+            wide = secrets_scan.Reader(work, {'max_urls_per_host': 60, 'max_scripts_per_host': 24, 'max_total_bytes': 96 * 1024 * 1024})
+            self.assertEqual((wide.max_urls, wide.max_scripts, wide.budget), (60, 24, 96 * 1024 * 1024))
+            capped = secrets_scan.Reader(work, {'max_urls_per_host': 5000, 'max_scripts_per_host': 900, 'max_total_bytes': 10 ** 12})
+            self.assertEqual((capped.max_urls, capped.max_scripts, capped.budget),
+                             (secrets_scan.MAX_URLS_PER_HOST, secrets_scan.MAX_SCRIPTS_PER_HOST, secrets_scan.MAX_TOTAL_BYTES))
+
+    def test_a_host_is_read_up_to_its_page_limit(self):
+        import tempfile
+        asked = []
+
+        def fetcher(url, address, limit):
+            asked.append(url)
+            return 200, 'text/html', b'<p>x</p>', None
+        with tempfile.TemporaryDirectory() as work:
+            reader = secrets_scan.Reader(work, {'max_urls_per_host': 30}, fetcher=fetcher, sleep=lambda s: None)
+            reader.read_host('www.example.test', [f'https://www.example.test/p{i}' for i in range(40)], [], '93.184.215.14')
+        self.assertEqual(len(asked), 30)
