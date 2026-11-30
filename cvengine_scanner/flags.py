@@ -187,6 +187,10 @@ TEMPLATE_INDEX_SINCE = 11
 # A secrets_scan validating pass maps each credential its provider confirmed active (Kingfisher ``--blast-radius``) and sends the summary as the
 # finding's ``access``, only to a server whose contract is ``ACCESS_SUMMARY_SINCE`` or later: an older server's result check refuses the field.
 ACCESS_SUMMARY_SINCE = 12
+# A bucket verdict's names past the first 20 and its ``object_key``, and a route's ``sensitive`` ``items``, only to a server whose contract is
+# ``EVIDENCE_SINCE`` or later: an older server's result check refuses the extra names and the field (``older_server_evidence``).
+EVIDENCE_SINCE = 13
+OLD_BUCKET_NAMES = 20
 TEMPLATE_INDEX_SOURCE = 'index'
 NUCLEI_REFUSED_PREFIX = 'refused by scope: '
 

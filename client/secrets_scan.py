@@ -108,16 +108,22 @@ def _same_origin(url, base):
     return a.scheme in ('http', 'https') and (a.scheme, (a.netloc or '').lower()) == (b.scheme, (b.netloc or '').lower())
 
 
+# The ceilings this client holds a server's limits to: pages per host, scripts per host (each with its source map) and bytes per task.
+MAX_URLS_PER_HOST = 60
+MAX_SCRIPTS_PER_HOST = 24
+MAX_TOTAL_BYTES = 96 * 1024 * 1024
+
 class Reader:
     """Reads the bodies of one task into ``work/in`` and keeps the manifest, the fetched list and the references, within the caps."""
 
     def __init__(self, work, limits, fetcher=fetch, sleep=time.sleep):
         self.dir = os.path.join(work, 'in')
         os.makedirs(self.dir, exist_ok=True)
-        self.max_scripts = min(int(limits.get('max_scripts_per_host', 8)), 8)
+        self.max_urls = min(int(limits.get('max_urls_per_host', 20)), MAX_URLS_PER_HOST)  # an older server sends no such limit: its 20
+        self.max_scripts = min(int(limits.get('max_scripts_per_host', 8)), MAX_SCRIPTS_PER_HOST)
         self.max_script = min(int(limits.get('max_script_bytes', 2 * 1024 * 1024)), 2 * 1024 * 1024)
         self.max_map = min(int(limits.get('max_map_bytes', 8 * 1024 * 1024)), 8 * 1024 * 1024)
-        self.budget = min(int(limits.get('max_total_bytes', 32 * 1024 * 1024)), 32 * 1024 * 1024)
+        self.budget = min(int(limits.get('max_total_bytes', 32 * 1024 * 1024)), MAX_TOTAL_BYTES)
         self.follow_maps = limits.get('follow_sourcemaps', True) is True
         self.fetcher, self.sleep = fetcher, sleep
         self.manifest, self.fetched, self.references, self.seen_refs = {}, [], [], set()
@@ -156,7 +162,7 @@ class Reader:
 
     def read_host(self, host, urls, scripts, address):
         first = True
-        for url in urls[:20]:
+        for url in urls[:self.max_urls]:
             parts = urlsplit(url)
             if parts.scheme not in ('http', 'https') or (parts.hostname or '').lower() != host or parts.username or parts.password:
                 continue
