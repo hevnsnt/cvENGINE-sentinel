@@ -558,7 +558,7 @@ def parse_nuclei_jsonl(text, evidence=True, cuts=None):
         cvss = _cvss(classification.get('cvss-score'))
         if cvss is not None:
             finding['cvss_score'] = cvss
-        cwe_ids = sorted({v.upper() for v in (classification.get('cwe-id') if isinstance(classification.get('cwe-id'), list) else [classification.get('cwe-id')])
+        cwe_ids = sorted({v.strip().upper() for v in (classification.get('cwe-id') if isinstance(classification.get('cwe-id'), list) else [classification.get('cwe-id')])
                           if isinstance(v, str) and _CWE_ID.fullmatch(v.strip())})[:MAX_LIST_ITEMS]
         if cwe_ids:
             finding['cwe_ids'] = cwe_ids
