@@ -26,6 +26,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+from cvengine_scanner import printers
 from cvengine_scanner import secrets as kf
 from cvengine_scanner.parsers import Cuts
 
@@ -46,6 +47,7 @@ class _Pinned(http.client.HTTPConnection):
         self._address = address
 
     def connect(self):
+        printers.check_port(self.port)  # a raw print port is never sent data (printers.PRINT_PORTS)
         self.sock = socket.create_connection((self._address, self.port), self.timeout)
 
 
@@ -58,6 +60,7 @@ class _PinnedTLS(http.client.HTTPSConnection):
         self._address = address
 
     def connect(self):
+        printers.check_port(self.port)  # a raw print port is never sent data (printers.PRINT_PORTS)
         sock = socket.create_connection((self._address, self.port), self.timeout)
         self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
@@ -264,7 +267,8 @@ def run(target, register=None, rules=None, fetcher=fetch, resolver=None, sleep=t
             if target.get('validate') is True and findings:
                 if version and version == target.get('validate_kingfisher'):
                     checked = os.path.join(work, 'validate.json')
-                    _kingfisher(kf.validation_argv(tools.KINGFISHER_BIN, reader.dir, checked, target.get('validate_rules') or []), register)
+                    _kingfisher(kf.validation_argv(tools.KINGFISHER_BIN, reader.dir, checked, target.get('validate_rules') or []), register,
+                                env=kf.env_for_validation(os.environ))
                     validated, _ = _report(checked, reader.manifest, keep_validation=True)
                     findings = kf.merge_validation(findings, validated)
                     stats['validated'] = True

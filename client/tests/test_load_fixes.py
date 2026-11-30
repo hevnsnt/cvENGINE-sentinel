@@ -237,6 +237,8 @@ class AppArmorTests(unittest.TestCase):
         self.assertIn('AppArmor', words)
         self.assertIn('user namespaces', words)
         self.assertNotIn('Target page', words)
+        self.assertIn('sudo scripts/apparmor.sh install', words)  # this repository's fix for a Sentinel host, not only the server's file
+        self.assertIn('README.md', words)
         self.assertEqual(shot_child.apparmor_words('net::ERR_CONNECTION_REFUSED'), '')
 
     def test_a_launch_that_dies_of_it_raises_the_plain_sandbox_error(self):
@@ -264,6 +266,69 @@ class AppArmorTests(unittest.TestCase):
             with mock.patch.object(daemon.shot, 'sandbox_probe', return_value=(True, '', '156')):
                 d._check_screenshot_sandbox()
             self.assertIn('web_screenshot', daemon.runnable_kinds())
+
+
+class ScreenshotSandboxGateTests(unittest.TestCase):
+    """web_screenshot is declared only after Chromium's sandbox is proved on this Sentinel, and every other kind runs meanwhile."""
+
+    def setUp(self):
+        self.addCleanup(daemon._shot_state.__setitem__, 'blocked', None)
+        self.d = daemon.Daemon('https://cve.example.test', 'tok', client=FakeClient())
+        patches = [mock.patch.object(config, 'poll_kinds', return_value=['http_probe', 'web_screenshot']),
+                   mock.patch.object(daemon.shot, 'available', return_value=True),
+                   mock.patch.object(config, 'server_knows', return_value=True)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def waits(self):
+        seen = []
+        self.d.stop_event.wait = mock.Mock(side_effect=lambda t: seen.append(t) or self.d.stop_event.set() or True)
+        return seen
+
+    def test_nothing_is_declared_for_screenshots_before_the_first_proof(self):
+        daemon.hold_screenshots_until_proven()
+        self.assertNotIn('web_screenshot', daemon.declared_kinds())
+        self.assertIn('http_probe', daemon.declared_kinds())
+        self.assertIn('http_probe', daemon.runnable_kinds())
+
+    def test_a_passing_proof_declares_it_at_the_next_heartbeat(self):
+        daemon.hold_screenshots_until_proven()
+        self.d._register_pending = False
+        with mock.patch.object(daemon.shot, 'sandbox_probe', return_value=(True, '', '159')):
+            self.d._check_screenshot_sandbox()
+        self.assertIsNone(daemon.shot_blocked_reason())
+        self.assertIn('web_screenshot', daemon.declared_kinds())
+        self.assertTrue(self.d._register_pending)
+
+    def test_a_check_that_crashes_keeps_screenshots_off_and_is_tried_again(self):
+        daemon.hold_screenshots_until_proven()
+        seen = self.waits()
+        with mock.patch.object(daemon.shot, 'sandbox_probe', side_effect=RuntimeError('boom')):
+            self.d._check_screenshot_sandbox()
+        self.assertIn('could not run', daemon.shot_blocked_reason())
+        self.assertNotIn('web_screenshot', daemon.declared_kinds())
+        self.assertIn('http_probe', daemon.runnable_kinds())
+        self.assertEqual(seen, [daemon.SHOT_RECHECK_SECONDS])
+
+    def test_a_check_that_does_not_finish_keeps_screenshots_off_and_is_tried_again(self):
+        seen = self.waits()
+        with mock.patch.object(daemon.shot, 'sandbox_probe', return_value=(None, 'timed out', '')):
+            self.d._check_screenshot_sandbox()
+        self.assertIn('timed out', daemon.shot_blocked_reason())
+        self.assertNotIn('web_screenshot', daemon.runnable_kinds())
+        self.assertEqual(seen, [daemon.SHOT_RECHECK_SECONDS])
+
+    def test_an_image_without_the_browser_holds_nothing(self):
+        with mock.patch.object(daemon.shot, 'available', return_value=False):
+            daemon.hold_screenshots_until_proven()
+        self.assertIsNone(daemon.shot_blocked_reason())
+
+    def test_the_hold_is_set_before_the_first_registration(self):
+        import inspect
+        from client import __main__ as entry
+        src = inspect.getsource(entry.main)
+        self.assertLess(src.index('hold_screenshots_until_proven()'), src.index('while True'))
 
 
 if __name__ == '__main__':

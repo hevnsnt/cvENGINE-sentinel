@@ -13,6 +13,7 @@ stops the daemon with a non-zero exit. SIGTERM stops new polling and gives in-fl
 ``config.SHUTDOWN_GRACE_SECONDS`` to finish; whichever have not are marked dropped, killed and released exactly once,
 and never report the killed run's output as a result.
 """
+import contextlib
 import json
 import logging
 import math
@@ -108,6 +109,19 @@ BLOCKED_CODE = 'agent_blocked'  # 403 ``code``: an active agent whose user or to
 REVOKED_CODE = 'token_revoked'  # 403 ``code``: the token itself is revoked or invalid
 BLOCKED_TEXT = 'no work can be assigned'  # what a server that sends no ``code`` yet says for such a refusal
 _REVOKED_TEXT = re.compile(r'\b(revoked|invalid)\b', re.IGNORECASE)
+REFUSED_MIN_BACKOFF = 30.0  # seconds a Sentinel whose address the server refuses (a ban) waits before asking again, doubling to ...
+REFUSED_MAX_BACKOFF = 600.0  # ... this: a ban lasts hours, and asking every second would only keep it in the server's log
+
+
+def _address_refused(exc):
+    """Whether ``exc`` is a 403 that refuses this Sentinel's ADDRESS, not its token: the server marks such an answer with ``X-CVEngine-Refusal``
+    (an input-guard ban, its IP allowlist). An older server sends no mark, but every refusal of a token or a right it sends is a JSON error, while its
+    ban and allowlist answers (and a proxy's 403 page in front of it) are not: a 403 whose body is not a JSON error is read as an address refusal too."""
+    if getattr(exc, 'status', None) != 403:
+        return False
+    if getattr(exc, 'refusal', None):
+        return True
+    return getattr(exc, 'json_error', None) is False and getattr(exc, 'code', None) is None
 
 
 def _retryable(exc):
@@ -216,7 +230,7 @@ def runnable_kinds():
         kinds.remove('web_screenshot')
     if 'web_screenshot' in kinds and not shot.available():  # an image built without the browser (or a source checkout) never takes screenshot work
         kinds.remove('web_screenshot')
-    if 'route_probe_signed' in kinds and not config.builtin():  # the stored sign-in is read by cvENGINE's own scanner only; no other Sentinel declares or takes the kind
+    if 'route_probe_signed' in kinds and not config.signed_in_allowed():  # an operator who said never here: the kind is not declared or taken
         kinds.remove('route_probe_signed')
     if 'secrets_scan' in kinds and not tools.kingfisher_ready():  # the binary is in the image; a source checkout may have none
         kinds.remove('secrets_scan')
@@ -227,11 +241,20 @@ def runnable_kinds():
 
 _shot_state = {'blocked': None}
 SHOT_RECHECK_SECONDS = 600  # a failed sandbox proof is tried again this often, so a host fixed in the meantime takes screenshots again
+SHOT_UNPROVEN = "Chromium's sandbox has not been proved yet on this Sentinel"
 
 
 def shot_blocked_reason():
-    """Why this Sentinel takes no screenshot work (its browser sandbox could not start), or None."""
+    """Why this Sentinel takes no screenshot work (its browser sandbox could not start, or has not been proved yet), or None."""
     return _shot_state['blocked']
+
+
+def hold_screenshots_until_proven():
+    """Called once at process start, before the first enrolment or registration: ``web_screenshot`` is not declared until the start check
+    (``Daemon._check_screenshot_sandbox``) has seen Chromium's sandbox engage, so a server is never told about a kind this Sentinel cannot run yet.
+    The other kinds are declared and run meanwhile."""
+    if shot.available():
+        _shot_state['blocked'] = SHOT_UNPROVEN
 
 
 def declared_kinds():
@@ -326,7 +349,7 @@ def info():
         out['builtin'] = True
         out['features'] = list(config.BUILTIN_FEATURES)
     else:
-        out['features'] = list(config.EXTERNAL_FEATURES)
+        out['features'] = [f for f in config.EXTERNAL_FEATURES if f != config.SIGNED_IN_FEATURE or config.signed_in_allowed()]
     if config.version():
         out['version'] = config.version()
     update = control.read_update()
@@ -400,9 +423,11 @@ class Daemon:
         self.stop_event = threading.Event()  # set by SIGTERM: take no new work
         self._halted = threading.Event()  # set when the shutdown grace period is over: stop retrying, kill what is left
         self._lock = threading.Lock()
+        self._deep_bbot = threading.Lock()  # deep bbot discoveries run one at a time on this Sentinel: a second one waits here (light ones never take it)
         self._in_flight = {}  # task_id -> {'proc', 'done', 'started', 'dropped', 'finishing', 'kind', 'runnable'}
         self._polling = False  # a long poll is outstanding: it may return a task, so the updater must not see this Sentinel idle
         self._backoff = MIN_BACKOFF
+        self._refused_backoff = REFUSED_MIN_BACKOFF  # the wait after the server refused this Sentinel's address, doubling to REFUSED_MAX_BACKOFF
         self.admission = admission.Admission()
         self._blocked_since = {}  # heavy kind -> when it first did not fit the memory budget (monotonic), cleared when it fits
         self._reserve = None  # (kind, since): the room that frees up next is kept for this kind
@@ -490,17 +515,19 @@ class Daemon:
 
     def _check_screenshot_sandbox(self):
         """Start the screenshot browser once and say whether Chromium's sandbox engaged. A task proves it again before it opens any page; this says early,
-        in the log, what that proof will find, and while it fails ``web_screenshot`` is neither declared nor polled for (``runnable_kinds``): the work stays
-        due or goes to another Sentinel. A failing proof is repeated every ``SHOT_RECHECK_SECONDS``, so fixing the host brings screenshots back."""
+        in the log, what that proof will find, and until it passes ``web_screenshot`` is neither declared nor polled for (``runnable_kinds``): the work
+        stays due or goes to another Sentinel, and every other kind runs as usual. A proof that fails, or that could not finish, is repeated every
+        ``SHOT_RECHECK_SECONDS``, so fixing the host brings screenshots back."""
         while not self.stop_event.is_set():
             try:
                 engaged, reason, version = shot.sandbox_probe()
-            except Exception:  # noqa: BLE001 - a log line must never stop a Sentinel
+            except Exception as exc:  # noqa: BLE001 - a failed check must never stop a Sentinel; it keeps screenshots off and is tried again
                 logger.exception('the screenshot sandbox check could not run')
-                return
+                engaged, reason, version = None, f'the check could not run ({type(exc).__name__})', ''
             if engaged is True:
                 if _shot_state['blocked']:
-                    logger.info('screenshots: the sandbox starts now; taking screenshot work again')
+                    logger.info('screenshots: the sandbox starts now; taking screenshot work')
+                    self._register_pending = True  # the next heartbeat declares web_screenshot
                 _shot_state['blocked'] = None
                 logger.info("screenshots: Chromium %s runs inside its sandbox", version or '(version unknown)')
                 return
@@ -508,9 +535,9 @@ class Daemon:
                 _shot_state['blocked'] = reason or "Chromium's sandbox could not start"
                 logger.error('screenshots stay off on this Sentinel until its sandbox can start: %s', reason)
             else:
-                logger.warning('the screenshot sandbox check did not finish: %s', reason)
-                return
-            self._register_pending = True  # the next heartbeat tells the server web_screenshot is no longer declared
+                _shot_state['blocked'] = f"{SHOT_UNPROVEN}: {reason or 'the check did not finish'}"
+                logger.warning('the screenshot sandbox check did not finish; screenshots stay off until it does: %s', reason)
+            self._register_pending = True  # the next heartbeat tells the server web_screenshot is not declared
             if self.stop_event.wait(SHOT_RECHECK_SECONDS):
                 return
 
@@ -537,6 +564,9 @@ class Daemon:
         """Stop for good when the server says this Sentinel's token is no longer valid: backing off and polling forever would hide it. The built-in
         scanner stops with ``REENROLL`` instead, and its entry point enrols it again with the next blob the server writes (no person is involved)."""
         if getattr(exc, 'status', None) not in AUTH_STATUSES:
+            return False
+        if _address_refused(exc):  # a ban of this address, not the token: never stop, never ask for a re-enrollment
+            self._note_refused(exc)
             return False
         blocked = None if judged else _blocked_reason(exc)  # ``judged``: ``_wait_while_held`` already found it is neither held nor blocked
         if blocked is not None:  # the agent is active and its token good, but its user or token cannot be given work now: wait, never re-enrol
@@ -957,6 +987,8 @@ class Daemon:
                 self._reserve = None
                 self._blocked_since.pop(reserved, None)
         self._backoff = MIN_BACKOFF
+        self._refused_backoff = REFUSED_MIN_BACKOFF
+        self._quiet_recovered('refused', 'the server accepts this address again')
         self._quiet_recovered('poll', 'cvENGINE answers polls again')
         if self._held_logged is not None:
             logger.info('cvENGINE no longer holds this Sentinel; taking work again')
@@ -991,6 +1023,9 @@ class Daemon:
 
         An active Sentinel whose user or token cannot be given work (``exc`` is a 403 with ``code`` ``agent_blocked``, or "no work can be assigned"
         without a ``code``: ``_blocked_reason``) is held the same way, unless ``GET sentinel`` says its token or the agent is revoked."""
+        if _address_refused(exc):  # the server refuses this address (banned or blocked): back off, the token is fine
+            self._wait_refused(exc)
+            return True
         blocked = _blocked_reason(exc)
         if getattr(exc, 'code', None) == BLOCKED_CODE:
             return self._hold_blocked(blocked)
@@ -1019,6 +1054,21 @@ class Daemon:
                            'takes work again once an administrator approves or reinstates it in cvENGINE', what, f' ({note})' if note else '')
         self.stop_event.wait(self.heartbeat_seconds)
         return True
+
+    def _note_refused(self, exc):
+        """Say (once, then every ``QUIET_LOG_SECONDS``) that the server refuses this Sentinel's address. Never a request to re-enroll: the token is fine."""
+        excerpt = _clip(getattr(exc, 'excerpt', None) or getattr(exc, 'message', '') or '', 200)
+        mark = getattr(exc, 'refusal', None)
+        self._quiet_warning('refused', 'the server refused this address (banned or blocked): %s', f'{excerpt}{f" [{mark}]" if mark else ""}. The token '
+                            'is fine: do not re-enroll. An App Admin can lift the ban in cvENGINE (Settings, IP allowlist and bans); this Sentinel keeps '
+                            'asking, less and less often')
+
+    def _wait_refused(self, exc):
+        """The poll was refused because of this Sentinel's address: say so and wait, doubling from ``REFUSED_MIN_BACKOFF`` to ``REFUSED_MAX_BACKOFF``."""
+        self._note_refused(exc)
+        wait = self._refused_backoff
+        self._refused_backoff = min(REFUSED_MAX_BACKOFF, self._refused_backoff * 2)
+        self.stop_event.wait(wait * random.uniform(0.8, 1.0))
 
     def _hold_blocked(self, reason):
         self._note_blocked(reason)
@@ -1088,6 +1138,24 @@ class Daemon:
             self._release(task_id, 'this Sentinel could not start a worker for the task (out of threads), retry later')
             self._write_control()
             self.stop_event.wait(THREAD_FAILURE_PAUSE)
+
+    DEEP_WAIT_STEP = 1.0  # seconds between looks at the deep bbot slot while a task waits for it
+
+    @contextlib.contextmanager
+    def _deep_slot(self, task_id, state):
+        """Hold this Sentinel's one deep bbot slot for the run. A deep discovery that finds another one running waits for it to end instead of starting
+        beside it (three at once were killed for memory under the 2 GB container limit) and instead of failing; its clock starts when it gets the slot,
+        so the watchdog's deadline never counts the wait. Shutting down while it waits ends the wait: the shutdown releases the task to the server."""
+        if not self._deep_bbot.acquire(blocking=False):
+            logger.info('task %s waits: a deep bbot discovery already runs on this Sentinel, deep ones run one at a time', task_id)
+            while not self._deep_bbot.acquire(timeout=self.DEEP_WAIT_STEP):
+                if self._halted.is_set() or self.stop_event.is_set():
+                    raise tools.TargetError('the Sentinel stopped while this deep discovery waited for the one before it')
+            state['started'] = time.monotonic()
+        try:
+            yield
+        finally:
+            self._deep_bbot.release()
 
     ACCEPT_TRIES = 4
 
@@ -1214,7 +1282,11 @@ class Daemon:
         try:
             if not state.get('runnable'):
                 raise tools.TargetError(f'this Sentinel does not run {_clip(kind)} work')
-            result = self._execute(task, self._register_proc(state))
+            if kind == 'bbot_discovery' and bbot.is_deep(task.get('target')):
+                with self._deep_slot(task_id, state):
+                    result = self._execute(task, self._register_proc(state))
+            else:
+                result = self._execute(task, self._register_proc(state))
             outcome = result.get('outcome', 'done')
             self._report_unless_dropped(task_id, state, result)
         except bbot.Stopped as exc:  # the server ended a streamed task (cancelled, expired, its scan stopped): nothing more is sent
@@ -1318,9 +1390,9 @@ class Daemon:
                               # contract 10: the light pass as the network detection pass (network/detection templates on the non-web ports only)
                               **({'network_detection': True} if kind == 'nuclei_light' and target.get('network_detection') is True else {}))
             if task.get('signed_in'):
-                # a signed-in pass names a stored sign-in: only the built-in scanner reads it (signed_in.py), and nothing ever runs it signed out
-                if not config.builtin():
-                    raise tools.TargetError('signed-in work runs only on the built-in scanner; this Sentinel does not take it')
+                # a signed-in pass names a stored sign-in: read once (signed_in.py) where the server sent it, and nothing ever runs it signed out
+                if not config.signed_in_allowed():
+                    raise tools.TargetError('this Sentinel does not take signed-in work (CVENGINE_SENTINEL_SIGNED_IN=0)')
                 try:
                     out = signed_in.run(self.client, task['id'], targets, lambda path: nuclei(secret_file=path))
                 except signed_in.SignedInError as exc:
@@ -1342,9 +1414,9 @@ class Daemon:
         elif kind == 'bbot_discovery':  # streamed: it posts its batches itself and returns the result that closes the run
             return runner(target, self.client, task['id'], register=register, internal=config.is_internal(), halted=self._halted)
         elif kind == 'route_probe_signed':
-            # a signed-in route check names a stored sign-in (task['signed_in']): only the built-in scanner reads it, and nothing ever runs it signed out
-            if not config.builtin() or not task.get('signed_in'):
-                raise tools.TargetError('the signed-in route check runs only on the built-in scanner, for a task that names a stored sign-in')
+            # a signed-in route check names a stored sign-in (task['signed_in']): read once where the server sent it, and nothing ever runs it signed out
+            if not config.signed_in_allowed() or not task.get('signed_in'):
+                raise tools.TargetError('the signed-in route check runs only for a task that names a stored sign-in, on a Sentinel that takes signed-in work')
             try:
                 out = signed_in.run_sign_in(self.client, task['id'], lambda sign_in: runner(target, sign_in, register=register))
             except signed_in.SignedInError as exc:

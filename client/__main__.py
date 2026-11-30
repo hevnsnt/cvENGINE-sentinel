@@ -137,6 +137,7 @@ def main():
     signal.signal(signal.SIGTERM, stop.handle)
     signal.signal(signal.SIGINT, stop.handle)
     path = config.token_path()
+    daemon_mod.hold_screenshots_until_proven()  # before enrolment and the first registration: web_screenshot waits for the sandbox proof in run()
     while True:
         token, server_url = daemon_mod.load_token(path)
         unsaved = False

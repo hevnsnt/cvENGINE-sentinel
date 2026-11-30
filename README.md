@@ -35,6 +35,7 @@ takes only the provisioning blob from the server.
 - [The built-in scanner](#the-built-in-scanner)
 - [Testing](#testing)
 - [Security model](#security-model)
+- [License](#license)
 
 ## Prerequisites
 
@@ -54,9 +55,15 @@ checkout in `/opt/cvengine-sentinel` owned by that user, and runs `setup.sh`, `d
 that user. Nothing is owned by root and nothing runs as root by default, so you do not clone into `/root` and run a
 Sentinel from there (a checkout under `/root` can never be handed to another user: a non-root user cannot enter `/root`).
 
-1. On your CVEngine instance's **Sentinels** page (`/cve/sentinels/`), pick the project and click **Provision**. Copy
-   the one-time blob (or the command the page shows, which already holds it). It is single-use and expires in 30
-   minutes. You need the admin role in the project or its organization (see
+A full Sentinel also runs OpenVAS. OpenVAS components are downloaded directly from Greenbone and are licensed to you by Greenbone and its contributors. Each Greenbone image and the Community Feed come from
+Greenbone's registry (`registry.community.greenbone.net`) straight to this machine, never through a cvENGINE or FieldCraft
+host; see [OpenVAS](#openvas).
+
+1. In your cvENGINE instance, open **Scanners**, then its **Sentinels** tab (`/cve/sentinels/`). Under **Provision a
+   Sentinel** pick the scope, **Where it runs** (external or internal) and **Size** (full or light, see
+   [Full or light](#full-or-light)), then click **Provision**. Copy the one-time blob (or the command the page shows,
+   which already holds it). It is single-use and expires in 24 hours, long enough for a first install to build and pull
+   its images. You need the admin role in the project or its organization (see
    [docs/FRONTEND.md](https://github.com/hevnsnt/CVEngine/blob/develop/docs/FRONTEND.md#sentinels) in the main
    repository).
 
@@ -84,7 +91,10 @@ Sentinel from there (a checkout under `/root` can never be handed to another use
    - clones this repository into the directory as `cvengine`, or reuses a checkout there that `cvengine` owns and whose
      `origin` is this repository;
    - runs `setup.sh` as `cvengine` (with `--no-updater`), then installs the updater, which runs as `cvengine`;
-   - runs `docker compose up -d` as `cvengine`, and prints the user, the directory and what is and is not unprivileged.
+   - on a host with AppArmor 4 (Ubuntu 24.04 and later, recent Debian and Kali), loads the `cvengine-sentinel` profile so
+     the screenshot browser can start (see [Screenshots and AppArmor](#screenshots-and-apparmor)); elsewhere it changes nothing;
+   - pulls the images (the Greenbone images follow moving tags, so a reinstall starts on the current ones), then runs
+     `docker compose up -d` as `cvengine`, and prints the user, the directory, the AppArmor step and what is and is not unprivileged.
 
    Expected output ends like this (abridged):
 
@@ -286,8 +296,18 @@ When cvENGINE answers 401, or 403 with `"code": "token_revoked"` (or a message s
 the Sentinel logs `this Sentinel's token was revoked or is invalid; stopping` and exits with status 1. A Sentinel that
 cvENGINE holds instead (pending approval, suspended, or a 403 `"code": "agent_blocked"` / "no work can be assigned" for
 an active agent whose user is disabled, whose token is read only or expired, or whose user must set up MFA) keeps its
-token, logs the server's reason once and keeps heartbeating and polling until that is fixed in cvENGINE: do not re-enroll it. Docker's restart policy (`unless-stopped`) then restarts it, and it stops again each time.
-Restarting does not help: provision it again. Delete only the saved token (the same volume holds the GVM login,
+token, logs the server's reason once and keeps heartbeating and polling until that is fixed in cvENGINE: do not re-enroll it.
+
+A 403 that refuses this machine's **address**, not its token, is not a dead token either: the input guard banned the
+address, or it is not on the server's IP allowlist. cvENGINE marks such an answer with the header `X-CVEngine-Refusal`
+(`banned` or `not_allowlisted`); from an older server, a 403 whose body is not a JSON error is read the same way. The
+Sentinel keeps its token, logs `the server refused this address (banned or blocked) ... The token is fine: do not
+re-enroll`, and asks again after 30 seconds, doubling up to 10 minutes, until an App Admin lifts the ban in cvENGINE
+(**Settings, IP allowlist**, **Lift ban**). A current cvENGINE does not ban the address of a live Sentinel in the first
+place: it raises a notice for its App Admins instead.
+
+A Sentinel whose token really was revoked exits each time it starts; Docker's restart policy (`unless-stopped`) starts it
+again and it stops again. Restarting does not help: provision it again. Delete only the saved token (the same volume holds the GVM login,
 which you want to keep), put a new blob in `.env`, and start it:
 
 ```bash
@@ -311,9 +331,11 @@ container. "Not passed by compose" below means a value in `.env` has no effect; 
 | --------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `CVENGINE_SENTINEL_BLOB`                                                                                        | First start only | none                                                  | The one-time provisioning blob. Ignored once a token is saved.                                                                                                                                    | daemon (`client/config.py`); `setup.sh` takes it from the environment too |
 | `CVENGINE_SENTINEL_BLOB_FILE` | No | none | A file that holds the provisioning blob, in the same format, read when there is no saved token and `CVENGINE_SENTINEL_BLOB` is not set. Never logged. The built-in scanner reads its enrollment this way (see [The built-in scanner](#the-built-in-scanner)). | daemon (`client/config.py`) |
+| `CVENGINE_SENTINEL_SIGNED_IN` | No | `1` | `0` keeps stored sign-ins off this Sentinel: it does not report `secret_read_external`, does not declare `route_probe_signed` and refuses a signed-in task without reading anything. Ignored on the built-in scanner. See [Stored sign-ins on this Sentinel](#stored-sign-ins-on-this-sentinel). | daemon (`client/config.py`) |
 | `CVENGINE_SENTINEL_BUILTIN` | No | unset | `1` only on cvENGINE's own built-in scanner, which cvENGINE's compose file runs. Never set it on another Sentinel. See [The built-in scanner](#the-built-in-scanner). | daemon (`client/config.py`) |
 | `CVENGINE_SENTINEL_NAME`                                                                                        | No               | the container's host name                             | The name on the Sentinels page. Reported to cvENGINE only when set, so a rename made in cvENGINE sticks across container recreates unless this is set.                                            | daemon                                                                    |
 | `COMPOSE_PROFILES`                                                                                              | No               | unset: light (no OpenVAS containers)                  | `openvas` starts the OpenVAS/GVM stack (full). `setup.sh` and `.env.example` set it to `openvas`.                                                                                                 | Docker Compose                                                            |
+| `CVENGINE_SENTINEL_APPARMOR` | No | unset: `docker-default` | The AppArmor profile the `sentinel` container runs under. `sudo scripts/apparmor.sh install` sets it to `cvengine-sentinel` on a host that needs it ([Screenshots and AppArmor](#screenshots-and-apparmor)); do not set it by hand to a profile that is not loaded, or Docker refuses to start the container. | Docker Compose (`security_opt`) |
 | `CVENGINE_SENTINEL_PROFILE`                                                                                     | No               | unset                                                 | `full` or `light`. `light` never runs OpenVAS. Keep it in step with `COMPOSE_PROFILES`; `setup.sh` writes both.                                                                                   | daemon                                                                    |
 | `CVENGINE_SENTINEL_NETWORK`                                                                                     | No               | `external`                                            | `internal` lets this Sentinel scan private addresses and run `discover`. Anything else means external. A ceiling: cvENGINE can lower it to external, never raise it.                              | daemon                                                                    |
 | `CVENGINE_SENTINEL_DENY_RANGES`                                                                                | No               | none                                                  | Comma-separated CIDRs (a bare address is one host) this Sentinel never connects to, in every kind: a task whose target, or any address its name resolves to, is inside one is refused here with `refused:` in its error text, before anything is sent. Joins the ranges the task itself carries. A list with an entry that is not a network refuses every task until it is fixed. | daemon       |
@@ -337,7 +359,8 @@ container. "Not passed by compose" below means a value in `.env` has no effect; 
 | `CVENGINE_SENTINEL_VERSION`                                                                                     | No               | the commit stamped into the image                     | Used only when the image has no stamp (built without `.git`). **Not passed by compose**, and `scripts/update.sh` deletes the line from `.env`.                                                    | daemon                                                                    |
 | `CVENGINE_SENTINEL_DRAIN_TIMEOUT`                                                                               | No               | `4200`                                                | Seconds an update waits for running tasks (70 minutes: longer than the longest task budget, an hour). Must be a whole number above 0. **Not read from `.env`**: set it in the updater's environment (see [Updater settings](#updater-settings)).             | `scripts/update.sh`                                                       |
 | `CVENGINE_SENTINEL_BRANCH`                                                                                      | No               | `main`                                                | The branch the updater follows; the checkout must be on it. **Not read from `.env`**: set it in the updater's environment.                                                                        | `scripts/update.sh`                                                       |
-| `CVENGINE_SENTINEL_TOKEN_FILE`                                                                                  | No               | `/var/lib/cvengine-sentinel/token.json`               | Development and tests only: where the token is saved. The status files live in the same directory. Not passed by compose.                                                                         | daemon                                                                    |
+| `CVENGINE_SENTINEL_TOKEN_FILE` | No | `/var/lib/cvengine-sentinel/token.json` | Where the token is read from and, after an enrollment, saved. A Sentinel that starts with a token file in place skips enrollment and never writes the file, so an operator who provisions the token can mount it read-only (a Docker or Kubernetes secret) and set `CVENGINE_SENTINEL_STATE_DIR` to a writable directory. The file is JSON: `{"token": "...", "server_url": "https://..."}`. Not passed by compose. | daemon |
+| `CVENGINE_SENTINEL_STATE_DIR` | No | the directory of `CVENGINE_SENTINEL_TOKEN_FILE` | Where the status files, the result spool and downloaded templates live. Must be writable by the Sentinel's user and should survive a restart (the spool holds results not yet delivered). Set it when the token file is a read-only secret mounted elsewhere. Not passed by compose. | daemon |
 | `CVENGINE_OPENVAS_SOCKET`                                                                                       | No               | `/run/gvmd/gvmd.sock`                                 | Development, tests and CI only: gvmd's socket. Not passed by compose.                                                                                                                             | daemon                                                                    |
 | `CVENGINE_OPENVAS_CREDENTIALS_FILE`                                                                             | No               | `/var/lib/cvengine-sentinel/openvas-credentials.json` | Development, tests and CI only: the saved GVM login. Not passed by compose.                                                                                                                       | daemon                                                                    |
 | `CVENGINE_NMAP_BIN`, `CVENGINE_NAABU_BIN`, `CVENGINE_NUCLEI_BIN`, `CVENGINE_TESTSSL_BIN`, `CVENGINE_WPSCAN_BIN`, `CVENGINE_WAFW00F_BIN`, `CVENGINE_BBOT_BIN`, `CVENGINE_KINGFISHER_BIN`, `CVENGINE_SSHAMBLE_BIN` | No               | `nmap`, `naabu`, `nuclei`, `testssl.sh`, `wpscan`, `wafw00f`, `bbot`, `kingfisher`, `sshamble`     | Development only: run a tool from another path. Not passed by compose.                                                                                                                            | daemon (`client/tools.py`)                                                |
@@ -367,6 +390,14 @@ the profile, set `CVENGINE_SENTINEL_DISABLE=openvas`.
 Only then does the Sentinel declare `network:internal`, scan private addresses, and run the `discover` sweep. An
 external Sentinel refuses every private target, whatever the server sends.
 
+The server holds an internal Sentinel to internal work: it is handed a task only when every host the task names lies
+inside an internal range a project in its scope declared. Public addresses, domain discovery and other external work go
+to external Sentinels, so put a separate external Sentinel (or the built-in scanner) on the internet side for those.
+
+The `discover` sweep also reads what each live address is called, from inside the network: the reverse DNS name from
+this machine's resolver, else the host's mDNS name (one unicast question to its port 5353), else its NetBIOS name (one
+node status question on UDP 137) (`client/host_names.py`). cvENGINE shows the host as `name (address)`.
+
 ### Addresses this Sentinel never touches
 
 Set `CVENGINE_SENTINEL_DENY_RANGES` (comma separated CIDRs, for example `203.0.113.0/24,2001:db8::/32`) on this machine to
@@ -392,6 +423,49 @@ mode: nmap's OS detection, naabu's SYN scan and the UDP sweep use the `NET_RAW` 
 `docker-compose.yml` already grants (with every other capability dropped, `NET_ADMIN` included, the set is the same as on the bridge network). Host networking in this form is a Linux feature; Docker Desktop on macOS and
 Windows handles it differently.
 
+### Screenshots and AppArmor
+
+The screenshot browser (Chromium) runs with its sandbox, which is built on user namespaces. Docker's seccomp profile refuses them, which is why
+`docker-compose.yml` gives the Sentinel its own seccomp profile: Docker's current default with every rule kept, plus Playwright's `clone`, `setns` and
+`unshare` rule. With **AppArmor 4** (Ubuntu 24.04 and later, recent Debian and Kali) Docker's own
+`docker-default` AppArmor profile refuses them as well, and the browser dies at launch. Ubuntu's kernels show the restriction as
+`kernel.apparmor_restrict_unprivileged_userns = 1`; other kernels refuse it with no such setting (a Kali kernel logged
+`apparmor="DENIED" operation="userns_create" profile="docker-default"` without it), so the test is AppArmor enabled with a parser of version 4 or newer.
+
+What you see: the Sentinel's log says `screenshots stay off on this Sentinel until its sandbox can start: the host's AppArmor profile blocks Chromium's
+sandbox`, and it stops declaring `web_screenshot`. Everything else works.
+
+The fix is a profile that is `docker-default` plus one line, `userns,` (`config/apparmor/cvengine-sentinel`), and one root step in the checkout:
+
+```bash
+cd /opt/cvengine-sentinel
+sudo scripts/apparmor.sh install                       # load the profile, keep it loaded at boot, name it in .env
+sudo -u cvengine docker compose up -d sentinel         # recreate the Sentinel under it
+scripts/apparmor.sh status                             # what this host needs and what is in place (no root needed)
+```
+
+`install.sh` runs that step itself on a new install, before the first `docker compose up`. On a host that does not need it (no AppArmor, or an older
+AppArmor) it changes nothing. What it leaves, all owned by root:
+
+- `/etc/apparmor.d/cvengine-sentinel`, a copy of the profile, loaded with `apparmor_parser -r -W` (AppArmor's own boot service loads that directory too);
+- `/usr/local/sbin/cvengine-sentinel-apparmor`, a copy of the script, and `cvengine-sentinel-apparmor.service`, a oneshot that loads the profile again
+  before `docker.service` starts, so the container never starts before its profile exists. Root never runs or parses a file the `cvengine` user can
+  change: the copies are taken when you run the step;
+- `CVENGINE_SENTINEL_APPARMOR=cvengine-sentinel` in `.env` (written in place, so `.env` keeps its owner and mode 600). `docker-compose.yml` reads it into the
+  Sentinel's `security_opt` (`apparmor=${CVENGINE_SENTINEL_APPARMOR:-docker-default}`). Docker ignores that entry on a host without AppArmor.
+
+Failure is never worse than no screenshots. The step checks the profile with the parser before it changes anything. When the boot unit cannot load the
+profile, it takes the line out of `.env`, so the Sentinel starts under Docker's default profile instead of not starting. The updater
+(`scripts/update.sh`) runs as `cvengine` with `NoNewPrivileges` and cannot load a profile: it starts the Sentinel under Docker's default profile when
+`.env` names a profile that is not loaded, says the root step when the host needs it and has none, and says when an update changed
+`config/apparmor/cvengine-sentinel` (run the step again to load the new copy). `sudo scripts/apparmor.sh remove` undoes it all; the Sentinel goes back to
+Docker's default profile at its next `docker compose up -d`.
+
+The fallback, if you cannot load a profile, is `CVENGINE_SENTINEL_APPARMOR=unconfined` in `.env`. It works, and it removes the container's AppArmor
+confinement altogether (its capabilities, unprivileged user and seccomp limits remain), so use it only to prove the diagnosis. cvENGINE's built-in
+scanner, which runs this same image on the server, has its own profile and steps in the cvENGINE repository (`config/apparmor/cvengine-scanner`,
+`docs/DEPLOYMENT.md`).
+
 ### What docker-compose.yml sets
 
 | Setting                     | Value                                                                                           | Why                                                                                                        |
@@ -399,6 +473,7 @@ Windows handles it differently.
 | `image`                     | `cvengine-sentinel-local:latest`, `pull_policy: build`                                          | Built locally, never pulled from a registry. A plain `docker compose pull` does not ask Docker Hub for it. |
 | `cap_drop`, `cap_add`       | `ALL`, then `NET_RAW` and `SYS_CHROOT` (no `--privileged`, no `NET_ADMIN`)                      | `NET_RAW`: raw sockets for nmap (SYN scan, OS detection, UDP sweep) and naabu; the Sentinel runs as an unprivileged user (uid 10001) and only nmap and naabu carry a file capability (`cap_net_raw`); no other process in the image holds one. `SYS_CHROOT`: Chromium's sandbox (screenshots). Every one is proven by the scan smoke run in CI (`scripts/ci_scan_smoke.sh`). |
 | `no-new-privileges`, `read_only` | not set | `no-new-privileges` makes the kernel ignore file capabilities, so nmap and naabu keep raw sockets only on a container engine that passes the added `NET_RAW` on as an ambient capability (CI's does; an older engine on your host may not, and an update would silently end the raw-socket scans); add `security_opt: [no-new-privileges:true]` in `docker-compose.override.yml` if you have checked yours. The root filesystem stays writable: with `read_only: true` and memory-backed home subdirectories every scan works except bbot's discovery, which needs a writable `~/.bbot/tools` (907 MB of tools baked into the image). |
+| `security_opt`              | `seccomp=./config/seccomp/playwright-chromium.json`, `apparmor=${CVENGINE_SENTINEL_APPARMOR:-docker-default}` | Chromium's sandbox needs user namespaces: the seccomp profile (Docker's default plus Playwright's user namespace rule) allows them, and on a host with AppArmor 4 the `cvengine-sentinel` profile does ([Screenshots and AppArmor](#screenshots-and-apparmor)). |
 | `init`, `stop_grace_period` | `true`, `75s`                                                                                   | See [Shutdown](#shutdown).                                                                                 |
 | `pids_limit`, `mem_limit`   | `512`, `2g`                                                                                     | Bounds a runaway tool.                                                                                     |
 | `healthcheck`               | `python3 -m client.control health` every 60 s                                                   | See [Health check](#health-check).                                                                         |
@@ -408,7 +483,7 @@ Windows handles it differently.
 
 ## What a Sentinel runs
 
-A Sentinel runs only these task kinds, each with its own tool built into the image. The tools, their pinned versions and their licenses are listed on the About page of the cvENGINE server and in its `THIRD-PARTY.md`; the pins themselves are in this repository's `Dockerfile` and `requirements.txt`. Every tool call is a fixed
+A Sentinel runs only these task kinds, each with its own tool built into the image. The tools, their pinned versions and their licenses are listed under [License](#license) below, in the image's `/usr/share/licenses/cvengine-sentinel/`, on the About page of the cvENGINE server and in its `THIRD-PARTY.md`; the pins themselves are in this repository's `Dockerfile` and `requirements.txt`. Every tool call is a fixed
 argument list plus the task's validated targets: no shell, and no server text is ever read as a flag or a command.
 
 | Kind                                             | Tool                                                                             | Target the task names                                                         | Notes                                                                                                                                                                                                           |
@@ -432,14 +507,14 @@ argument list plus the task's validated targets: no shell, and no server text is
 | `path_probe`                                     | nmap: a plain SYN and the FIN+PSH+URG probe                                      | up to 8 IPv4 addresses, each with a closed port                               | Measures whether this machine's own path loses a malformed probe (what makes OS detection unreliable). cvENGINE offers it to its built-in scanner while it has one, else to the project's own Sentinels, and keeps the verdict per Sentinel. Contract version 3. |
 | `nuclei_validate`                                | nuclei                                                                           | a template, and for a test up to 64 targets                                   | Checks an AI-written template (`nuclei -validate` and a benign loopback page it must not match) or runs an approved one against the targets (from contract 11 an installed one is named by `template_path` and read from this image's baked set, checked against the template index and the task's hash). A template with a `code`, `file`, `headless`, `javascript`, `flow` or workflow section is refused. cvENGINE offers it to its built-in scanner while it has one, else to the project's own Sentinels (contract version 4). Outside the built-in scanner a check runs only when the task's `template_sha256` matches the text on disk and the server names that hash and mode for the task (`GET sentinel/tasks/<id>/check`), the server's answer names the task's sorted targets, the text passes the server's read-only rules and the whole-document allowlist (`cvengine_scanner.checks`, `cvengine_scanner.check_allowlist`: only side-effect-free helpers, plain requests, YAML nuclei reads alike) and it reaches only the task's own target and port; nuclei resolves each target only through the Sentinel's own pinned resolver and runs with a minimal environment and memory and output caps; a result line for another host is never a hit. Contract version 3 (the hash: 4). |
 | `alive_check`                                    | in-process GET or TCP connect (`cvengine_scanner.probes.alive`)                  | up to 600 checks (a retired name, its last known address and port, `http`, `https` or `tcp`) and a scope policy | Whether a name that vanished from DNS still answers on its old address (a zombie host): a GET of `/` to the address as the old name, any answer counting, or a bare connect with nothing sent. Each address is asked as itself and must pass the scope policy. Needs contract version 3. |
-| `secrets_scan`                                   | Kingfisher 2.18.1 (`scan --no-validate --no-update-check --no-dedup`)            | up to 25 web hosts, each with up to 20 URLs and 8 of its own scripts          | Reads the named pages and scripts and the scripts' same-origin source maps (anonymous GET, no redirects, pinned to the address it judged, 8 scripts per host, 2 MB a script, 8 MB a map, 32 MB in all), then finds secrets in them with every proxy pointed at a closed port, so the detection pass has no network. Needs contract version 3. A second, validating pass runs only when cvENGINE asks for it (its built-in scanner, a project that opted in), with the rules cvENGINE allow-listed and only on the Kingfisher version they were reviewed for. One at a time; about 150 MB of memory for 32 MB of input. `revoke` and `self-update` are never run. Time limit 300 s per pass. |
+| `secrets_scan`                                   | Kingfisher 2.19.1 (`scan --no-validate --no-update-check --no-dedup`)            | up to 25 web hosts, each with up to 20 URLs and 8 of its own scripts          | Reads the named pages and scripts and the scripts' same-origin source maps (anonymous GET, no redirects, pinned to the address it judged, 8 scripts per host, 2 MB a script, 8 MB a map, 32 MB in all), then finds secrets in them with every proxy pointed at a closed port, so the detection pass has no network. Needs contract version 3. A second, validating pass runs only when cvENGINE asks for it (its built-in scanner, a project that opted in), with the rules cvENGINE allow-listed and only on the Kingfisher version they were reviewed for. One at a time; about 150 MB of memory for 32 MB of input. `revoke` and `self-update` are never run. Time limit 300 s per pass. |
 | `bucket_check`                                   | in-process HTTPS GET and HEAD (`cvengine_scanner.probes.buckets`)                | up to 100 buckets (AWS S3, Google Cloud Storage, an Azure account and container), a request rate and a scope policy | Whether a bucket is public, private or not registered: verified HTTPS on 443 to the platforms' documented endpoints only, no credential, one listing page and one HEAD of a listed object, never an object's content, paced at the task's rate. Needs contract version 3. |
 | `vhost_probe`                                    | in-process HTTP GETs (`cvengine_scanner.probes.vhost`)                           | up to 10 addresses, each with up to 200 host names the project already knows, a pace and a scope policy | Whether an address serves other sites than the one it shows: a GET of `/` at the address, then one as each name (the name as the Host header and TLS server name), no body, cookie or credential, no redirect followed, paced at the task's gap. A name that differs from the default gets its own site compared (the front page cvENGINE stored, else one GET of the name at its own address) and its page is returned for cvENGINE to read. An edge that challenges ends the address and is reported, never worked around; what could not be asked is not reported. Needs contract version 3. |
 | `subdir_probe`                                   | in-process HTTP GETs (`cvengine_scanner.probes.subdir`, curated data `subdir_apps.json`) | up to 10 web hosts, the curated mount paths, the directories cvENGINE's own URLs show, a request budget, a pace and a scope policy | Which well-known applications (Jira, Grafana, phpMyAdmin ...) are mounted under a subdirectory of a web host: one GET of a path no site serves, `robots.txt`, `sitemap.xml`, each curated path and at most 10 directories the host's own data shows, GET only, nothing sent but the request, no redirect followed, at most the task's budget per host. Every answer that means "something is there" is returned with what the response says it is; cvENGINE decides what is a mount. Needs contract version 3. |
 | `route_probe`                                    | in-process GET (`cvengine_scanner.probes.routes`)                                | up to 25 web hosts, each with up to 20 routes (URLs on that host) and a scope policy | How a web route answers an anonymous request: open, a login page, a session requirement, single sign-on, a redirect or not found, with the answer compared with the server's answer for a path that cannot exist (a route that answers like one is `catch_all`). A front page's own scripts are read for the libraries they state, and the sensitive data a body serves is counted and masked; a credential is also returned as its value over the authenticated channel, for cvENGINE's secrets inventory (it fingerprints and masks it at once, and never stores it). Anonymous: no credential, no cookie, no redirect followed, 64 KB of a page and 300 KB of a front page, every hop and address held to the scope policy. A route that could not be asked is reported with an error, never as a state. Needs contract version 3. |
-| `route_probe_signed`                              | in-process GET with the stored sign-in (`cvengine_scanner.probes.routes_signed`, `client/signed_in.py`) | up to 25 web hosts with up to 20 routes each and a scope policy; the sign-in is named by reference, never carried | The routes of `route_probe` asked once each signed in, on the built-in scanner only (no other Sentinel declares or is offered it). The scanner reads the stored sign-in once through the server's single-use read, sends it only to a route whose host, scheme and port it was stored for (and the scope policy allows, not expired), verifies the server certificate unless the sign-in's owner allowed otherwise, follows no redirect, reads no script and searches the body for nothing. Each answer is the route's state with a few facts (status, title, redirect target); the values never appear in a result, log line or error (redacted). A route not asked is reported with an error, never as a state. Needs contract version 3. |
+| `route_probe_signed`                              | in-process GET with the stored sign-in (`cvengine_scanner.probes.routes_signed`, `client/signed_in.py`) | up to 25 web hosts with up to 20 routes each and a scope policy; the sign-in is named by reference, never carried | The routes of `route_probe` asked once each signed in, on the built-in scanner or, when the sign-in's owner allowed external Sentinels for it, on an external Sentinel (see [Stored sign-ins on this Sentinel](#stored-sign-ins-on-this-sentinel); `CVENGINE_SENTINEL_SIGNED_IN=0` keeps the kind off). The scanner reads the stored sign-in once through the server's single-use read, sends it only to a route whose host, scheme and port it was stored for (and the scope policy allows, not expired), verifies the server certificate unless the sign-in's owner allowed otherwise, follows no redirect, reads no script and searches the body for nothing. Each answer is the route's state with a few facts (status, title, redirect target); the values never appear in a result, log line or error (redacted). A route not asked is reported with an error, never as a state. Needs contract version 3. |
 | `supplier_check`                                 | in-process DNS, TLS and HTTP(S) requests (`cvengine_scanner.probes.suppliers`)   | up to 25 exact domain names of one supplier, a pace, a request budget and a scope policy                            | Passive posture checks of a third-party supplier's public names, nothing else: each name is resolved once and every address must pass the scope policy, then the certificate and TLS versions on 443, SPF, DKIM, DMARC, MTA-STS and the MailFail checks from this machine's resolver (plus the one MTA-STS policy file over verified HTTPS), the front page over HTTPS and HTTP, and one plain GET per path of a short fixed list of well-known administration and login pages. Anonymous, no redirect followed, at most 64 KB a response, paced at the task's gaps and held to its request budget; an edge that challenges a request is recorded, never worked around. It reports what it found and what the front page announces; cvENGINE matches the CVE catalog itself. Needs contract version 3.|
-| `hygiene_check`                                  | in-process TLS handshakes and DNS lookups (`cvengine_scanner.probes.hygiene`, `mailfail`) | up to 300 TLS endpoints, up to 101 names to review for mail, and a scope policy | The TLS and email half of a target's hygiene sweep: each endpoint's certificate, chain verdict, whether TLS 1.0 / 1.1 is accepted and whether it offers HTTP/2 (the ALPN protocol it chose from `h2` and `http/1.1` in the same handshake) (verification off to read broken certificates, nothing sent), and for each mail domain the SPF, DMARC, DKIM, CAA and MailFail checks, read from this Sentinel's resolver, with the domain's MTA-STS policy fetched over verified HTTPS and a registry (RDAP) asked whether a referenced domain is registered. The optional `slp` list (VMware ESXi hosts, or 427 open) gets one SLPv2 service request each over TCP, never a registration, and reports whether SLP answers (`service_features`: `slp`). Every connection must pass the scope policy. cvENGINE decides what a certificate means and stores the findings. Needs contract version 3. |
+| `hygiene_check`                                  | in-process TLS handshakes and DNS lookups (`cvengine_scanner.probes.hygiene`, `mailfail`) | up to 300 TLS endpoints, up to 101 names to review for mail, and a scope policy | The TLS and email half of a target's hygiene sweep: each endpoint's certificate, chain verdict, whether TLS 1.0 / 1.1 is accepted and whether it offers HTTP/2 (the ALPN protocol it chose from `h2` and `http/1.1` in the same handshake) (verification off to read broken certificates, nothing sent), and for each mail domain the SPF, DMARC, DKIM, CAA and MailFail checks, read from this Sentinel's resolver, with the domain's MTA-STS policy fetched over verified HTTPS and a registry (RDAP) asked whether a referenced domain is registered. When a domain's MX is Microsoft 365, one SMTP connection to that MX on port 25 tests Direct Send (EHLO, STARTTLS when offered, MAIL FROM an address of the domain, RCPT TO a role address, then RSET and QUIT): DATA is never sent, so no message exists; only an accepted recipient is reported, and a refusal or any unclear answer is not. The optional `slp` list (VMware ESXi hosts, or 427 open) gets one SLPv2 service request each over TCP, never a registration, and reports whether SLP answers (`service_features`: `slp`). Every connection must pass the scope policy. cvENGINE decides what a certificate means and stores the findings. Needs contract version 3. |
 | `dangling_dns_check`                             | in-process DNS questions and HTTP GET (`cvengine_scanner.probes.dangling_dns`)   | up to 50 baddns findings (a host, the kind of finding and its trigger names), cvENGINE's provider lists and a scope policy | Whether a dangling NS or CNAME is claimable by an outsider: the zone cut is found by non-recursive questions to the servers being evaluated (never to an address the policy or this Sentinel's floor refuses), the target's registration is asked of its registry (RDAP), and a provider's "not found" page is compared with a control request to the same addresses. A check with no usable answer is reported `unknown`. Needs contract version 3. |
 | `identity_check`                                 | in-process DNS reads and a TLS handshake (`cvengine_scanner.probes.identity`)    | up to 200 DNS questions (`A`, `CNAME`, `NS`, `MX`, `PTR`), up to 50 TLS endpoints and a scope policy | What cvENGINE's own server used to read about a name or an address: the addresses of a name, the alias a hostname ends at, a domain's name and mail servers, an address's reverse name, and the names on the certificate an endpoint serves (verification off, nothing sent, closed at once). Each name must pass the scope policy; an answer the resolver could not give is reported `unknown`, never `none`. Needs contract version 3. |
 | `page_read`                                      | in-process GETs and HEADs (`cvengine_scanner.probes.page_read`)                  | up to 10 reads (a HEAD of one URL, or the front pages of up to 6 web bases of a host and the scripts they load, or a control GET, or the readmes of up to 8 plugins) and a scope policy | A validation re-test's reads of a host's own pages: one HEAD of a URL (a GET only after a 405; status, `Server`, `X-Powered-By` and title, never a body), or each web base's front page and the scripts it loads, each fetched in full and searched whole for a library version banner, plus the files the host was seen to load the library from. Every hop passes the scope policy; a read that cannot be made says why and is unknown, never a state. Two more ops serve the server's last target reads: `control` (one GET of `/.cvengine-control-<12 hex>` on the host, nothing else is accepted; returns the status, redirect target, length and a SHA-256 of the whitespace-collapsed body, never the body, so the nuclei result screen can tell a catch-all page) and `readme` (the `readme.txt` of up to 8 plugin slugs of a WordPress site; returns each title found and how many could not be read). |
@@ -474,7 +549,8 @@ calls to 75% of that, honours `Retry-After` on a 429 (for the poll, the accept, 
 releases a task it could not accept.
 
 **Screenshots and AppArmor.** If the browser's sandbox cannot start (Docker's AppArmor profile refusing user namespaces says so in plain words), `web_screenshot` is
-no longer declared, so the work stays due or goes to another Sentinel; the proof is tried again every ten minutes.
+no longer declared, so the work stays due or goes to another Sentinel; the proof is tried again every ten minutes. The fix for the host is one root
+step, in [Screenshots and AppArmor](#screenshots-and-apparmor).
 
 ### Limits on output
 
@@ -500,6 +576,11 @@ buggy or compromised server cannot aim a scanner at the machine it runs on. What
   address forms (`2130706433`, `0x7f000001`). `host:port` only for nuclei. More than 64 entries is refused, not cut.
 - **Host names are judged by every address they resolve to:** a name is refused when any of its addresses is refused.
   A name that does not resolve is let through (there is nothing to reach); nmap and naabu drop it.
+
+- **Never data to a raw print port:** no tool sends data to TCP 515 (LPD) or 9100 to 9107 (JetDirect) on any target,
+  because a printer prints what arrives there (`cvengine_scanner.printers`). The fingerprint pass reads those ports with a
+  SYN only, every kind that takes a port, URL or socket refuses them, and the OpenVAS port list leaves them out. cvENGINE
+  then scans a host it recognises as a printer gently.
 
 A refused target fails the task with an error result naming the reason.
 
@@ -545,7 +626,8 @@ declares `openvas` only once gvmd is **ready**, which means:
 
 - gvmd has created its socket and accepts this Sentinel's login,
 - the "Full and fast" scan configuration, the "OpenVAS Default" scanner and the "All IANA assigned TCP" port list are
-  loaded, and
+  loaded (targets are scanned with a copy of that list without the print ports, `cvengine-sentinel IANA TCP without print
+  ports`, which the Sentinel creates itself), and
 - no feed is still syncing. This last check applies only until the Sentinel first sees the stack ready (it then
   writes an `openvas-ready` marker in the state volume), so a routine daily feed update does not take the capability
   away.
@@ -614,11 +696,20 @@ compose file.
   (`scripts/refresh-feeds.sh`, installed with the updater) pulls them and recreates the ones that changed, so feeds
   stay fresh without a code update. It runs only when `openvas-gvmd` is running, no task is in flight and no update is
   running.
-- The program images are pinned by digest. Greenbone publishes no version tags and replaces what `stable` points to,
-  so an old pin can vanish from the registry (`artifact ... not found` on `docker compose up`).
-  `./scripts/greenbone-digests.sh` checks every pin: `ok`, `CHANGED` (still exists, `stable` moved on) or `MISSING`
-  (gone; exit 1). Replace the `sha256` of each `CHANGED` or `MISSING` image in `docker-compose.yml` with the digest it
-  prints after `now=`.
+- The program images (gvmd, the scanner, ospd-openvas, Postgres, Redis) follow Greenbone's `stable` tag, which is
+  Greenbone's latest release; they are not pinned by digest. Greenbone publishes no version tags and deletes the old
+  images behind `stable`, so a digest pin kept vanishing from the registry and a fresh install could not pull it
+  (`artifact ... not found`). Every update (`scripts/update.sh`) pulls the program images from `stable` and recreates
+  the ones that changed, and `install.sh` pulls before the first start. A registry that does not answer during an
+  update leaves the images this machine has and does not fail the update. To move a stack to the current `stable` by
+  hand: `docker compose pull && docker compose up -d`. `./scripts/greenbone-tags.sh` checks that every tag
+  `docker-compose.yml` names exists in the registry (`ok` with the digest it points to now, or `MISSING`; exit 1).
+- Every install, update and feed refresh records which Greenbone images run (`scripts/greenbone-record.sh`):
+  `greenbone-images.json` in the checkout is an append-only record, one dated JSON object per line (JSON Lines). Each
+  run appends a line holding the time, the Sentinel commit and, for each Greenbone image, its registry digest and the
+  version, license, source revision and feed version Greenbone stamps into the image's labels. Earlier lines are never
+  rewritten, trimmed or removed. The Sentinel never builds or changes these images; it runs them as Greenbone publishes
+  them. Run the script by hand to record the current state at any time.
 
 ## Updates
 
@@ -675,7 +766,7 @@ cvENGINE, exits non-zero and leaves the running Sentinel unchanged when:
 After the checkout, `HEAD` must equal the target before anything is built or restarted. The same rules apply to `scripts/pull-on-exit.sh`.
 
 What is still trusted: **cvENGINE's choice of commit, and the repository's `main` branch** (whoever can push to `main` of the repository `origin` points
-at, or take over the server's idea of the newest build, decides what an Automatic Sentinel runs). **Commits are not signature-checked in 1.4.0**: there
+at, or take over the server's idea of the newest build, decides what an Automatic Sentinel runs). **Commits are not signature-checked**: there
 is no signing key and no verification of tags or commits. To stay in control of what runs, set the Sentinel to **Manual** (in cvENGINE, or
 `CVENGINE_SENTINEL_UPDATE=manual` in `.env`, which cvENGINE cannot loosen) or **Off**, and update by hand after you have looked at the change.
 
@@ -711,8 +802,8 @@ The updater never gets the Docker socket inside a container: it talks to the dae
 6. **Target, then build while the Sentinel keeps working.** It settles which commit to move to (the one cvENGINE named; refusals as in
    [What Automatic trusts](#what-automatic-trusts): "cannot update: ...", result `failed`, nothing changed), fast-forwards the checkout to exactly that
    commit and checks `HEAD` equals it before going on, pulls the images
-   (`docker compose pull --ignore-buildable`, so a moved Greenbone pin reaches the stack) and builds the new Sentinel
-   image. A failed pull or build puts the checkout back on the commit it had (`git reset --hard`) and records
+   (the images this machine lacks, then the Greenbone program images from `stable`, Greenbone's latest; a failure of
+   that last pull only keeps the Greenbone images it has) and builds the new Sentinel image. A failed pull or build puts the checkout back on the commit it had (`git reset --hard`) and records
    `failed`; the Sentinel never stopped taking work. It also deletes any `CVENGINE_SENTINEL_VERSION` line from `.env`.
 7. **Drain.** It asks the Sentinel to stop taking tasks and waits up to `CVENGINE_SENTINEL_DRAIN_TIMEOUT` (default 4200
    seconds, longer than any task's one-hour budget, so a deep nuclei scan is waited out) for running tasks to finish. If one is still running at the deadline, it un-drains, records `waiting`
@@ -891,15 +982,14 @@ builds its own image from this checkout.
 The build is reproducible from the commit: the base image is pinned by digest, every tool by version and checksum, and WPScan with every gem it
 needs at the versions and checksums in `docker/wpscan/Gemfile.lock` (regenerate it with `BUNDLE_FORCE_RUBY_PLATFORM=true bundle lock` in
 `docker/wpscan` when `WPSCAN_VERSION` changes). Nothing is updated at build time: WPScan fetches its vulnerability database on the first run that
-needs it, and the nuclei templates are the pinned release. The image has no git, no Go toolchain, no GVM stack and no docker socket; the image
+needs it, and the nuclei templates are the pinned release. Every licence text, the third-party notices and the source offer are in
+`/usr/share/licenses/cvengine-sentinel/` (see [License](#license)). The image has no git, no Go toolchain, no GVM stack and no docker socket; the image
 workflow checks that on every pull request and the publish workflow on what it pushed.
 
 ### Checking that the tools are the newest
 
 `python3 scripts/check_tool_versions.py` reads every pin of the image (the `ARG ..._VERSION` lines of the Dockerfile, the `name==version` lines of
-`requirements.txt` and the test extra of `pyproject.toml`, the pip bootstrap pins, the Ubuntu base image digest and the Greenbone image digests in
-`docker-compose.yml`), asks each upstream for its newest release (GitHub, PyPI, proxy.golang.org, go.dev, rubygems.org, nmap.org, Docker Hub, the
-Greenbone registry) and prints a table: tool, pinned, latest, and whether it is current or behind. `--json` prints the rows as JSON, `--root DIR`
+`requirements.txt` and the test extra of `pyproject.toml`, the pip bootstrap pins and the Ubuntu base image digest), asks each upstream for its newest release (GitHub, PyPI, proxy.golang.org, go.dev, rubygems.org, nmap.org, Docker Hub) and prints a table: tool, pinned, latest, and whether it is current or behind. `--json` prints the rows as JSON, `--root DIR`
 reads another checkout, and `--fail-if-behind` exits 1 when a tool is behind, a pin cannot be found, a version `ARG` has no known upstream or a
 newest version cannot be read (it fails closed: a renamed pin or an unreachable site must not pass a release). The Chromium build of Playwright
 is shown as a warning only, because it moves with the Playwright pin.
@@ -913,7 +1003,8 @@ unless the run ticks `tools_reviewed` after someone looked at the newer version 
 ## The built-in scanner
 
 cvENGINE runs this image next to the server as its built-in scanner, shown as **CVEngine Scanner** (the `scanner` service of cvENGINE's own
-`docker-compose.yml`, which runs the moving `main` tag; `scanner.lock.json` there names the floor). It is a Sentinel like any other, with `CVENGINE_SENTINEL_BUILTIN=1`, which changes these things:
+`docker-compose.yml`, which runs the image `scanner.lock.json` there pins by digest, published from the commit the server pins; a newer
+Sentinel reaches it only with a cvENGINE update that moved the pin). It is a Sentinel like any other, with `CVENGINE_SENTINEL_BUILTIN=1`, which changes these things:
 
 - **Name and updates.** It is always called CVEngine Scanner, and its self-update setting is always `off`: cvENGINE's updater replaces its image,
   and rolls back to the previous image if the new one does not heartbeat.
@@ -926,16 +1017,40 @@ cvENGINE runs this image next to the server as its built-in scanner, shown as **
   (`restart: unless-stopped`) starts a fresh process. Docker never restarts a container only because its health check fails.
 - **What it reports.** `info.builtin = true` and `info.features` (`secret_read`, `vantage`, `credential_filter`). The server decides from the enrollment whether a
   Sentinel is its built-in scanner, never from this; the features tell it this image can do the things below. `credential_filter` (every Sentinel, not only this one) tells the server this client leaves checks that send credentials out of a nuclei web run; a server that has those checks off gives nuclei web work only to a Sentinel that declares it.
-- **Signed-in nuclei.** A nuclei task marked `signed_in` names a stored sign-in. Only the built-in scanner runs it: it reads the credential once with
-  `POST /api/v1/sentinel/tasks/<id>/secret`, writes it as a nuclei secrets file (mode 600, in a private directory on `/dev/shm`), runs nuclei with
-  `-sf` and `-dr` (no redirects), then overwrites and removes the file. Any value of it that a finding echoes is replaced by `***`. Every other
-  Sentinel refuses such a task, so it is never run signed out (`client/signed_in.py`).
+- **Signed-in nuclei.** A nuclei task marked `signed_in` names a stored sign-in. The built-in scanner always runs it; an external Sentinel runs it
+  only when the server offered it ([Stored sign-ins on this Sentinel](#stored-sign-ins-on-this-sentinel)). It reads the credential once with
+  `POST /api/v1/sentinel/tasks/<id>/secret`, writes it as a nuclei secrets file (mode 600, in a private 700 directory on `/dev/shm`), runs nuclei with
+  `-sf` and `-dr` (no redirects), then overwrites and removes the file. Any value of it that a finding echoes is replaced by `***`. A task that
+  names a sign-in is never run signed out (`client/signed_in.py`).
 - **The server's vantage point.** cvENGINE sends it, in its settings, the egress proxy of Settings > Proxy and the private networks the server's own
   scans may reach (the tailnet when cvENGINE's Tailscale sidecar is on, private space when `CVENGINE_ALLOW_PRIVATE_TARGETS` is set). It sends
   nuclei, WPScan, testssl.sh and wafw00f through that proxy, as the server does (nmap, naabu and the UDP sweep use raw sockets and go direct), and
   never directly when no proxy suits a tool. Its scope floor lets it scan those private networks and nothing else of private space. Only the built-in
   scanner applies these settings; on any other Sentinel they are ignored, so a server can never send it through a proxy or unlock private space for it.
   The proxy URLs can carry a login and are never logged (`client/egress.py`).
+
+
+## Stored sign-ins on this Sentinel
+
+cvENGINE can store request headers and a cookie for a target (Targets, **Sign-in**), so Nuclei and the web route check see the signed-in application.
+By default only cvENGINE's built-in scanner reads a stored sign-in. An external Sentinel is sent one only when all of these hold, all decided by the
+server (`agentapi.signin_delivery` there): the sign-in's owner switched **Also send it to my external Sentinels** on for that sign-in; this Sentinel
+reports `secret_read_external` in `info.features` (this release does, unless `CVENGINE_SENTINEL_SIGNED_IN=0`); an App Admin or the project's organization
+admin enrolled it; and its scope covers the project.
+
+What this Sentinel then does is what the built-in scanner does:
+
+- It reads the sign-in once per task with `POST /api/v1/sentinel/tasks/<id>/secret`. The server answers once (a second read is `409`), only for a task
+  this Sentinel holds, and audits every call.
+- For a signed-in Nuclei pass (`nuclei_light`, `nuclei_targeted`, `nuclei_deep` marked `signed_in`) it writes a nuclei secrets file of mode 600 in a
+  private temporary directory of mode 700 (on `/dev/shm` when it is writable), passes it with `-sf` and `-dr` (no redirects), and overwrites and removes
+  both when the run ends, however it ends. The value is never on a command line, in the environment or in a log.
+- For the signed-in route check (`route_probe_signed`) it keeps the sign-in in memory only and sends it only to a route whose host, scheme and port it
+  was stored for.
+- Every value is replaced by `***` in each result and error before it leaves.
+
+Set `CVENGINE_SENTINEL_SIGNED_IN=0` to keep stored sign-ins off this Sentinel: it then neither reports the feature nor declares `route_probe_signed`, and
+it refuses a signed-in task without reading anything.
 
 ## Testing
 
@@ -994,7 +1109,7 @@ Or, without a local clone, run the **Tag a release** workflow (Actions, `tag-rel
 of `main` to tag. It refuses a tag that is not `vMAJOR.MINOR.PATCH`, a commit that is not on `main`, and a tag that already exists.
 
 Use `vMAJOR.MINOR.PATCH`. Raise MAJOR when a function the server calls changes or goes away, and MINOR for a new kind or
-function. A tag is never moved or reused. The server does not pin a tag. Its `web/requirements.txt` pins a **commit sha of `main`** (cvENGINE 1.4.0 pins `5ac80a23b43f`), and its Docker build and its
+function. A tag is never moved or reused. The server does not pin a tag. Its `web/requirements.txt` pins a **commit sha of `main`** (for example `29d1613f88bc`), and its Docker build and its
 CI both install it from there:
 
 ```
@@ -1010,9 +1125,10 @@ library change to the server, merge it here, then bump that sha on the server in
 
 ### Testing OpenVAS
 
-`.github/workflows/openvas-integration.yml` checks the Greenbone pins, brings up the pinned gvmd (without feeds) and
-runs the login bootstrap and readiness check against it with the pinned `python-gvm`. It runs when the OpenVAS client,
-the compose pins, the image or `requirements.txt` change, weekly, and on demand. GitHub disables scheduled workflows
+`.github/workflows/openvas-integration.yml` checks that every Greenbone tag exists, brings up the current gvmd (its
+`stable` tag, without feeds) and runs the login bootstrap and readiness check against it with the pinned `python-gvm`.
+It runs when the OpenVAS client, the compose file, the image or `requirements.txt` change, daily (so a new Greenbone
+release that breaks the client is caught), and on demand. GitHub disables scheduled workflows
 after 60 days without repository activity, so re-enable it from the Actions tab on a quiet repository. It does not run
 a scan: that needs the feeds.
 
@@ -1085,14 +1201,14 @@ again when they run, so a DNS answer that changes in between is not caught (nmap
   commands for this Sentinel are an unprivileged account's, nothing is owned by or runs as root by default, `.env` is not
   in root's home, and the account has no password or login shell. It is not a sandbox against that account; the
   container (uid 10001, `cap_drop: [ALL]` plus two capabilities) is the boundary for scan tools.
-- **Protect the code source.** Updates are not signature-checked in 1.4.0: the updater builds and runs the commit cvENGINE
+- **Protect the code source.** Updates are not signature-checked: the updater builds and runs the commit cvENGINE
   names, which must be on `origin/main` (or the configured branch) of this checkout's `origin` remote
   ([What Automatic trusts](#what-automatic-trusts)). Anyone who can push there reaches every
   Automatic Sentinel once cvENGINE names that commit. Keep `origin` pointed at
   `https://github.com/hevnsnt/cvengine-sentinel.git` (or a fork you control), protect that repository, and use Manual
   or Off (`CVENGINE_SENTINEL_UPDATE=manual`) where that is not enough.
 - **Mind other unpinned inputs.** The nuclei templates in the image are a pinned release (checksum-verified at build) and are not
-  refreshed at start (`CVENGINE_SENTINEL_UPDATE_TEMPLATES=1` opts in); the Greenbone feed images follow moving tags; Python packages
+  refreshed at start (`CVENGINE_SENTINEL_UPDATE_TEMPLATES=1` opts in); the Greenbone images (programs and feeds) follow moving tags; Python packages
   are pinned by version, not hash.
 - **Set `CVENGINE_SENTINEL_NETWORK=internal` only on machines meant to scan private space.** An internal Sentinel may
   scan any private address, which includes this Docker host's bridge gateway and, with host networking, the
@@ -1109,4 +1225,42 @@ again when they run, so a DNS answer that changes in between is not caught (nmap
 | Sentinel token    | `token.json` in the `sentinel-state` volume, mode 600                              | Until the Sentinel is revoked in cvENGINE.                                            |
 | GVM login         | `openvas-credentials.json` in the `sentinel-state` volume, mode 600                | Until gvmd's volume is recreated (the Sentinel then makes a new one).                 |
 | WPScan API token  | Sent by cvENGINE with each `wpscan` task; passed to WPScan in its environment only | One task.                                                                             |
+| Stored sign-in | Read once per signed-in task from cvENGINE (only if this Sentinel reports `secret_read_external`, or is the built-in scanner, and the sign-in's owner allowed it); for nuclei a secrets file, mode 600, in a private 700 temp directory (on `/dev/shm` when it is writable); in memory only for the route check; masked in every result and error | One task; the file is overwritten and the directory removed when the run ends, however it ends. |
 | bbot discovery API keys | Read once per `bbot_discovery` task from cvENGINE (only if this Sentinel reports `bbot_keys` and is not opted out); `keys.yml`, mode 600, in a private temp directory; masked in every batch and result | One task; the directory is removed when the run ends, and any left by a crash at the next start. |
+
+## License
+
+Copyright (C) 2026 Bill Swearingen and contributors.
+
+The Sentinel (the client in `client/` and the `cvengine_scanner` library) is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License version 3 only, as published by the Free Software Foundation ([LICENSE](LICENSE)). It is distributed in
+the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. See the GNU General Public License for more details.
+
+This product uses the Nmap Security Scanner (https://nmap.org/) to perform its tasks.
+
+The image carries the third-party tools below. Each is a separate program under its own license, run as a subprocess and never linked into
+the Sentinel. Their license texts, the third-party notices (`THIRD-PARTY-NOTICES.txt`) and the written source offer (`SOURCE-OFFER.txt`, where
+to get the corresponding source of every GPL, AGPL and NPSL component, including the gowitness build this image modifies) are in
+`/usr/share/licenses/cvengine-sentinel/` in the image, and in [docker/licenses](docker/licenses) here. The build gathers them
+(`docker/licenses/collect.py`) and fails when one is missing, and the image workflow checks the built image (`scripts/ci_image_licenses.py`).
+
+| Tool                                    | Version                 | License                                                              | In the image (under `/usr/share/licenses/cvengine-sentinel/`) |
+| :- | :- | :- | :- |
+| nmap                                    | 7.993                   | Nmap Public Source License 0.95                                      | `nmap/LICENSE`                                                |
+| nuclei                                  | 3.11.1                  | MIT                                                                  | `nuclei/`, with its Go modules' licenses                      |
+| nuclei-templates                        | v10.5.2                 | MIT                                                                  | `nuclei-templates/`                                           |
+| naabu                                   | 2.7.0                   | MIT                                                                  | `naabu/`, with its Go modules' licenses                       |
+| testssl.sh                              | 3.2.5                   | GPL-2.0                                                              | `testssl.sh/`                                                 |
+| WPScan and its gems                     | 4.2.1                   | WPScan Public Source License (commercial use needs WPScan's commercial license); gems MIT, BSD, Apache-2.0, Ruby | `wpscan/LICENSE`, `ruby-gems/` |
+| wafw00f                                 | 2.4.2                   | BSD-3-Clause                                                         | `python/venv/`                                                |
+| bbot and its venv                       | 3.1.0                   | AGPL-3.0 (blastdns, blasthttp, baddns, badsecrets, asndb, radixtarget, cloudcheck AGPL-3.0; ansible-core GPL-3.0+; others permissive) | `python/bbot-venv/` (`INDEX.txt`), `bbot-tools/` |
+| gowitness (built with raised Go module floors) | 3.2.2            | GPL-3.0                                                              | `gowitness/` (`go.mod`, `go.sum`, `MODIFICATIONS`)            |
+| trajan                                  | 1.0.2                   | Apache-2.0                                                           | `trajan/`                                                     |
+| sshamble                                | 0.5.1                   | BSD-2-Clause                                                         | `sshamble/`                                                   |
+| Kingfisher                              | 2.19.1                  | Apache-2.0                                                           | `kingfisher/`                                                 |
+| Go runtime (linked into the Go tools)   | 1.27.4                  | BSD-3-Clause                                                         | `go/`                                                         |
+| Playwright and Chromium headless shell  | 159.0.8154.6            | Apache-2.0; BSD-3-Clause and bundled licenses                        | `python/venv/`, `chromium/`                                   |
+| aardwolf, python-gvm and the client's other Python packages | `requirements.txt` | MIT, GPL-3.0+ (python-gvm), Apache-2.0, BSD and others  | `python/venv/` (`INDEX.txt`)                                  |
+| node2shell-scanner (vendored in `client/vendor`) | bf2dc38        | MIT, Copyright (c) 2026 Assetnote                                    | `node2shell-scanner/LICENSE`                                  |
+| Ubuntu 26.04 packages                   | base image digest       | per package                                                          | `ubuntu-packages.txt`; `/usr/share/doc/<package>/copyright`   |
