@@ -14,6 +14,8 @@ from cvengine_scanner.probes import screenshots as lib
 PAGE = (b'<!doctype html><title>Hello screenshot</title><body style="margin:0;background:#fff">'
         b'<h1 style="color:#c00;font-size:80px">cvENGINE</h1><div style="width:300px;height:200px;background:#06c"></div>'
         b'<a href="/x">link</a></body>')
+SCRIPTED = (b'<!doctype html><title>Scripts</title><body style="background:#fff"><h1>s</h1>'
+            b'<script src="/own.js"></script><script src="https://cdn.thirdparty.test/lib.js"></script></body>')
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -23,7 +25,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header('Location', 'http://metadata.test/latest/')
             self.end_headers()
             return
-        body = b'' if self.path == '/blank' else PAGE
+        body = b'' if self.path == '/blank' else SCRIPTED if self.path == '/scripted' else b'1;' if self.path.endswith('.js') else PAGE
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.send_header('Content-Length', str(len(body)))
@@ -82,6 +84,11 @@ class RealBrowserTests(unittest.TestCase):
         self.assertEqual(lib.png_problem(data), '')
         self.assertEqual(lib.png_size(data), lib.VIEWPORT)
         self.assertIsNot(lib.is_meaningful(data), False)
+
+    def test_the_origin_of_every_script_the_page_asks_for_is_kept_even_one_the_scope_refuses(self):
+        out = self.run_task([{'id': 'a', 'url': f'http://site.test:{self.port}/scripted'}])
+        page = out['pages'][0]
+        self.assertEqual(page['script_origins'], [f'http://site.test:{self.port}', 'https://cdn.thirdparty.test'], page)
 
     def test_a_redirect_to_an_internal_address_is_never_followed(self):
         out = self.run_task([{'id': 'a', 'url': f'http://site.test:{self.port}/redirect'}])

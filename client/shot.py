@@ -344,8 +344,9 @@ def finish_page(message, guard, workdir, key, limit):
     knows which connections its proxy refused."""
     outcome, reason = message.get('outcome') or 'error', str(message.get('reason') or '')
     if outcome != 'ok' and guard.relabel(outcome):
-        return lib.page_result(key, 'blocked', guard.blocked_reason())
-    page = {'final_url': message.get('final_url'), 'status': message.get('status'), 'title': message.get('title')}
+        return lib.page_result(key, 'blocked', guard.blocked_reason(), scripts=message.get('scripts') if isinstance(message.get('scripts'), list) else None)
+    page = {'final_url': message.get('final_url'), 'status': message.get('status'), 'title': message.get('title'),
+            'scripts': message.get('scripts') if isinstance(message.get('scripts'), list) else None}
     if outcome != 'ok':
         return lib.page_result(key, outcome, reason, **page)
     data = read_picture(workdir, f'{key}.png', READ_LIMIT)  # the file is the one this side named, whatever the child says

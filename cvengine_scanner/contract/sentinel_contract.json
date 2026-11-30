@@ -5322,6 +5322,17 @@
                       "contentEncoding": "base64",
                       "contentMediaType": "image/png",
                       "description": "the page as a PNG of at most 2 MiB and 4096 pixels a side; only with outcome ok. The server checks the signature, the sides and the size, and that it shows something"
+                    },
+                    "script_origins": {
+                      "type": "array",
+                      "maxItems": 60,
+                      "description": "the scheme://host[:port] of every script the page asked for, first and third party, sorted: a supply-chain inventory",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300,
+                        "pattern": "^https?://"
+                      }
                     }
                   }
                 }
