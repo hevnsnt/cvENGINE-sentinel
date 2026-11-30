@@ -24,7 +24,10 @@ NUCLEI_EXCLUDED_TAGS = ('dos',)
 # every web and local run, and a targeted tag filter never names them. The service-port runs never send credentials, whatever the task says.
 NUCLEI_CREDENTIAL_TAGS = ('default-login', 'bruteforce')
 NUCLEI_EXCLUDE_FLAGS = ['-etags', ','.join((*NUCLEI_EXCLUDED_TAGS, *NUCLEI_CREDENTIAL_TAGS))]
-_NUCLEI_RUN = ['-jsonl', '-silent', '-duc', '-ni', '-nc', '-rl', '150', '-c', '40', '-timeout', '10', '-retries', '1']
+# No -ni: the out-of-band (OAST) templates run. nuclei registers with an interactsh server and a template that asks the target to call back (blind
+# RCE, SSRF, Log4Shell class: in v10.5.3, 541 templates the default policy approves, 424 of them CVE checks and 144 tagged kev) matches only when that call arrives. Which server
+# is used is ``nuclei_oast_flags``'s choice, from the Sentinel's own setting.
+_NUCLEI_RUN = ['-jsonl', '-silent', '-duc', '-nc', '-rl', '150', '-c', '40', '-timeout', '10', '-retries', '1']
 # A Sentinel's run. The raw request and response are kept (no -omit-raw): parse_nuclei_jsonl keeps them, clipped and with credentials redacted,
 # as the evidence of a finding (review M2). The severity filter is the task's own (client.tools adds -severity only when the task names one).
 NUCLEI_FLAGS = [*_NUCLEI_RUN, *NUCLEI_EXCLUDE_FLAGS]
@@ -33,6 +36,43 @@ NUCLEI_BASE_FLAGS = ['-severity', NUCLEI_SEVERITIES, *_NUCLEI_RUN, *NUCLEI_EXCLU
 # A lighter run for when the normal one was stopped for lack of memory: fewer hosts in parallel, a gentler rate.
 NUCLEI_LIGHT_FLAGS = {'-rl': '50', '-c': '10'}
 NUCLEI_TECH_FLAGS = ['-tags', 'tech']
+
+# --- nuclei: out-of-band (OAST) checks through interactsh ----------------------------------------------------------------
+# With no server named, nuclei uses ProjectDiscovery's public interactsh pool (oast.pro, oast.live, oast.site, oast.online, oast.fun, oast.me): the
+# OAST templates work out of the box, and the pool sees the callback each one triggers (a random subdomain, and the request the target made to it). A
+# self-hosted interactsh-server keeps those callbacks on a machine the owner runs. ``off`` turns the OAST templates off (``-ni``).
+NUCLEI_OAST_OFF = ('off', 'none', 'no', 'false', '0')
+_OAST_HOST = r'(?:https?://)?[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?/?'
+_OAST_SERVERS = re.compile(rf'{_OAST_HOST}(?:,{_OAST_HOST}){{0,9}}')
+_OAST_TOKEN = re.compile(r'[A-Za-z0-9._~+/=:][A-Za-z0-9._~+/=:-]{0,255}')  # never a leading '-': nuclei would read it as a flag
+
+
+def nuclei_oast_problem(server=None, token=None):
+    """Why the interactsh setting cannot be used, or ''. A server is a host name or ``http(s)://host[:port]``, or up to ten of them separated by commas
+    (nuclei's own form); a token is one printable word. ``off`` is a valid setting."""
+    server, token = str(server or '').strip(), str(token or '').strip()
+    if server.lower() in NUCLEI_OAST_OFF:
+        return ''
+    if server and not _OAST_SERVERS.fullmatch(server):
+        return 'the interactsh server is not a host name or an http(s) URL'
+    if token and not server:
+        return 'an interactsh token needs the self-hosted server it belongs to'
+    if token and not _OAST_TOKEN.fullmatch(token):
+        return 'the interactsh token is not one printable word (letters, digits and ._~+/=:-, not starting with -)'
+    return ''
+
+
+def nuclei_oast_flags(server=None, token=None):
+    """The interactsh flags of a nuclei run: none (nuclei's public pool) when no server is set, ``-iserver`` and, with a token, ``-itoken`` for a
+    self-hosted server, and ``-ni`` (no OAST template can match) when the setting is ``off`` or unusable. An unusable setting never falls back to the public
+    pool: whoever named a server of their own did not want the callbacks to reach anyone else's."""
+    server, token = str(server or '').strip(), str(token or '').strip()
+    if server.lower() in NUCLEI_OAST_OFF or nuclei_oast_problem(server, token):
+        return ['-ni']
+    if not server:
+        return []
+    return ['-iserver', server, *(['-itoken', token] if token else [])]
+
 NUCLEI_DEFAULT_PORTS = (80, 443)  # the ports a bare host or address is probed on by the web templates
 
 # --- nuclei: what speaks on a port, and how hard one service may be hit --------------------------------------------------
@@ -577,5 +617,7 @@ MAX_PATH_TARGETS = 8  # cveFeed.path_probe.MAX_TARGETS
 # nuclei_validate: an AI-written or approved template, checked or run exactly as cveFeed.templategen does on the server.
 NUCLEI_VALIDATE_FLAGS = ['-validate', '-duc', '-silent']
 NUCLEI_FIXTURE_FLAGS = ['-jsonl', '-silent', '-duc', '-ni', '-rl', '2', '-timeout', '2', '-retries', '0']
-NUCLEI_TEMPLATE_FLAGS = ['-jsonl', '-silent', '-duc', '-ni', '-rl', '10', '-timeout', '10', '-retries', '0']
+# a test of one installed template against hosts (a fix retest among them): out-of-band checks on, as in a scan, so an OAST finding's retest can match
+# again instead of reading as fixed
+NUCLEI_TEMPLATE_FLAGS = ['-jsonl', '-silent', '-duc', '-rl', '10', '-timeout', '10', '-retries', '0']
 MAX_TEMPLATE_BYTES = 200_000  # cveFeed.validation.MAX_INSTALLED_TEMPLATE_BYTES: the contract's bound on the template text

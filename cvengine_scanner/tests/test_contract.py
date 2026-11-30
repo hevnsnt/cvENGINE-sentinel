@@ -663,7 +663,7 @@ RELEASED_CONTRACT_VERSIONS = {2, 11}
 RECORDED_SHAPES = {
     2: 'f48a943d8529aceccca63f5fcfbe1236bf9974e1c63ef6bf8739337b94d7ed39',
     11: 'c294eff971bfc91cab4b607546af20168f683ba5e8d6ff42531705506f6aedf0',
-    12: 'c1ca7ec8716cf8aef6785c973f59321844ca2d1c0b3b315794ea6c17f3364805',
+    12: '5d78bc43248273b580fac43f97e72d36876f17d96932b1db2bff1f747d9f64b8',
 }
 
 
@@ -1007,3 +1007,22 @@ class ContractVersionTwelveTests(unittest.TestCase):
             wrong['findings'][0]['access'].update(bad)
             with self.subTest(bad=bad):
                 self.assertFalse(check.is_valid(wrong))
+
+
+class NucleiKeptFieldsContractTests(unittest.TestCase):
+    """Contract 12: a nuclei finding may carry what the parser now keeps (audit N1 and N3), and every finding the parser makes from a full nuclei line
+    keeps to the contract."""
+
+    def test_a_parsed_finding_with_every_new_field_is_valid(self):
+        from cvengine_scanner import parsers
+        from cvengine_scanner.tests.test_parsers import NucleiKeptFieldsTests
+        findings = parsers.parse_nuclei_jsonl(json.dumps(NucleiKeptFieldsTests.LINE))
+        for key in ('interaction', 'curl_command', 'ip', 'port', 'cwe_ids', 'cvss_metrics', 'verified'):
+            self.assertIn(key, findings[0])
+        base = fixture('results', 'nuclei_light')
+        for kind in ('nuclei_light', 'nuclei_targeted', 'nuclei_deep'):
+            check = validator(contract.result_schema(kind))
+            self.assertTrue(check.is_valid({**base, 'findings': findings}), list(check.iter_errors({**base, 'findings': findings}))[:1])
+            for bad in ({'port': 0}, {'cwe_ids': ['cwe-1']}, {'interaction': {'unique_id': 'x'}}, {'interaction': {'protocol': 'dns', 'extra': 1}},
+                        {'verified': 'yes'}, {'cvss_metrics': 'AV:N'}):
+                self.assertFalse(check.is_valid({**base, 'findings': [{**findings[0], **bad}]}), (kind, bad))

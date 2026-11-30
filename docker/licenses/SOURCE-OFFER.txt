@@ -42,7 +42,7 @@ corresponding source to be available to anyone who receives the image. This file
      https://rubygems.org/downloads/<gem>-<version>.gem for each gem and version in docker/wpscan/Gemfile.lock
      (a .gem file is the gem's source); WPScan: https://github.com/wpscanteam/wpscan/tree/v4.2.1
 
-   nuclei 3.11.1, naabu 2.7.0, sshamble 0.5.1, trajan 1.0.2, trufflehog 3.100.1, fingerprintx 1.1.19, Kingfisher 2.19.1,
+   nuclei 3.11.1, naabu 2.7.0, sshamble 0.5.1, trajan 1.0.2, trufflehog 3.100.1, fingerprintx 1.1.19, Kingfisher 2.20.0,
    nuclei-templates v10.5.3, Go 1.27.4
      https://github.com/projectdiscovery/nuclei/archive/refs/tags/v3.11.1.tar.gz
      https://github.com/projectdiscovery/naabu/archive/refs/tags/v2.7.0.tar.gz
@@ -52,7 +52,7 @@ corresponding source to be available to anyone who receives the image. This file
        (sha256 a993cf42408e6cb44b2931d7b170516ed7a9b58e1b4ab9269784ac7ae0940278)
      https://github.com/praetorian-inc/fingerprintx/archive/refs/tags/v1.1.19.tar.gz
        (sha256 90cf8b96f3d1ad0f525486d10bc83588144b3eed62ef2b431629f5bb030a5468)
-     https://github.com/mongodb/kingfisher/tree/v2.19.1
+     https://github.com/mongodb/kingfisher/tree/v2.20.0
      https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/v10.5.3.tar.gz
      https://go.dev/dl/go1.27.4.src.tar.gz
 
