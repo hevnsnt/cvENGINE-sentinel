@@ -365,7 +365,7 @@ REGISTRY_SHIM = """#!/bin/sh
 url=""
 for arg in "$@"; do case "$arg" in https://*) url="$arg" ;; esac; done
 case "$url" in
-  */service/token*) echo '{"token": "t"}' ;;
+  */service/token*|*/token\?*) echo '{"token": "t"}' ;;
   */manifests/*) tag=${url##*/}; image=${url%/manifests/*}; image=${image##*/}
     case " $GONE " in *" $image:$tag "*) exit 22 ;; esac
     printf 'HTTP/1.1 200 OK\\r\\ndocker-content-digest: %s\\r\\n' "$DIGEST" ;;
@@ -374,24 +374,34 @@ esac
 
 
 class GreenboneImageTests(unittest.TestCase):
-    """Greenbone publishes no version tags and deletes the old images behind `stable`: a digest pin broke fresh installs three times, so every
-    Greenbone image follows its tag and scripts/update.sh pulls the program images at every update."""
+    """The Greenbone program images are pinned by version on ghcr.io/greenbone, where Greenbone keeps every release tag (a digest pin on the
+    community registry broke fresh installs three times, because Greenbone deletes the old images behind `stable`). ospd-openvas and gpg-data have
+    no version tag anywhere and follow `stable`; the feed data follows `community`. No image is pinned by digest."""
 
-    def test_every_greenbone_image_follows_its_tag_and_none_is_pinned_by_digest(self):
-        images = re.findall(r'(?m)^\s*image:\s*"?(registry\.community\.greenbone\.net/\S+?)"?$', text('docker-compose.yml'))
-        self.assertGreaterEqual(len(images), 15)
-        for image in images:
+    PINNED = ('gvmd', 'openvas-scanner', 'pg-gvm', 'pg-gvm-migrator', 'redis-server')
+
+    def test_every_program_image_is_pinned_by_version_and_none_by_digest(self):
+        compose = text('docker-compose.yml')
+        community = re.findall(r'(?m)^\s*image:\s*"?(registry\.community\.greenbone\.net/\S+?)"?$', compose)
+        ghcr = re.findall(r'(?m)^\s*image:\s*"?(ghcr\.io/greenbone/\S+?)"?$', compose)
+        self.assertGreaterEqual(len(community) + len(ghcr), 15)
+        for image in community + ghcr:
             self.assertNotIn('@', image)
+        for image in community:
             self.assertRegex(image, r':(stable|community)$')
-        programs = [i for i in images if i.endswith(':stable')]
-        for name in ('gvmd', 'openvas-scanner', 'ospd-openvas', 'pg-gvm', 'pg-gvm-migrator', 'redis-server', 'gpg-data'):
-            self.assertIn(f'registry.community.greenbone.net/community/{name}:stable', programs)
-        self.assertEqual(programs.count('registry.community.greenbone.net/community/openvas-scanner:stable'), 2)  # both scanner services
+            self.assertNotIn(image.rsplit('/', 1)[1].split(':')[0], self.PINNED)
+        for image in ghcr:
+            self.assertRegex(image, r':v?[0-9]+\.[0-9]+\.[0-9]+$')
+        for name in self.PINNED:
+            self.assertEqual(len({i for i in ghcr if i.startswith(f'ghcr.io/greenbone/{name}:')}), 1, name)
+        self.assertEqual(sum(1 for i in ghcr if i.startswith('ghcr.io/greenbone/openvas-scanner:')), 2)  # both scanner services, one version
+        for name in ('ospd-openvas', 'gpg-data'):
+            self.assertIn(f'registry.community.greenbone.net/community/{name}:stable', community)
 
-    def test_the_updater_pulls_every_program_service_the_compose_file_runs_from_stable(self):
+    def test_the_updater_pulls_every_program_service_the_compose_file_runs(self):
         compose, update = text('docker-compose.yml'), text('scripts', 'update.sh')
         listed = re.search(r'(?m)^GREENBONE_PROGRAMS="([^"]+)"$', update).group(1).split()
-        programs = re.findall(r'(?ms)^  (openvas-[a-z-]+):\n(?:    [^\n]*\n)*?    image: "[^"]+/community/([a-z0-9-]+):stable"', compose)
+        programs = re.findall(r'(?ms)^  (openvas-[a-z-]+):\n(?:    [^\n]*\n)*?    image: "(?:registry\.community\.greenbone\.net/community|ghcr\.io/greenbone)/([a-z0-9-]+):(?:stable|v?[0-9][0-9.]*)"', compose)
         self.assertEqual(len(programs), 8)
         for service, image in programs:
             if image != 'gpg-data':  # GPG keys are feed data: scripts/refresh-feeds.sh pulls it daily
@@ -436,6 +446,19 @@ class GreenboneTagTests(unittest.TestCase):
         self.assertEqual(out.returncode, 1)
         self.assertIn('MISSING  openvas-scanner:stable', out.stdout)
         self.assertIn('ok       gvmd:stable', out.stdout)
+
+    def test_a_version_pin_on_ghcr_is_checked_there_and_a_moving_tag_there_is_refused(self):
+        self.compose('image: "ghcr.io/greenbone/gvmd:26.43.0"\nimage: "registry.community.greenbone.net/community/ospd-openvas:stable"\n')
+        out = self.check(gone='ospd-openvas:stable')
+        self.assertEqual(out.returncode, 1)
+        self.assertIn(f'ok       gvmd:26.43.0 {self.digest}', out.stdout)
+        self.assertIn('MISSING  ospd-openvas:stable', out.stdout)
+        self.compose('image: "ghcr.io/greenbone/gvmd:stable"\n')
+        out = self.check()
+        self.assertEqual(out.returncode, 1)
+        self.assertIn('moving tag', out.stderr)
+        self.compose(f'image: "ghcr.io/greenbone/gvmd:26.43.0@{self.digest}"\n')
+        self.assertIn('pinned by digest', self.check().stderr)
 
     def test_a_digest_pin_is_refused(self):
         self.compose(f'image: "registry.community.greenbone.net/community/gvmd:stable@{self.digest}"\n')

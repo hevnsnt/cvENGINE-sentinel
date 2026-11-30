@@ -212,6 +212,8 @@ class OpenvasPortListTests(unittest.TestCase):
     def test_the_print_ports_are_cut_out_of_the_iana_list(self):
         self.assertEqual(openvas.print_safe_ranges([(1, 1024), (9000, 9200)]), 'T:1-514,516-1024,9000-9099,9108-9200')
         self.assertEqual(openvas.print_safe_ranges([(515, 515), (9100, 9107)]), '')
+        self.assertEqual(openvas.print_safe_ranges([(1, 1024)], [(53, 53), (161, 162), (515, 515), (9100, 9101)]), 'T:1-514,516-1024,U:53,161-162')
+        self.assertEqual(openvas.print_safe_ranges([], [(53, 53)]), '')  # no TCP at all is refused, UDP alone never starts a scan
 
     def test_a_list_that_still_names_a_print_port_is_refused(self):
         ranges = '<port_range><start>1</start><end>65535</end><type>tcp</type></port_range>'
