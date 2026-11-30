@@ -130,7 +130,7 @@ NUCLEI_DETECTION_DIR = 'network/detection/'
 NUCLEI_DETECTION_SINCE = 10
 NUCLEI_DETECTION_TYPES = ('tcp',)  # every template under network/ is nuclei's raw tcp type
 # the per-port budget the server asks for (a task may only make it gentler: ``nuclei_service_budget``) and how many ports one task carries, so a light task's
-# own time (``TASK_LIMITS['nuclei_light']``: 840 s at least) covers each port's whole budget: 3 x 240 s. The FTP class has the most templates (79 in v10.5.2).
+# own time (``TASK_LIMITS['nuclei_light']``: 840 s at least) covers each port's whole budget: 3 x 240 s. The FTP class has the most templates (79 in v10.5.3).
 NUCLEI_DETECTION_BUDGET = {'pause_ms': 500, 'seconds': 240, 'web_rate': 25}
 NUCLEI_DETECTION_MAX_PORTS = 3
 

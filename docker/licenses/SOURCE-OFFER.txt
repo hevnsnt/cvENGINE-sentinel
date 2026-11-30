@@ -42,14 +42,14 @@ corresponding source to be available to anyone who receives the image. This file
      https://rubygems.org/downloads/<gem>-<version>.gem for each gem and version in docker/wpscan/Gemfile.lock
      (a .gem file is the gem's source); WPScan: https://github.com/wpscanteam/wpscan/tree/v4.2.1
 
-   nuclei 3.11.1, naabu 2.7.0, sshamble 0.5.1, trajan 1.0.2, Kingfisher 2.19.1, nuclei-templates v10.5.2,
+   nuclei 3.11.1, naabu 2.7.0, sshamble 0.5.1, trajan 1.0.2, Kingfisher 2.19.1, nuclei-templates v10.5.3,
    Go 1.27.4
      https://github.com/projectdiscovery/nuclei/archive/refs/tags/v3.11.1.tar.gz
      https://github.com/projectdiscovery/naabu/archive/refs/tags/v2.7.0.tar.gz
      https://github.com/runZeroInc/sshamble/archive/refs/tags/v0.5.1.tar.gz
      https://github.com/praetorian-inc/trajan/archive/refs/tags/v1.0.2.tar.gz
      https://github.com/mongodb/kingfisher/tree/v2.19.1
-     https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/v10.5.2.tar.gz
+     https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/v10.5.3.tar.gz
      https://go.dev/dl/go1.27.4.src.tar.gz
 
    Chromium headless shell 159.0.8154.6

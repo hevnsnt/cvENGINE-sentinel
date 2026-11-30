@@ -1249,7 +1249,7 @@ to get the corresponding source of every GPL, AGPL and NPSL component, including
 | :- | :- | :- | :- |
 | nmap                                    | 7.993                   | Nmap Public Source License 0.95                                      | `nmap/LICENSE`                                                |
 | nuclei                                  | 3.11.1                  | MIT                                                                  | `nuclei/`, with its Go modules' licenses                      |
-| nuclei-templates                        | v10.5.2                 | MIT                                                                  | `nuclei-templates/`                                           |
+| nuclei-templates                        | v10.5.3                 | MIT                                                                  | `nuclei-templates/`                                           |
 | naabu                                   | 2.7.0                   | MIT                                                                  | `naabu/`, with its Go modules' licenses                       |
 | testssl.sh                              | 3.2.5                   | GPL-2.0                                                              | `testssl.sh/`                                                 |
 | WPScan and its gems                     | 4.2.1                   | WPScan Public Source License (commercial use needs WPScan's commercial license); gems MIT, BSD, Apache-2.0, Ruby | `wpscan/LICENSE`, `ruby-gems/` |

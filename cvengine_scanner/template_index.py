@@ -58,7 +58,7 @@ def forget():
 
 
 def release(index=None):
-    """The nuclei-templates release the index describes (``v10.5.2``), or '' with no index."""
+    """The nuclei-templates release the index describes (``v10.5.3``), or '' with no index."""
     return (index or load())['nuclei_templates']
 
 
