@@ -442,7 +442,7 @@ class Collector:
         site, its own organization page), so the finding is the scanned domain's, with where it was found kept in the description. Nothing is
         connected to: this is bbot's report of a file it already read."""
         where = str(payload.get('host') or host or '').lower()[:253] or 'a downloaded repository'
-        description = f'Found in a repository, image or collection discovery downloaded from {where}. ' + str(payload.get('description') or '')
+        description = str(payload.get('description') or 'Secret found') + f' Found in a repository, image or collection discovery downloaded from {where}.'
         self._finding({**payload, 'host': self.policy.domains[0], 'url': '', 'description': description}, self.policy.domains[0], 'trufflehog')
 
     def _asset(self, etype, payload, event):

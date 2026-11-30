@@ -254,6 +254,7 @@ class CollectorTests(unittest.TestCase):
         row = batch['findings'][0]
         self.assertEqual((row['host'], row['module'], row['confidence'], row['severity']), ('example.com', 'trufflehog', 'CONFIRMED', 3))
         self.assertIn('downloaded from github.com', row['description'])
+        self.assertEqual(row['name'], 'Verified Secret Found. Detector Type')  # named as an in-scope trufflehog finding is
         self.assertEqual(list(Draft202012Validator(contract.partial_schema('bbot_discovery')).iter_errors(batch)), [])
 
     def test_organization_assets_become_inventory_items(self):
