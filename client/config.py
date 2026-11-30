@@ -434,6 +434,14 @@ def token_path():
     return _env('CVENGINE_SENTINEL_TOKEN_FILE', DEFAULT_TOKEN_PATH)
 
 
+def state_dir():
+    """Where this Sentinel keeps its status files, its spool and its downloaded templates: ``CVENGINE_SENTINEL_STATE_DIR``, else the directory of
+    the token file (the default, so an existing install keeps its files where they are). Setting it lets the token file be a read-only secret
+    mounted somewhere else (a Docker or Kubernetes secret under ``/run/secrets``): a Sentinel that starts with a token file never writes that
+    file, so only the state directory has to be writable."""
+    return _env('CVENGINE_SENTINEL_STATE_DIR') or os.path.dirname(token_path()) or '.'
+
+
 def blob_file():
     """CVENGINE_SENTINEL_BLOB_FILE: a file holding the provisioning blob, in the same format as CVENGINE_SENTINEL_BLOB (the built-in scanner's, which
     the server writes into a volume the two share)."""
