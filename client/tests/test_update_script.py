@@ -320,9 +320,9 @@ class UpdateScriptTests(unittest.TestCase):
 
     OPENVAS = 'sentinel-init sentinel openvas-vulnerability-tests openvas-gpg-data openvas-redis openvas-gvmd openvas-configure openvas-ospd'
 
-    def test_an_update_pulls_the_greenbone_programs_from_stable(self):
-        # Greenbone deletes the old images behind `stable`, so they are not pinned by digest: every update pulls the program images the stack
-        # runs and the swap recreates them on Greenbone's latest release. The feed data images stay scripts/refresh-feeds.sh's.
+    def test_an_update_pulls_the_greenbone_programs(self):
+        # The program images are pinned by version (two follow `stable`): every update pulls the ones the stack runs and the swap recreates any
+        # that changed. The feed data images stay scripts/refresh-feeds.sh's.
         self.publish()
         self.status('automatic')
         out = self.update(SHIM_IMAGES=f'cvengine-sentinel-local:latest {self.FEED} {self.GREENBONE}', SHIM_SERVICES=self.OPENVAS)
@@ -335,7 +335,7 @@ class UpdateScriptTests(unittest.TestCase):
         self.assertEqual(ups[-1], 'docker compose up -d')  # the whole stack is brought up last, which recreates what changed
         info = control.updater_info()
         self.assertEqual(info['last_result'], 'updated')
-        self.assertIn('Greenbone images pulled from stable', info['detail'])
+        self.assertIn('Greenbone images pulled', info['detail'])
 
     def test_a_registry_that_does_not_answer_keeps_the_greenbone_images_here_and_still_updates(self):
         self.publish()

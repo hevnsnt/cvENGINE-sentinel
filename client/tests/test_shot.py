@@ -114,6 +114,13 @@ class PictureTests(unittest.TestCase):
         self.assertEqual((page['id'], page['outcome'], page['status'], page['title']), ('0', 'ok', 200, 'T'))
         self.assertEqual(base64.b64decode(page['image']), data)
 
+    def test_the_script_origins_the_child_saw_travel_with_every_outcome(self):
+        self.write('0.png', png())
+        scripts = ['https://cdn.example.net', 'https://www.example.com']
+        self.assertEqual(self.page(scripts=scripts)['script_origins'], scripts)
+        self.assertEqual(self.page(outcome='timeout', scripts=scripts)['script_origins'], scripts)
+        self.assertNotIn('script_origins', self.page(scripts='https://x.example'))
+
     def test_the_file_is_the_one_this_side_named_whatever_the_child_says(self):
         self.write('0.png', png())
         self.write('other.png', b'x')

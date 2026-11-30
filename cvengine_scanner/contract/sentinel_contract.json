@@ -2084,6 +2084,60 @@
               },
               "partial": {
                 "type": "boolean"
+              },
+              "host_details": {
+                "type": "array",
+                "maxItems": 64,
+                "description": "the OS and application CPEs gvmd's detection recorded in the report's Host Details, per scanned host: a second software inventory",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "address",
+                    "os_cpe",
+                    "os",
+                    "apps"
+                  ],
+                  "properties": {
+                    "address": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "os_cpe": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "os": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "apps": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "cpe",
+                          "location"
+                        ],
+                        "properties": {
+                          "cpe": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^cpe:"
+                          },
+                          "location": {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -5732,6 +5786,17 @@
                       "contentEncoding": "base64",
                       "contentMediaType": "image/png",
                       "description": "the page as a PNG of at most 2 MiB and 4096 pixels a side; only with outcome ok. The server checks the signature, the sides and the size, and that it shows something"
+                    },
+                    "script_origins": {
+                      "type": "array",
+                      "maxItems": 60,
+                      "description": "the scheme://host[:port] of every script the page asked for, first and third party, sorted: a supply-chain inventory",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300,
+                        "pattern": "^https?://"
+                      }
                     }
                   }
                 }
@@ -5902,7 +5967,8 @@
                         "properties": {
                           "check": {
                             "enum": [
-                              "badkeys-blocklist"
+                              "badkeys-blocklist",
+                              "auth-bypass"
                             ]
                           },
                           "id": {
@@ -7039,6 +7105,16 @@
           "trufflehog": {
             "type": "boolean",
             "description": "bbot's trufflehog module may run (it verifies a found secret against its issuer); never for a bug bounty project"
+          },
+          "modules": {
+            "type": "array",
+            "maxItems": 20,
+            "uniqueItems": true,
+            "description": "Optional: modules the mode adds by name (bbot -m) beyond its presets. The scanner runs only the ones it knows (client/bbot.py _EXTRA_MODULES), never one exclude_modules names, and trufflehog only when trufflehog is true; an older scanner ignores the list",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,40}$"
+            }
           },
           "scope": {
             "$ref": "#/$defs/scope_policy"
@@ -9122,6 +9198,16 @@
                   "minimum": 1,
                   "maximum": 65535,
                   "description": "Optional (5): the port the finding is about (bbot FINDING events carry one for TCP and TLS findings)."
+                },
+                "confidence": {
+                  "enum": [
+                    "UNKNOWN",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH",
+                    "CONFIRMED"
+                  ],
+                  "description": "Optional: how sure bbot is of the finding, as it states it (CONFIRMED is a tested result such as a verified secret); absent from an older scanner"
                 }
               },
               "required": [
@@ -9282,6 +9368,62 @@
                 "filename",
                 "content_type",
                 "data"
+              ]
+            }
+          },
+          "assets": {
+            "type": "array",
+            "maxItems": 500,
+            "description": "Optional: what discovery learned about the organization that is inventory, never a scan target: its Azure tenant, affiliate domains (bbot's affiliate tag, or a domain the tenant lists), storage buckets, code repositories and container images, email addresses at its own names, and its networks (ASN). Kept whatever bbot's scope distance, since these live on providers' names",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "azure_tenant",
+                    "affiliate_domain",
+                    "storage_bucket",
+                    "code_repository",
+                    "email",
+                    "asn"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "module": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "detail": {
+                  "type": "object",
+                  "maxProperties": 10,
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "value",
+                "module",
+                "detail"
               ]
             }
           }

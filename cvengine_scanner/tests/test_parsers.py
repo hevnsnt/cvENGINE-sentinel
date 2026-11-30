@@ -323,7 +323,9 @@ class FlagsTests(unittest.TestCase):
         args = flags.WPSCAN_THOROUGH_ARGS
         self.assertEqual((args[args.index('--plugins-detection') + 1], args[args.index('--themes-detection') + 1]), ('mixed', 'mixed'))
         self.assertEqual(args[args.index('--enumerate') + 1], 'ap,at,tt')
-        self.assertEqual(flags.WPSCAN_ARGS[flags.WPSCAN_ARGS.index('--plugins-detection') + 1], 'passive')  # the quick pass is untouched
+        quick = flags.WPSCAN_ARGS  # the quick pass: vulnerable slugs only (vp, vt), in mixed mode, never every plugin
+        self.assertEqual((quick[quick.index('--plugins-detection') + 1], quick[quick.index('--themes-detection') + 1]), ('mixed', 'mixed'))
+        self.assertNotIn('ap', quick[quick.index('--enumerate') + 1].split(','))
         for given, want in ((7200, 7200), (1, 600), (10 ** 9, 86400), (None, 43200), (True, 43200), ('7200', 43200), (7200.5, 43200)):
             self.assertEqual(flags.thorough_timeout(given), want, given)
 

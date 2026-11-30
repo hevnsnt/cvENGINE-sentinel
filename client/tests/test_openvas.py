@@ -609,7 +609,7 @@ class BootstrapFallbackTests(OpenvasTestCase):
 class ReadinessTests(OpenvasTestCase):
     CONFIGS = '<get_configs_response><config id="daba56c8-73ec-11df-a475-002264764cea"><name>Full and fast</name></config></get_configs_response>'
     SCANNERS = '<get_scanners_response><scanner id="08b69003-5fc2-4037-a479-93b440211c73"><name>OpenVAS Default</name></scanner></get_scanners_response>'
-    PORTS = '<get_port_lists_response><port_list id="33d0cd82-57c6-11e1-8ed1-406186ea4fc5"><name>All IANA assigned TCP</name></port_list></get_port_lists_response>'
+    PORTS = '<get_port_lists_response><port_list id="4a4717fe-57d2-11e1-9a26-406186ea4fc5"><name>All IANA assigned TCP and UDP</name></port_list></get_port_lists_response>'
     EMPTY = '<get_configs_response/>'
     SYNCING = '<get_feeds_response><feed><type>SCAP</type><currently_syncing><timestamp>2026</timestamp></currently_syncing></feed></get_feeds_response>'
     SYNCED = '<get_feeds_response><feed><type>SCAP</type><name>SCAP</name></feed><feed><type>CERT</type></feed></get_feeds_response>'

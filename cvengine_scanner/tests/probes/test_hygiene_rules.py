@@ -97,7 +97,9 @@ class DkimCaaTests(TestCase):
 
     def test_caa(self):
         self.assertEqual(checks(hy.evaluate_caa('a.com', [])), {'caa_missing'})
-        self.assertEqual(hy.evaluate_caa('a.com', ['0 issue "letsencrypt.org"']), [])
+        policy = hy.evaluate_caa('a.com', ['0 issue "letsencrypt.org"', '0 issuewild ";"', '0 iodef "mailto:x@a.com"'])
+        self.assertEqual(checks(policy), {'caa_policy'})  # the policy itself, for the CT issuer check; severity INFO, no problem
+        self.assertEqual((policy[0].severity, policy[0].evidence['issue'], policy[0].evidence['issuewild']), (hy.INFO, ['letsencrypt.org'], ['']))
 
     def test_email_findings_orchestration_with_fake_dns(self):
         zone = {'a.com': ['v=spf1 mx ~all'], '_dmarc.a.com': ['v=DMARC1; p=none']}

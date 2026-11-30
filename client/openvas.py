@@ -56,11 +56,13 @@ MIN_EXCLUDED_FAMILIES = frozenset({'Denial of Service', 'Brute force attacks'})
 # GVM community-edition built-ins (fixed ids; each is confirmed by name when looked up, see _find).
 FULL_AND_FAST = ('daba56c8-73ec-11df-a475-002264764cea', 'Full and fast')
 OPENVAS_SCANNER = ('08b69003-5fc2-4037-a479-93b440211c73', 'OpenVAS Default')
-PORT_LIST = ('33d0cd82-57c6-11e1-8ed1-406186ea4fc5', 'All IANA assigned TCP')
-# What a target is scanned on: Greenbone's "All IANA assigned TCP" without the raw print ports (cvengine_scanner.printers.PRINT_PORTS: 515 and
-# 9100 to 9107). OpenVAS's service detection (find_service and the NVTs after it) sends data to every port of the list it finds open, and a
-# printer prints what reaches those ports. Built once from the built-in list, found by name after that, and checked each time it is used.
-PRINT_SAFE_PORT_LIST = 'cvengine-sentinel IANA TCP without print ports'
+PORT_LIST = ('4a4717fe-57d2-11e1-9a26-406186ea4fc5', 'All IANA assigned TCP and UDP')
+# What a target is scanned on: Greenbone's "All IANA assigned TCP and UDP" without the raw print ports (cvengine_scanner.printers.PRINT_PORTS: 515
+# and 9100 to 9107, left out of both protocols). OpenVAS's service detection (find_service and the NVTs after it) sends data to every port of the
+# list it finds open, and a printer prints what reaches those ports. UDP is in the list so the SNMP, IKE, NTP, DNS and other UDP NVTs run. Built once
+# from the built-in list, found by name after that, and checked each time it is used. (Until 1.5.0 the list was TCP only, under the name
+# "cvengine-sentinel IANA TCP without print ports"; that list is left in gvmd and no longer used.)
+PRINT_SAFE_PORT_LIST = 'cvengine-sentinel IANA TCP and UDP without print ports'
 CONFIG_NAME = 'cvengine-sentinel safe scan'
 ALL_ROWS = 'rows=-1'  # gvmd pages list answers (10 rows by default); a built-in must never fall off the first page
 TASK_PREFERENCES = {'max_checks': '4', 'max_hosts': '1'}  # the defaults (Greenbone's own 4 NVTs at a time); the server's task may set max_checks
@@ -667,6 +669,50 @@ def _unanswered_hosts(detail):
     return out
 
 
+MAX_DETAIL_HOSTS = 64  # the contract's bounds on host_details (as scanned_addresses)
+MAX_DETAIL_APPS = 100
+CPE_LEN = 200
+_CPE = re.compile(r'^cpe:(/[aho]:|2\.3:[aho]:)[^\s]{1,190}$')
+
+
+def host_inventory(detail, addresses=None):
+    """The software gvmd's detection NVTs recorded in the report's Host Details, per host: ``{'address', 'os_cpe', 'os', 'apps': [{'cpe',
+    'location'}]}``. ``best_os_cpe`` and ``best_os_txt`` are gvmd's pick of the OS; every ``App`` detail (and a detail named by a CPE, whose value
+    is where it was found) is one application. Only hosts in ``addresses`` (the ones reported as scanned) are listed; a CPE that is not one is
+    dropped."""
+    if detail is None:
+        return []
+    out = []
+    for host in detail.findall('.//report/host'):
+        ip = _text(host, 'ip')
+        if not ip or (addresses is not None and ip not in addresses) or not _finished(host):
+            continue
+        os_cpe, os_text, apps, seen = '', '', [], set()
+        for item in host.findall('detail'):
+            name, value = _text(item, 'name'), _text(item, 'value')
+            if name == 'best_os_cpe' and _CPE.match(value):
+                os_cpe = value[:CPE_LEN]
+            elif name == 'best_os_txt':
+                os_text = clean(value, 200)
+            elif name == 'App' and _CPE.match(value) and value not in seen:
+                seen.add(value)
+                apps.append({'cpe': value[:CPE_LEN], 'location': ''})
+            elif _CPE.match(name) and name.startswith(('cpe:/a:', 'cpe:2.3:a:')):
+                location = clean(value, 200)
+                if name in seen:
+                    for app in apps:
+                        if app['cpe'] == name and not app['location']:
+                            app['location'] = location
+                else:
+                    seen.add(name)
+                    apps.append({'cpe': name[:CPE_LEN], 'location': location})
+        if os_cpe or apps:
+            out.append({'address': ip, 'os_cpe': os_cpe, 'os': os_text, 'apps': apps[:MAX_DETAIL_APPS]})
+        if len(out) >= MAX_DETAIL_HOSTS:
+            break
+    return out
+
+
 def _report_id(task_status):
     report = task_status.find('./task/last_report/report') if task_status is not None else None
     if report is None and task_status is not None:
@@ -792,11 +838,11 @@ def ensure_config(gmp, excluded):
         return config_id
 
 
-def _port_ranges(answer):
-    """The TCP ``(start, end)`` ranges of a ``get_port_list`` answer."""
+def _port_ranges(answer, protocol='tcp'):
+    """The ``(start, end)`` ranges of one protocol (``tcp`` or ``udp``) of a ``get_port_list`` answer."""
     out = []
     for item in answer.findall('.//port_range'):
-        if _text(item, 'type', 'tcp').lower() != 'tcp':
+        if _text(item, 'type', 'tcp').lower() != protocol:
             continue
         start, end = _int(_text(item, 'start'), -1), _int(_text(item, 'end'), -1)
         if 0 < start <= end < 65536:
@@ -804,8 +850,15 @@ def _port_ranges(answer):
     return out
 
 
-def print_safe_ranges(ranges):
-    """``ranges`` with every raw print port cut out, as gvmd's port range text (``T:1-514,516-9099,9108-65535``)."""
+def print_safe_ranges(ranges, udp=()):
+    """``ranges`` (TCP) and ``udp`` with every raw print port cut out of both, as gvmd's port range text (``T:1-514,516-9099,9108-65535,U:53,161``)."""
+    tcp_text, udp_text = _range_text(ranges), _range_text(udp)
+    if not tcp_text:
+        return ''
+    return 'T:' + tcp_text + (',U:' + udp_text if udp_text else '')
+
+
+def _range_text(ranges):
     ports = sorted({p for start, end in ranges for p in range(start, end + 1)} - printers.PRINT_PORTS)
     parts, start, prev = [], None, None
     for port in ports + [None]:
@@ -816,7 +869,7 @@ def print_safe_ranges(ranges):
         else:
             parts.append(str(start) if start == prev else f'{start}-{prev}')
             start = prev = port
-    return 'T:' + ','.join(parts) if parts else ''
+    return ','.join(parts)
 
 
 def _has_print_port(ranges):
@@ -834,15 +887,17 @@ def ensure_port_list(gmp):
     else:
         base = _find(lists, PORT_LIST, 'port_list')
         if base is None:
-            raise OpenvasError('gvmd has no "All IANA assigned TCP" port list yet (the feed data is not loaded)')
-        text = print_safe_ranges(_port_ranges(gmp.get_port_list(base.get('id'))))
+            raise OpenvasError('gvmd has no "All IANA assigned TCP and UDP" port list yet (the feed data is not loaded)')
+        answer = gmp.get_port_list(base.get('id'))
+        text = print_safe_ranges(_port_ranges(answer), _port_ranges(answer, 'udp'))
         if not text:
-            raise OpenvasError('the "All IANA assigned TCP" port list has no TCP ranges gvmd would show')
-        created = gmp.create_port_list(PRINT_SAFE_PORT_LIST, text, comment='cvENGINE Sentinel: All IANA assigned TCP without the raw print '
-                                       'ports (515, 9100 to 9107), which printers print from')
+            raise OpenvasError('the "All IANA assigned TCP and UDP" port list has no TCP ranges gvmd would show')
+        created = gmp.create_port_list(PRINT_SAFE_PORT_LIST, text, comment='cvENGINE Sentinel: All IANA assigned TCP and UDP without the raw '
+                                       'print ports (515, 9100 to 9107), which printers print from')
         list_id = created.get('id')
-    ranges = _port_ranges(gmp.get_port_list(list_id))
-    if not ranges or _has_print_port(ranges):
+    answer = gmp.get_port_list(list_id)
+    ranges = _port_ranges(answer)
+    if not ranges or _has_print_port(ranges) or _has_print_port(_port_ranges(answer, 'udp')):
         raise OpenvasError(f'the port list "{PRINT_SAFE_PORT_LIST}" is empty or names a raw print port; no scan starts with it')
     return list_id
 
@@ -1173,6 +1228,9 @@ def _execute(run, addresses, excluded, hours, preferences):
         logger.warning('GVM task %s is reported as partial: %s', run.task_id, '; '.join(incomplete))
     out = {'results': results, 'scanned_addresses': sorted(scanned), 'without_cve': no_cve, 'unusable': unusable,
            'partial': partial or bool(dropped_cve) or bool(incomplete), 'nvt_cache_stale': stale}
+    inventory = host_inventory(run.detail, scanned)
+    if inventory:  # the OS and application CPEs gvmd's own detection recorded per host: a second software inventory for CVE matching
+        out['host_details'] = inventory
     if unanswered:  # listed by gvmd, never answered: not scanned, so nothing earlier on them is closed (the server reads ``unreached_hosts``)
         out['unreached_hosts'] = sorted(unanswered)
     return out

@@ -195,8 +195,40 @@ def classify_error(message):
     return 'error', re.sub(r'\s+', ' ', text.split('\n', 1)[0])[:200] or 'The page could not be captured.'
 
 
-def page_result(page_id, outcome, reason='', final_url='', status=None, title='', image=None):
-    """One page of the task's result, held to the contract (an unknown outcome is ``error``; text is clipped; a picture only with ``ok``)."""
+MAX_SCRIPT_ORIGINS = 60  # the most script origins one page reports (the contract's bound)
+MAX_ORIGIN_LEN = 300
+_ORIGIN = re.compile(r'^https?://[a-z0-9.\-\[\]:]{1,280}$')
+
+
+def script_origin(url):
+    """``scheme://host[:port]`` of a script URL, lower case, or '' for anything that is not an http or https URL (inline, data:, blob:)."""
+    from urllib.parse import urlsplit
+    try:
+        parts = urlsplit(str(url or ''))
+        host = (parts.hostname or '').lower()
+        port = parts.port
+    except ValueError:
+        return ''
+    scheme = (parts.scheme or '').lower()
+    if scheme not in ('http', 'https') or not host:
+        return ''
+    if ':' in host:
+        host = f'[{host}]'
+    default = {'http': 80, 'https': 443}[scheme]
+    origin = f'{scheme}://{host}' + (f':{port}' if port and port != default else '')
+    return origin if _ORIGIN.match(origin) else ''
+
+
+def script_origins(urls):
+    """The distinct origins of the script URLs a page requested, sorted, at most ``MAX_SCRIPT_ORIGINS``."""
+    seen = sorted({o for o in (script_origin(u) for u in (urls or [])) if o})
+    return seen[:MAX_SCRIPT_ORIGINS]
+
+
+def page_result(page_id, outcome, reason='', final_url='', status=None, title='', image=None, scripts=None):
+    """One page of the task's result, held to the contract (an unknown outcome is ``error``; text is clipped; a picture only with ``ok``).
+    ``scripts``: the origins of every script the page asked for, its own and third parties' (a supply-chain inventory: the server tells first
+    party from third and alerts on a new one), whatever the outcome of the picture."""
     if outcome not in OUTCOMES:
         outcome = 'error'
     out = {'id': page_id, 'outcome': outcome, 'reason': re.sub(r'\s+', ' ', str(reason or ''))[:300], 'final_url': str(final_url or '')[:MAX_URL],
@@ -204,6 +236,9 @@ def page_result(page_id, outcome, reason='', final_url='', status=None, title=''
            'title': re.sub(r'\s+', ' ', str(title or '')).strip()[:300]}
     if outcome == 'ok' and image:
         out['image'] = image
+    origins = script_origins(scripts) if isinstance(scripts, list) else []
+    if origins:
+        out['script_origins'] = origins
     return out
 
 

@@ -936,9 +936,16 @@ class RunWpscanThoroughTests(unittest.TestCase):
                 _, seen = self._run(timeout_seconds=given)
                 self.assertEqual(seen['timeout'], want)
 
-    def test_the_quick_pass_keeps_its_passive_options(self):
+    def test_the_quick_pass_probes_vulnerable_slugs_in_mixed_mode_with_a_token_and_stays_passive_without(self):
+        quick = tools.wpscan_args_for(tools.WPSCAN_ARGS, 'a-token')
+        self.assertEqual(quick[quick.index('--plugins-detection') + 1], 'mixed')
+        self.assertEqual(quick[quick.index('--themes-detection') + 1], 'mixed')
+        self.assertEqual(quick[quick.index('--enumerate') + 1].split(',')[:2], ['vp', 'vt'])
+        plain = tools.wpscan_args_for(tools.WPSCAN_ARGS, '')  # p and t in mixed mode would ask for every plugin and theme WPScan knows
+        self.assertEqual(plain[plain.index('--enumerate') + 1].split(',')[:2], ['p', 't'])
+        self.assertEqual((plain[plain.index('--plugins-detection') + 1], plain[plain.index('--themes-detection') + 1]), ('passive', 'passive'))
+        self.assertEqual(tools.wpscan_args_for(tools.WPSCAN_THOROUGH_ARGS, ''), tools.WPSCAN_THOROUGH_ARGS)  # ap, at: the thorough pass is unchanged
         quick = [a for a in tools.WPSCAN_ARGS]
-        self.assertEqual(quick[quick.index('--plugins-detection') + 1], 'passive')
         self.assertNotIn('tt', tools.WPSCAN_ARGS[tools.WPSCAN_ARGS.index('--enumerate') + 1].split(','))
         self.assertGreater(int(tools.WPSCAN_THOROUGH_ARGS[tools.WPSCAN_THOROUGH_ARGS.index('--throttle') + 1]), 0)
 

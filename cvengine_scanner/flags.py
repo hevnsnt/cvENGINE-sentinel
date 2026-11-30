@@ -375,18 +375,40 @@ KERNEL_MARKERS = ('linuxkit', 'moby', 'microsoft', 'wsl2', 'orbstack', 'boot2doc
 # details; ms-sql-ntlm-info reads the same NTLM challenge rdp-ntlm-info does, over SQL Server's own protocol; ms-sql-info asks the SQL Server
 # Browser service, once per host, which instances exist and their exact version. None of these sends a credential or reads a
 # credential-protected value. Scripts only run on ports whose service matches.
+#
+# Industrial (ICS/OT) protocols, each answered with the device's own identity and nothing written: modbus-discover (Report Slave ID, function 17,
+# stopping at the first unit that answers), s7-info (Siemens S7 COTP and SZL read of module and firmware), enip-info (EtherNet/IP List Identity),
+# fox-info (Niagara Fox hello), omron-info (FINS controller data read), pcworx-info (Phoenix Contact PC Worx info request), iec-identify (IEC 104:
+# TESTFR, STARTDT and one general interrogation, which reads the object list), iec61850-mms (MMS Initiate, Identify and two nameplate reads) and
+# hartip-info (HART-IP session and the Read Unique Identifier and Read Long Tag commands). nmap files modbus-discover, iec-identify, iec61850-mms and
+# hartip-info as "intrusive" because a fragile controller may not like a stranger's packet; each sends only a read, and an internet-reachable
+# controller is the finding a defender most needs, so they run (owner's rule: use what helps a defender).
+OT_NSE_SCRIPTS = ('modbus-discover', 's7-info', 'enip-info', 'fox-info', 'omron-info', 'pcworx-info', 'iec-identify', 'iec61850-mms', 'hartip-info')
+# Medical imaging (DICOM): dicom-ping (an A-ASSOCIATE request with the default AE titles, then release) and dicom-info (the same, plus the
+# implementation class and version the server returns). An open PACS that accepts any calling AE title is a patient data exposure.
+DICOM_NSE_SCRIPTS = ('dicom-ping', 'dicom-info')
+# Unauthenticated data and remote-control exposure (nmap's safe category): nfs-showmount (the exports rpc mountd lists, and who may mount them),
+# x11-access (whether the X server lets anyone connect), vnc-info (the security types a VNC server offers: "None" means no password),
+# realvnc-auth-bypass (RealVNC 4.1.0 to 4.1.1 accepting security type None when it did not offer it, CVE-2006-2369), rmi-dumpregistry (the objects a
+# Java RMI registry lists without authentication) and ldap-rootdse (the anonymous root DSE: naming contexts and the AD domain of a directory).
+EXPOSURE_NSE_SCRIPTS = ('nfs-showmount', 'x11-access', 'vnc-info', 'realvnc-auth-bypass', 'rmi-dumpregistry', 'ldap-rootdse')
 NSE_SCRIPTS = ('banner', 'ssh-hostkey', 'ssh2-enum-algos', 'ssl-cert', 'http-headers', 'http-title', 'http-server-header', 'http-generator',
                'ftp-anon',
                'rdp-ntlm-info', 'rdp-enum-encryption', 'smb-os-discovery', 'nbstat', 'mysql-info', 'ms-sql-info',
-               'ms-sql-ntlm-info', 'mongodb-info', 'redis-info', 'memcached-info', 'couchdb-stats')
+               'ms-sql-ntlm-info', 'mongodb-info', 'redis-info', 'memcached-info', 'couchdb-stats',
+               *OT_NSE_SCRIPTS, *DICOM_NSE_SCRIPTS, *EXPOSURE_NSE_SCRIPTS)
 NSE_FLAGS = ['--script', ','.join(NSE_SCRIPTS), '--script-timeout', '30s']
 # The UDP sweep adds five scripts, each reviewed as read-only: snmp-sysdescr (one SNMP GET of sysDescr and the uptime with the default community
 # "public": a reply is proof that community works), snmp-info (the SNMPv3 engine ID, the probe -sV sends), ntp-info (the time and the "readvar"
 # variables: version, system, processor), upnp-info (one SSDP M-SEARCH: the server string and device description) and ipmi-version (one Get
 # Channel Authentication Capabilities request: the IPMI version and the authentication types offered, no login). ntp-monlist is deliberately
 # absent: nmap files it under "intrusive" and says the target records the request. Together with nbstat (UDP 137) they only run on UDP ports
-# whose service matches.
-UDP_NSE_SCRIPTS = ('snmp-sysdescr', 'snmp-info', 'ntp-info', 'upnp-info', 'ipmi-version')
+# whose service matches. dns-recursion asks UDP 53 to resolve a name it is not authoritative for (one recursive query, nmap's default and safe
+# categories): a server that answers is an open resolver, used for DDoS amplification. bacnet-info (BACnet Read Property of the device object on UDP
+# 47808), knx-gateway-info (a KNX/IP description request on UDP 3671), enip-info and omron-info (as in OT_NSE_SCRIPTS, over UDP) read the identity of
+# a building or industrial controller.
+UDP_NSE_SCRIPTS = ('snmp-sysdescr', 'snmp-info', 'ntp-info', 'upnp-info', 'ipmi-version', 'dns-recursion', 'bacnet-info', 'knx-gateway-info',
+                   'enip-info', 'omron-info')
 # nmap's own documentation says a version scan "automatically executes the scripts in the version category" (rpcinfo, hnap-info, vmware-version,
 # skypev2-version, and more) whenever -sV runs, regardless of --script; these "cannot be selected explicitly". Their output is still written to
 # -oX. None of them has been reviewed the way NSE_SCRIPTS has, so ``reviewed_scripts`` drops anything -sV smuggled in from the reviewed output; what they
@@ -413,6 +435,10 @@ NMAP_FULL_PORT_FLAGS = ['-p-', '--open', '-T4', '-Pn']
 # nmap's --top-ports ranks ports by how often they are open across the internet, not by how dangerous an open one is, so the thousand it picks
 # leave out most of the services an exposure check cares about (Redis is 2742th, MongoDB 2169th, the Docker API 3217th, kubelet is not ranked
 # at all). The fingerprint pass scans the top thousand plus these, about 3% more probes.
+# Industrial and medical ports: Siemens S7 and IEC 61850 MMS (102), DICOM (104, 2761, 2762, 4242, 11112), Niagara Fox (1911, 4911), PC Worx
+# (1962), IEC 60870-5-104 (2404), HART-IP (5094), Modbus (502), Omron FINS (9600), DNP3 (20000, no reviewed script: the open port itself is the
+# finding) and EtherNet/IP (44818).
+OT_PORTS = (102, 104, 502, 1911, 1962, 2404, 2761, 2762, 4242, 4911, 5094, 9600, 11112, 20000, 44818)
 EXTRA_PORTS = (
     2181, 2375, 2376, 2379, 2380,     # Zookeeper, Docker API (plain and TLS), etcd
     3100, 4369, 5601, 5672, 5984,     # Loki, Erlang epmd, Kibana, AMQP, CouchDB
@@ -423,6 +449,8 @@ EXTRA_PORTS = (
     16686, 27017, 27018, 50070, 61616, 1883, 8883,  # Jaeger, MongoDB, Hadoop, ActiveMQ, MQTT (plain and TLS)
     5005, 5006, 5007, 5008, 5009, 5010, 8787, 9009,  # Java debug (JDWP) ports: an open one runs any code it is sent (see JDWP_VERSION_SCRIPT)
     *AI_PORTS,                        # AI model servers and agent dashboards
+    *OT_PORTS,                        # industrial control and medical imaging (OT_NSE_SCRIPTS, DICOM_NSE_SCRIPTS)
+    111, 2049, 389, 636, 1098, 1099, 5900, 5901, 5902, 6000, 6001,  # rpcbind and NFS, LDAP, Java RMI, VNC, X11 (EXPOSURE_NSE_SCRIPTS)
 )
 # nmap's jdwp-version is a "version" category script: it cannot be named in --script, and -sV runs it by itself, at intensity 7 or more, on a port
 # that closed on nmap's NULL probe (a JDWP debuggee hangs up after two seconds without a handshake, so the port reads as tcpwrapped). Reviewed as
@@ -548,7 +576,7 @@ TESTSSL_FLAGS = ['--quiet', '--warnings', 'off', '--color', '0', '--nodns', 'non
 
 # --- nmap -sU: the UDP exposure sweep --------------------------------------------------------------------------------------
 # The curated list: what matters for exposure, not what is common (each is described in the server's docs/PIPELINE.md).
-UDP_PORTS = (53, 67, 68, 69, 123, 137, 161, 500, 514, 623, 1194, 1812, 1813, 1900, 4500, 5060, 5353, 11211)
+UDP_PORTS = (53, 67, 68, 69, 111, 123, 137, 161, 500, 514, 623, 1194, 1812, 1813, 1900, 3671, 4500, 5060, 5353, 9600, 11211, 44818, 47808)
 UDP_VERSION_INTENSITY = '3'  # nmap's default is 7; 3 still tries the probes registered for NTP, SNMP, SSDP and DNS
 UDP_SCRIPT_TIMEOUT = '30s'
 UDP_MAX_RATE = 20  # packets per second
@@ -562,12 +590,16 @@ def udp_nmap_flags(ports=UDP_PORTS, max_rate=UDP_MAX_RATE):
     return ['-sU', '-sV', '--version-intensity', UDP_VERSION_INTENSITY, '-Pn', '-n', '--max-retries', '1', '--max-rate', str(max_rate),
             '--script', scripts, '--script-timeout', UDP_SCRIPT_TIMEOUT, '-p', 'U:' + ','.join(str(p) for p in ports)]
 
-# Same options cveFeed.wpscan_scan.wpscan_args builds for a passive pass: mixed detection, no TLS verification (the
-# target is whatever the server named, already vetted there), a bounded max-scan-duration so a slow site still
-# reports what it found before the process would be killed.
+# The quick pass: mixed detection, no TLS verification (the target is whatever the server named, already vetted there), a bounded
+# max-scan-duration so a slow site still reports what it found before the process would be killed. Vulnerable plugins and themes (vp, vt) are
+# looked for in mixed mode: besides what the page HTML references, WPScan asks the site for each slug its database lists as vulnerable (a few
+# thousand requests, not the 100,000 of every known plugin), because a vulnerable plugin the theme never links is WordPress's main way in.
+# Without an API token WPScan refuses vp and vt, and ``client.tools.wpscan_args_for`` turns them into p and t with passive detection again (mixed
+# p would ask for every plugin). A hosted install that is licence-safe sends no WPScan task at all (the server's cveFeed.license_safe).
 WPSCAN_ARGS = ['--format', 'json', '--no-banner', '--random-user-agent', '--throttle', '100', '--request-timeout', '30',
-               '--connect-timeout', '15', '--detection-mode', 'mixed', '--plugins-detection', 'passive',
-               '--themes-detection', 'passive', '--disable-tls-checks', '--enumerate', 'vp,vt,cb,dbe,u1-5']
+               '--connect-timeout', '15', '--detection-mode', 'mixed', '--plugins-detection', 'mixed',
+               '--themes-detection', 'mixed', '--disable-tls-checks', '--enumerate', 'vp,vt,cb,dbe,u1-5']
+WPSCAN_QUICK_TIMEOUT = 1500  # seconds: the vulnerable-slug probing at one request per 100 ms; the server waits 1800 for a wpscan task
 
 # The thorough pass (kind ``wpscan_thorough``): the same base options, but plugin and theme detection in mixed mode asks the site for every plugin
 # and theme slug WPScan knows (about 170,000 requests, hours per site), and the timthumb check. A fixed list for this kind: nothing in a task

@@ -163,11 +163,14 @@ services:
   # socket above - the minimal set that exposes gvmd's GMP socket, taken from Greenbone's own compose file for the
   # community containers (greenbone.github.io/docs, "Greenbone Community Containers"): without the web interface
   # (gsa, gsad, nginx), the certificate generator and the gvm-tools shell. On its own network, not reachable from
-  # outside this compose project, and publishing no ports. Greenbone publishes no version tags, only the moving tags
-  # stable and community, so the program images follow `stable`, Greenbone's latest release, and are not pinned by
-  # digest: Greenbone deletes the old images behind `stable`, so a digest pin kept stopping a fresh install from
-  # pulling. scripts/update.sh pulls them at every update and install.sh before the first start
-  # (scripts/greenbone-tags.sh checks that every tag exists). The feed data images (vulnerability tests,
+  # outside this compose project, and publishing no ports. The program images are pinned by version: Greenbone tags every
+  # release of gvmd, openvas-scanner, pg-gvm, pg-gvm-migrator and redis-server on its GitHub registry (ghcr.io/greenbone,
+  # the same images and digests its community registry serves as `stable`) and keeps the old tags, so a pin stays
+  # pullable, a run can be reproduced, and the About page can name the version. A new Greenbone release is taken on
+  # purpose by moving these tags. ospd-openvas and gpg-data have no version tag anywhere Greenbone publishes, so those
+  # two follow `stable` on the community registry. scripts/update.sh pulls the program images at every update and
+  # install.sh before the first start (scripts/greenbone-tags.sh checks that every tag exists and that each pinned
+  # image names a version). The feed data images (vulnerability tests,
   # scap, cert and gvmd data) follow their moving tag too: they are data, refreshed daily by scripts/refresh-feeds.sh
   # and checked against Greenbone's GPG signing keys.
   openvas-vulnerability-tests:
@@ -276,7 +279,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/redis-server:stable"
+    image: "ghcr.io/greenbone/redis-server:v1.1.2"
     volumes:
       - openvas_redis_socket_vol:/run/redis/
     networks:
@@ -286,7 +289,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: "no"
-    image: "registry.community.greenbone.net/community/pg-gvm-migrator:stable"
+    image: "ghcr.io/greenbone/pg-gvm-migrator:22.6.19"
     volumes:
       - openvas_psql_data_vol:/var/lib/postgresql
       - openvas_psql_socket_vol:/var/run/postgresql
@@ -297,7 +300,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/pg-gvm:stable"
+    image: "ghcr.io/greenbone/pg-gvm:22.6.19"
     volumes:
       - openvas_psql_data_vol:/var/lib/postgresql
       - openvas_psql_socket_vol:/var/run/postgresql
@@ -311,7 +314,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/gvmd:stable"
+    image: "ghcr.io/greenbone/gvmd:26.43.0"
     volumes:
       - openvas_gvmd_data_vol:/var/lib/gvm
       - openvas_scap_data_vol:/var/lib/gvm/scap-data/
@@ -345,7 +348,7 @@ services:
   openvas-configure:
     profiles: ["openvas"]
     logging: *logging
-    image: "registry.community.greenbone.net/community/openvas-scanner:stable"
+    image: "ghcr.io/greenbone/openvas-scanner:23.52.14"
     volumes:
       - openvas_data_vol:/mnt
       - openvas_log_data_vol:/var/log/openvas
@@ -368,7 +371,7 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "registry.community.greenbone.net/community/openvas-scanner:stable"
+    image: "ghcr.io/greenbone/openvas-scanner:23.52.14"
     environment:
       OPENVASD_MODE: service_notus
       GNUPGHOME: /etc/openvas/gnupg
