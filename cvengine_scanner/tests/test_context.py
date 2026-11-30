@@ -198,7 +198,7 @@ class ContractTests(unittest.TestCase):
         # network_detection, which an older Sentinel would ignore: the server must know which Sentinels run it), 11 since the template index (a policy's
         # source and a test's template_path, which an older Sentinel cannot read, and a refused nuclei target named instead of failing the task), 12 since
         # a secret's access summary (an optional field, but an older server's result check refuses it, so it is sent only to a server of 12 or later)
-        self.assertEqual((doc['contract_version'], doc['min_supported_contract_version']), (12, 1))
+        self.assertEqual((doc['contract_version'], doc['min_supported_contract_version']), (13, 1))
 
 
 if __name__ == '__main__':

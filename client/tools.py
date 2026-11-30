@@ -1457,9 +1457,30 @@ def run_bucket_check(target, register=None):
     """The ``bucket_check`` kind: anonymous checks of cloud storage buckets at the platforms' documented endpoints (``cvengine_scanner.probes.buckets``)."""
     from cvengine_scanner.probes import buckets
     try:
-        return buckets.run_batch(target)
+        return older_server_evidence(buckets.run_batch(target), 'bucket_check')
     except ValueError as exc:
         raise TargetError(f'not a usable bucket_check task ({exc})') from None
+
+
+def older_server_evidence(result, kind, server=None):
+    """``result`` as a server older than ``flags.EVIDENCE_SINCE`` takes it: a bucket verdict cut to its first 20 names without ``object_key``, and a
+    route's ``sensitive`` kinds without their ``items``. A server of that contract or later gets it whole. Changes ``result`` in place and returns it."""
+    from client import config
+    if (config.server_contract() if server is None else server) >= flags.EVIDENCE_SINCE or not isinstance(result, dict):
+        return result
+    if kind == 'bucket_check':
+        for row in result.get('buckets') or []:
+            verdict = row.get('verdict') if isinstance(row, dict) else None
+            if isinstance(verdict, dict):
+                verdict.pop('object_key', None)
+                if isinstance(verdict.get('objects'), list) and len(verdict['objects']) > flags.OLD_BUCKET_NAMES:
+                    verdict['objects'], verdict['truncated'] = verdict['objects'][:flags.OLD_BUCKET_NAMES], True
+    else:
+        for route in result.get('routes') or []:
+            for row in ((route.get('sensitive') or {}).values() if isinstance(route, dict) else ()):
+                if isinstance(row, dict):
+                    row.pop('items', None)
+    return result
 
 
 def run_vhost_probe(target, register=None):
@@ -1485,7 +1506,7 @@ def run_route_probe(target, register=None):
     (``cvengine_scanner.probes.routes``), under the scope policy the task carries."""
     from cvengine_scanner.probes import routes
     try:
-        return routes.run_batch(target)
+        return older_server_evidence(routes.run_batch(target), 'route_probe')
     except ValueError as exc:
         raise TargetError(f'not a usable route_probe task ({exc})') from None
 
