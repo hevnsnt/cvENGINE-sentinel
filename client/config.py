@@ -190,6 +190,13 @@ def signed_in_allowed():
     return (_env('CVENGINE_SENTINEL_SIGNED_IN') or '1').strip().lower() not in ('0', 'false', 'no', 'off')
 
 
+def interactsh():
+    """``(server, token)`` of the interactsh server nuclei's out-of-band (OAST) templates call back to: ``CVENGINE_INTERACTSH_SERVER`` and
+    ``CVENGINE_INTERACTSH_TOKEN``. Unset means nuclei's own public pool; ``off`` turns the OAST templates off. ``cvengine_scanner.flags.nuclei_oast_flags``
+    turns them into flags and refuses a malformed value (the OAST templates then do not run, and ``interactsh_problem`` says why)."""
+    return (_env('CVENGINE_INTERACTSH_SERVER') or '').strip(), (_env('CVENGINE_INTERACTSH_TOKEN') or '').strip()
+
+
 def vantage():
     """The vantage settings the server sent (``clean_vantage``), or ``{}``: only a built-in scanner applies them. An external Sentinel scans from
     its own network, with its own floor, and a server can neither send it through a proxy nor unlock private space for it."""

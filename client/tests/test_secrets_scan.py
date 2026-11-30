@@ -72,6 +72,18 @@ class ArgvTests(unittest.TestCase):
             with self.assertRaises(kf.ArgvError):
                 kf.check_argv(bad)
 
+    def test_no_validator_is_granted_internal_addresses_or_a_project_config(self):
+        """Kingfisher 2.20.0 can grant internal addresses per rule (a rule's own allow_internal_ips with --enable-rule-internal-ips, or
+        --enable-internal-ips-for by rule ID) and read either grant from a kingfisher.yaml (--config): every pass refuses all of them."""
+        detect = kf.scan_argv('kingfisher', '/w/in', '/w/out.json')
+        validate = kf.scan_argv('kingfisher', '/w/in', '/w/out.json', rules_path='/w/c.yml', validate=True, access=True)
+        for argv, validating in ((detect, False), (validate, True)):
+            for extra in (['--enable-rule-internal-ips'], ['--enable-internal-ips-for', 'betterleaks.*'], ['--enable-internal-ips-for=*'],
+                          ['--allow-internal-ips'], ['--ignore-certs'], ['--config', '/w/kingfisher.yaml'], ['--config=/w/kingfisher.yaml']):
+                with self.assertRaises(kf.ArgvError, msg=extra):
+                    kf.check_argv(argv + extra, validating=validating)
+            self.assertEqual(kf.check_argv(argv, validating=validating), argv)
+
     def test_a_validating_pass_validates_paces_and_maps_and_a_detection_pass_does_neither(self):
         argv = kf.scan_argv('kingfisher', 'in', 'out', rules_path='c.yml', validate=True, access=True)
         self.assertNotIn('--no-validate', argv)

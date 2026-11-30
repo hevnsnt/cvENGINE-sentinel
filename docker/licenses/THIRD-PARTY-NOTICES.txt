@@ -57,7 +57,7 @@ trajan 1.0.2 (ARG TRAJAN_VERSION)
   License: Apache-2.0. Text: trajan/. Built the same way as gowitness (trajan/MODIFICATIONS).
 sshamble 0.5.1 (ARG SSHAMBLE_VERSION)
   License: BSD-2-Clause, Copyright (c) 2024 runZero. Text: sshamble/.
-Kingfisher 2.19.1 (ARG KINGFISHER_VERSION)
+Kingfisher 2.20.0 (ARG KINGFISHER_VERSION)
   License: Apache-2.0, with the NOTICE files of its bundled components. Text: kingfisher/.
 Go 1.27.4 (ARG GOVERSION)
   License: BSD-3-Clause, with the Go patent grant. Text: go/. The Go runtime and standard library are linked
