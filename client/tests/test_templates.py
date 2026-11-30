@@ -6,6 +6,7 @@ import os
 import shutil
 import tarfile
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -281,7 +282,7 @@ class DaemonTemplateTests(unittest.TestCase):
     def test_the_read_only_policy_without_a_bundle_is_an_error(self):
         d = self.make()
         runner = mock.Mock()
-        with mock.patch.dict(tools.RUNNERS, {'nuclei_targeted': runner}), self.assertRaises(tools.TargetError):
+        with mock.patch.dict(tools.RUNNERS, {'nuclei_targeted': runner}), self.assertRaises(templates.BundlePending):
             d._execute({'kind': 'nuclei_targeted', 'target': {'targets': ['www.example.test'], 'template_policy': {'read_only': True}}}, None)
         runner.assert_not_called()
 
@@ -293,6 +294,82 @@ class DaemonTemplateTests(unittest.TestCase):
         with mock.patch.dict(tools.RUNNERS, {'nuclei_light': mock.Mock(return_value={'findings': []})}):
             d._execute({'kind': 'nuclei_light', 'target': {'targets': ['www.example.test'], 'template_policy': {'read_only': False}}}, None)
             self.assertIsNone(tools.RUNNERS['nuclei_light'].call_args.kwargs['templates'])
+
+
+def _fixture_target(kind):
+    """A target exactly as cvENGINE's own fixtures write it (cvengine_scanner/fixtures/targets)."""
+    import json
+    from cvengine_scanner import contract
+    return json.loads((contract.FIXTURES / 'targets' / f'{kind}.json').read_text(encoding='utf-8'))
+
+
+class ServerTemplatePolicyShapeTests(unittest.TestCase):
+    """The server puts ``bundle_sha256`` inside ``template_policy`` (sentinel_dispatch._nuclei_target), not at the top of the target."""
+
+    def make(self):
+        return daemon.Daemon('https://x.example', 'tok', client=FakeClient())
+
+    def test_the_bundle_the_server_names_in_its_template_policy_is_the_one_run(self):
+        d = self.make()
+        target = _fixture_target('nuclei_light')
+        target['template_policy']['bundle_sha256'] = 'c' * 64
+        runner = mock.Mock(return_value={'findings': []})
+        with mock.patch('client.templates.ensure_bundle', return_value='/state/templates/ccc') as ensure, \
+                mock.patch.dict(tools.RUNNERS, {'nuclei_light': runner}):
+            out = d._execute({'kind': 'nuclei_light', 'target': target}, None)
+        ensure.assert_called_once_with(d.client, 'c' * 64)
+        self.assertEqual(runner.call_args.kwargs['templates'], '/state/templates/ccc')
+        self.assertEqual(out['outcome'], 'done')
+
+    def test_a_read_only_task_whose_bundle_is_not_packed_yet_is_retryable_not_an_error(self):
+        d = self.make()
+        runner = mock.Mock()
+        with mock.patch.dict(tools.RUNNERS, {'nuclei_light': runner}):
+            with self.assertRaises(templates.BundlePending) as ctx:
+                d._execute({'kind': 'nuclei_light', 'target': _fixture_target('nuclei_light')}, None)
+        self.assertIsInstance(ctx.exception, templates.TemplateError)
+        self.assertNotIsInstance(ctx.exception, tools.TargetError)  # a TargetError is final; this one is retried
+        runner.assert_not_called()
+
+    def test_the_daemon_gives_such_a_task_back_to_the_server_instead_of_reporting_an_error(self):
+        d = self.make()
+        task = {'id': 77, 'kind': 'nuclei_light', 'target': _fixture_target('nuclei_light')}
+        state = {'runnable': True, 'kind': 'nuclei_light', 'done': threading.Event(), 'dropped': False, 'finishing': False, 'pgids': set()}
+        with mock.patch.dict(tools.RUNNERS, {'nuclei_light': mock.Mock()}), \
+                mock.patch.object(d, '_release') as release, mock.patch.object(d, '_report') as report, mock.patch.object(d, '_write_control'):
+            d._run_task(task, state)
+        report.assert_not_called()
+        release.assert_called_once()
+        self.assertEqual(release.call_args.args[0], 77)
+        self.assertIn('retry later', release.call_args.args[1])
+
+    def test_every_target_fixture_runs_through_execute_with_mocked_runners(self):
+        """The contract check: each kind's fixture target goes through Daemon._execute and comes back done (or the one refusal it is
+        meant to give). Every runner is mocked, so nothing scans anything; the target is the one the server's schema accepts."""
+        import glob
+        from cvengine_scanner import contract
+        expected_refusals = {  # kinds whose fixture the Sentinel is meant to refuse here, and why
+            'nuclei_light': templates.BundlePending,  # the fixture is read-only with bundle_sha256 still null (not packed yet)
+            'route_probe_signed': tools.TargetError,  # signed-in work needs the built-in scanner and a sign-in in the task
+            'secrets_scan': None,
+        }
+        stems = sorted(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(str(contract.FIXTURES / 'targets' / '*.json')))
+        self.assertGreater(len(stems), 30)
+        for kind in stems:
+            d = self.make()
+            fake = {k: mock.Mock(return_value={'findings': [], 'items': [], 'hosts': [], 'ports': {}, 'outcome': 'done'}) for k in tools.RUNNERS}
+            with self.subTest(kind=kind), mock.patch.dict(tools.RUNNERS, fake), \
+                    mock.patch('client.config._local_internal', return_value=True), \
+                    mock.patch('client.config.builtin', return_value=True), \
+                    mock.patch('client.templates.ensure_bundle', return_value='/state/templates/ddd'), \
+                    mock.patch('client.templates.secret_rules', return_value=None):
+                target = _fixture_target(kind)
+                if kind in expected_refusals and expected_refusals[kind] is not None:
+                    with self.assertRaises(expected_refusals[kind]):
+                        d._execute({'id': 1, 'kind': kind, 'target': target, 'signed_in': None}, None)
+                    continue
+                out = d._execute({'id': 1, 'kind': kind, 'target': target, 'signed_in': None}, None)
+                self.assertEqual(out['outcome'], 'done')
 
 
 class HeartbeatRunningTests(unittest.TestCase):
@@ -316,3 +393,172 @@ class HeartbeatRunningTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def _index(templates_):
+    """A template index of ``{path: (bytes, verdicts)}``: what ``cvengine_scanner.template_index.load`` returns."""
+    reasons = ['template not validated: it uses \'payloads\'', 'template not validated: it sends a credential of its own', 'template not validated: it is tagged default-login, a check that sends credentials']
+    entries = {path: {'sha256': hashlib.sha256(raw).hexdigest(), 'id': os.path.basename(path).rsplit('.', 1)[0], **verdicts}
+               for path, (raw, verdicts) in templates_.items()}
+    return {'nuclei_templates': 'v10.5.2', 'rules': 1, 'reasons': reasons, 'templates': entries, 'sha256': 'e' * 64}
+
+
+class IndexSetTests(BundleTestCase):
+    """Contract 11: the approved set is built from the baked templates and the library's template index, never fetched."""
+    FILES = {'http/ok.yaml': (b'id: ok\n', {}), 'http/write.yaml': (b'id: write\n', {'ro': 0}), 'http/cred.yaml': (b'id: cred\n', {'cred': 1}),
+             'http/login.yaml': (b'id: login\n', {'ctag': 2, 'cred': 1}), 'http/missing.yaml': (b'id: missing\n', {})}
+
+    def baked(self, files=None, changed=()):
+        source = os.path.join(self.tmp, 'baked')
+        for path, (raw, _v) in (files or self.FILES).items():
+            if path == 'http/missing.yaml':
+                continue
+            full = os.path.join(source, *path.split('/'))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'wb') as handle:
+                handle.write(raw + (b'# changed\n' if path in changed else b''))
+        return source
+
+    def listed(self, path):
+        return sorted(os.path.relpath(os.path.join(base, f), path) for base, _d, files in os.walk(path) for f in files if f != templates.VERIFIED)
+
+    def test_each_policy_gets_exactly_the_templates_its_verdicts_allow(self):
+        index, source = _index(self.FILES), self.baked()
+        want = {(True, False): ['http/ok.yaml'], (True, True): ['http/cred.yaml', 'http/login.yaml', 'http/ok.yaml'],
+                (False, False): ['http/ok.yaml', 'http/write.yaml'], (False, True): ['http/cred.yaml', 'http/login.yaml', 'http/ok.yaml', 'http/write.yaml']}
+        for (read_only, credentials), files in want.items():
+            with self.subTest(read_only=read_only, credentials=credentials):
+                path = templates.ensure_index_set(read_only, credentials, source=source, index=index)
+                self.assertEqual(self.listed(path), files)
+                self.assertTrue(os.path.basename(path).startswith(templates.INDEX_PREFIX))
+
+    def test_a_file_that_differs_from_the_index_or_is_a_link_is_left_out(self):
+        index = _index(self.FILES)
+        source = self.baked(changed={'http/ok.yaml'})
+        os.symlink(os.path.join(source, 'http', 'ok.yaml'), os.path.join(source, 'http', 'cred-link.yaml'))
+        index['templates']['http/cred-link.yaml'] = index['templates']['http/ok.yaml']
+        path = templates.ensure_index_set(False, True, source=source, index=index)
+        self.assertEqual(self.listed(path), ['http/cred.yaml', 'http/login.yaml', 'http/write.yaml'])
+
+    def test_nothing_approved_in_this_image_or_no_index_is_an_error(self):
+        index = _index({'http/ok.yaml': (b'id: ok\n', {})})
+        with self.assertRaises(templates.TemplateError):
+            templates.ensure_index_set(True, False, source=self.baked(changed={'http/ok.yaml'}), index=index)
+        with self.assertRaises(templates.TemplateError):
+            templates.ensure_index_set(True, False, source=self.baked(), index={'nuclei_templates': '', 'rules': 0, 'reasons': [], 'templates': {}, 'sha256': ''})
+        with self.assertRaises(templates.TemplateError):
+            templates.ensure_index_set(True, False, source=os.path.join(self.tmp, 'nowhere'), index=index)
+        self.assertFalse([name for name in self.leftovers() if name.startswith(templates.INDEX_PREFIX)])
+
+    def test_a_set_already_built_is_reused(self):
+        index, source = _index(self.FILES), self.baked()
+        first = templates.ensure_index_set(True, False, source=source, index=index)
+        with mock.patch('cvengine_scanner.template_index.approved', side_effect=AssertionError('built again')):
+            self.assertEqual(templates.ensure_index_set(True, False, source=source, index=index), first)
+
+    def test_an_installed_template_is_read_only_when_index_and_file_agree(self):
+        index, source = _index(self.FILES), self.baked(changed={'http/write.yaml'})
+        sha = index['templates']['http/ok.yaml']['sha256']
+        self.assertEqual(templates.installed_text('http/ok.yaml', sha, source=source, index=index), 'id: ok\n')
+        for path, digest in (('http/ok.yaml', 'f' * 64), ('http/write.yaml', index['templates']['http/write.yaml']['sha256']),
+                             ('http/missing.yaml', index['templates']['http/missing.yaml']['sha256']), ('http/none.yaml', sha), ('../http/ok.yaml', sha)):
+            with self.subTest(path=path), self.assertRaises(templates.TemplateError):
+                templates.installed_text(path, digest, source=source, index=index)
+
+
+class DaemonIndexPolicyTests(unittest.TestCase):
+    def make(self):
+        return daemon.Daemon('https://x.example', 'tok', client=FakeClient())
+
+    def test_an_index_policy_builds_the_set_and_never_fetches_a_bundle(self):
+        d = self.make()
+        target = {**_fixture_target('nuclei_light'), 'template_policy': {'rev': 'readonly-5', 'read_only': True, 'source': 'index'}}
+        runner = mock.Mock(return_value={'findings': []})
+        with mock.patch('client.templates.ensure_index_set', return_value='/state/templates/index-x-readonly') as build, \
+                mock.patch('client.templates.ensure_bundle') as bundle, mock.patch.dict(tools.RUNNERS, {'nuclei_light': runner}):
+            out = d._execute({'kind': 'nuclei_light', 'target': target}, None)
+            d._execute({'kind': 'nuclei_light', 'target': {**target, 'allow_credential_checks': True,
+                                                           'template_policy': {**target['template_policy'], 'read_only': False}}}, None)
+            d._execute({'kind': 'nuclei_light', 'target': {**target, 'template_policy': {'rev': 'x', 'read_only': 'no', 'source': 'index'}}}, None)
+        self.assertEqual(out['outcome'], 'done')
+        self.assertEqual([c.args for c in build.call_args_list], [(True, False), (False, True), (True, False)])  # read-only unless plainly not
+        self.assertNotIn('external', runner.call_args.kwargs)
+        self.assertEqual(runner.call_args.kwargs['templates'], '/state/templates/index-x-readonly')
+        with mock.patch('client.templates.ensure_index_set', return_value='/x'), mock.patch.dict(tools.RUNNERS, {'nuclei_light': runner}):
+            d._execute({'kind': 'nuclei_light', 'target': {**target, 'external': True}}, None)
+        self.assertIs(runner.call_args.kwargs['external'], True)
+        bundle.assert_not_called()
+
+    def test_a_set_that_cannot_be_built_is_an_error_and_nothing_runs(self):
+        d = self.make()
+        runner = mock.Mock()
+        target = {**_fixture_target('nuclei_light'), 'template_policy': {'rev': 'readonly-5', 'read_only': True, 'source': 'index'}}
+        with mock.patch('client.templates.ensure_index_set', side_effect=templates.TemplateError('no index')), \
+                mock.patch.dict(tools.RUNNERS, {'nuclei_light': runner}), self.assertRaises(tools.TargetError):
+            d._execute({'kind': 'nuclei_light', 'target': target}, None)
+        runner.assert_not_called()
+
+    def test_a_test_by_template_path_runs_the_baked_text(self):
+        d = self.make()
+        runner = mock.Mock(return_value={'outcomes': []})
+        target = {'mode': 'test', 'template_path': 'http/cves/2021/CVE-2021-44228.yaml', 'template_sha256': 'a' * 64, 'targets': ['www.example.test']}
+        with mock.patch('client.config.builtin', return_value=True), mock.patch('client.templates.installed_text', return_value='id: x\n') as read, \
+                mock.patch.dict(tools.RUNNERS, {'nuclei_validate': runner}):
+            d._execute({'id': 3, 'kind': 'nuclei_validate', 'target': target}, None)
+        read.assert_called_once_with('http/cves/2021/CVE-2021-44228.yaml', 'a' * 64)
+        self.assertEqual(runner.call_args.args[1], 'id: x\n')
+        with mock.patch('client.config.builtin', return_value=True), mock.patch('client.templates.installed_text', return_value='id: x\n'), \
+                mock.patch.dict(tools.RUNNERS, {'nuclei_validate': runner}):
+            out = d._execute({'id': 3, 'kind': 'nuclei_validate', 'target': target}, None)
+        self.assertEqual(out['template'], 'id: x\n')  # the text it ran goes back, for the server to read a hit
+        with mock.patch('client.config.builtin', return_value=True), mock.patch.dict(tools.RUNNERS, {'nuclei_validate': runner}):
+            out = d._execute({'id': 3, 'kind': 'nuclei_validate', 'target': {k: v for k, v in target.items() if k != 'template_path'} | {'template': 'id: y\n'}}, None)
+        self.assertNotIn('template', out)  # a text the server sent is never sent back
+        with mock.patch('client.config.builtin', return_value=True), \
+                mock.patch('client.templates.installed_text', side_effect=templates.TemplateError('differs')), \
+                mock.patch.dict(tools.RUNNERS, {'nuclei_validate': runner}), self.assertRaises(tools.Refused):
+            d._execute({'id': 3, 'kind': 'nuclei_validate', 'target': target}, None)
+        with mock.patch('client.config.builtin', return_value=True), mock.patch.dict(tools.RUNNERS, {'nuclei_validate': runner}), \
+                self.assertRaises(tools.TargetError):
+            d._execute({'id': 3, 'kind': 'nuclei_validate', 'target': {**target, 'mode': 'validate'}}, None)
+
+
+def _nuclei_runs(run):
+    """The calls of a patched ``tools._run`` that ran nuclei (the targets go in a list file, so they are not in the call)."""
+    return [c for c in run.call_args_list if c.args and c.args[0] and c.args[0][0] == 'nuclei']
+
+
+class RefusedTargetTests(unittest.TestCase):
+    """Contract 11: a nuclei target scope refuses is named and left out; the other targets still run."""
+
+    def test_a_refused_name_is_named_and_the_rest_runs(self):
+        def resolve(host, *_a, **_k):
+            return [(2, 1, 6, '', ('10.0.0.5' if host == 'inside.example.test' else '93.184.216.34', 0))]
+        with mock.patch.object(tools, '_run', return_value='') as run, mock.patch('client.tools._resolver', return_value=resolve):
+            out = tools.run_nuclei(['www.example.test', 'inside.example.test'], tags=['tech'])
+        # in an image that carries a template directory the credential-template scan also calls _run with its own arguments: only nuclei runs count
+        self.assertEqual(len(_nuclei_runs(run)), 1)
+        self.assertIn('inside.example.test', out['unreachable'])
+        refused = [n for n in out['not_checked'] if n['target'] == 'inside.example.test']
+        self.assertTrue(refused and refused[0]['reason'].startswith(tools.flags.NUCLEI_REFUSED_PREFIX))
+        self.assertNotIn('www.example.test', out['unreachable'])
+
+    def test_every_target_refused_is_an_answer_with_nothing_run(self):
+        with mock.patch.object(tools, '_run', return_value='') as run, \
+                mock.patch('client.tools._resolver', return_value=lambda *a, **k: [(2, 1, 6, '', ('169.254.169.254', 0))]):
+            out = tools.run_nuclei(['inside.example.test'])
+        self.assertEqual(_nuclei_runs(run), [])  # the credential-template scan may still call _run with its own arguments
+        self.assertEqual(out['unreachable'], ['inside.example.test'])
+        self.assertEqual(out['findings'], [])
+        self.assertNotIn('no_templates', out)
+
+    def test_a_malformed_list_still_fails_the_task(self):
+        for bad in ([], 'x', ['a.example.test'] * (tools.MAX_TARGETS + 1)):
+            with self.subTest(bad=bad), self.assertRaises(tools.TargetError):
+                tools.run_nuclei(bad)
+
+    def test_the_release_names_an_index_set(self):
+        self.assertEqual(tools._release_of('/state/templates/index-0123456789abcdef-readonly-cred').split(':')[2], 'readonly-cred')
+        self.assertTrue(tools._release_of('/state/templates/index-0123456789abcdef-all').startswith('index:'))
+        self.assertEqual(tools._release_of('/state/templates/' + 'a' * 64), 'approved:' + 'a' * 64)
+        self.assertTrue(tools._release_of(None).startswith('image:'))

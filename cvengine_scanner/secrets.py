@@ -18,7 +18,9 @@ import re
 from pathlib import PurePosixPath
 from urllib.parse import urljoin, urlsplit
 
-KINGFISHER_VERSION = '2.16.0'  # the Dockerfile pin (ARG KINGFISHER_VERSION); a test holds the two together
+from cvengine_scanner import context as masked_context
+
+KINGFISHER_VERSION = '2.19.1'  # the Dockerfile pin (ARG KINGFISHER_VERSION); a test holds the two together
 WALL_SECONDS = 300
 MAX_REPORT_BYTES = 16 * 1024 * 1024
 MAX_FINDINGS = 500
@@ -209,10 +211,17 @@ def _secret_ok(value):
     return MIN_SECRET <= len(value) <= limit
 
 
-def read_report(text, manifest, keep_validation=False):
+def read_report(text, manifest, keep_validation=False, body_of=None, cuts=None):
     """``(findings, truncated)`` from Kingfisher's JSON report: each finding mapped to the URL of its file (``manifest``: file name -> entry), with
     the contract's fields only. A pair's secret half (an AWS secret key in ``dependent_captures``) is a finding of its own at the same place.
-    ``keep_validation`` keeps Kingfisher's outcome (a validation pass); otherwise every outcome is ``not_attempted``."""
+    ``keep_validation`` keeps Kingfisher's outcome (a validation pass); otherwise every outcome is ``not_attempted``.
+
+    ``body_of(file name)`` returns the text of a file Kingfisher read (or ``None``): with it each finding also carries ``context``, the line of that
+    file around the match with the value and every other secret-looking token masked here (``cvengine_scanner.context``), so a person can see WHAT was
+    found. Kingfisher's ``snippet`` is the value itself and ``line`` and ``column_start`` say where it is: the file is read for the text around it.
+    A finding whose snippet cannot be proved clean, or whose value is not on its line, has no ``context`` (and keeps everything else).
+
+    ``secret`` stays what it always was (the value, over the authenticated channel, for the server to fingerprint); the masked ``context`` never holds it."""
     try:
         doc = json.loads(text)
     except (TypeError, ValueError):
@@ -221,6 +230,7 @@ def read_report(text, manifest, keep_validation=False):
     if not isinstance(records, list):
         raise ValueError('the Kingfisher report has no findings list')
     out, truncated = [], False
+    bodies = {}
     for record in records:
         rule = record.get('rule') if isinstance(record, dict) else None
         finding = record.get('finding') if isinstance(record, dict) else None
@@ -240,6 +250,14 @@ def read_report(text, manifest, keep_validation=False):
         meta = _meta(validation.get('response')) if keep_validation else {}
         if meta:
             row['validation_meta'] = meta
+        if body_of is not None and row['line']:
+            name = PurePosixPath(str(finding.get('path') or '')).name
+            if name not in bodies:
+                bodies[name] = body_of(name)
+            others = [v for v in (finding.get('dependent_captures') or {}).values() if isinstance(v, str)] if isinstance(finding.get('dependent_captures'), dict) else []
+            context = masked_context.finding_context(bodies[name], row['line'], finding['snippet'], finding.get('column_start'), others=others)
+            if context:
+                row['context'] = context
         rows = [row]
         component = COMPONENTS.get(rule_id)
         captures = finding.get('dependent_captures') if isinstance(finding.get('dependent_captures'), dict) else {}
@@ -249,7 +267,9 @@ def read_report(text, manifest, keep_validation=False):
         for item in rows:
             if len(out) >= MAX_FINDINGS:
                 truncated = True
-                break
+                if cuts is not None:
+                    cuts.items('findings', MAX_FINDINGS, 1)  # counted: the stats say truncated, the cuts say how many
+                continue
             out.append(item)
     return out, truncated
 
@@ -272,9 +292,21 @@ def exit_ok(code):
 
 
 def version_of(text):
-    """The version ``kingfisher --version`` prints (``kingfisher 2.16.0``), or ``''``."""
+    """The version ``kingfisher --version`` prints (``kingfisher 2.19.1``), or ``''``."""
     found = re.search(r'(\d+\.\d+\.\d+)', text or '')
     return found.group(1) if found else ''
+
+
+# what a validator could be pointed at another host by: the rules read the provider's base URL from the environment (``env.getOrDefault(
+# "GITHUB_BASE_URL", ...)``, ``GITLAB_BASE_URL``) and the AWS SDK behind ``aws.validate`` honours ``AWS_ENDPOINT_URL`` and ``AWS_ENDPOINT_URL_STS``
+REDIRECTING_ENV = re.compile(r'^(?:[A-Za-z0-9_]+_BASE_URL|AWS_ENDPOINT_URL(?:_[A-Za-z0-9_]+)?)$', re.IGNORECASE)
+
+
+def env_for_validation(base):
+    """The environment of a validation pass: ``base`` without any variable that would send a found secret to a host other than its provider's
+    own API (a ``*_BASE_URL`` the rules read, an ``AWS_ENDPOINT_URL*`` the AWS SDK honours). The allow-list was reviewed for the providers'
+    default endpoints; an operator's environment must not quietly retarget them."""
+    return {k: v for k, v in dict(base).items() if not REDIRECTING_ENV.match(k)}
 
 
 def env_without_egress(base):

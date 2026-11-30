@@ -12,11 +12,16 @@ from cvengine_scanner import contract
 
 CAPABILITIES = ['nmap', 'naabu', 'nuclei_light', 'nuclei_targeted', 'nuclei_deep', 'testssl', 'nmap_udp', 'wpscan', 'openvas', 'waf', 'bbot_discovery',
                 'http_probe', 'dns_resolve',
-                # contract 3: asked for only from a server whose contract has them (server_knows). path_probe and nuclei_validate are offered
-                # only to the install's built-in scanner; an external Sentinel declares them and is never handed one.
+                # contract 3: asked for only from a server whose contract has them (server_knows). path_probe and nuclei_validate go to the
+                # install's built-in scanner while it has one; with none, a contract-4 server offers them to the project's own Sentinels
+                # (external_since), and this one runs an AI-written check only after the checks in client/daemon.py and tools._verified_template.
                 'nmap_full', 'nmap_verify', 'node2shell', 'rdp_shot', 'db_probe', 'path_probe', 'nuclei_validate',
                 'secrets_scan', 'alive_check', 'bucket_check', 'vhost_probe', 'subdir_probe', 'route_probe', 'supplier_check', 'hygiene_check', 'dangling_dns_check', 'identity_check', 'web_screenshot', 'wpscan_thorough', 'page_read', 'ssh_probe',
-                'route_probe_signed']  # route_probe_signed: the built-in scanner's alone (runnable_kinds drops it elsewhere); it reads a stored sign-in
+                'java_runtime',  # contract 6: asked for only from a server whose contract has it (server_knows)
+                'version_read',  # contract 7: the GETs of the server's version source catalogue (cvengine_scanner.probes.version_read)
+                'version_digest',  # contract 8: the same with a digest of a static asset instead of its body (an edge appliance's build)
+                'version_rows',  # contract 9: the same with only the named version rows of a status page (Apache server-status, a phpinfo page)
+                'route_probe_signed']  # route_probe_signed: reads a stored sign-in (runnable_kinds drops it where signed_in_allowed() is false)
 CONTRACT_VERSION = contract.version()  # the result contract this Sentinel speaks: the packaged sentinel_contract.json's, declared at registration and every heartbeat
 KIND_SINCE = contract.load()['kind_since']  # the contract version that introduced each kind (waf: 2, bbot_discovery, http_probe, dns_resolve, secrets_scan, alive_check, bucket_check, vhost_probe, subdir_probe, route_probe, supplier_check, hygiene_check, dangling_dns_check, identity_check, page_read and ssh_probe: 3)
 PRE_CONTRACT_SERVER = 1  # what a server speaks when its replies name no contract: cvENGINE 1.3 and older, whose kinds are the version 1 kinds
@@ -31,7 +36,20 @@ BUILTIN_NAME = 'CVEngine Scanner'  # what the install's own scanner is called; t
 # What the built-in scanner can do beyond the kinds, reported in ``info.features``: ``secret_read`` (signed-in nuclei through the server's single-use read
 # of a stored credential, client/signed_in.py) and ``vantage`` (it applies the server's egress proxy and private-target settings, ``vantage()``). The
 # server offers that work, and stops warning about the vantage point, only to a built-in scanner that says so.
-BUILTIN_FEATURES = ('secret_read', 'vantage')
+# ``credential_filter`` (every Sentinel, built-in or not): this client leaves default-login and bruteforce templates, and every installed template that sends a fixed
+# credential (``credential_templates``), out of a nuclei web run whose task does not carry ``allow_credential_checks``. The server hands nuclei web work to a
+# Sentinel that does not say so only while credential checks are allowed.
+CREDENTIAL_FEATURE = 'credential_filter'
+BUILTIN_FEATURES = ('secret_read', 'vantage', CREDENTIAL_FEATURE)
+# What every other Sentinel reports in ``info.features``: ``bbot_keys`` says this client reads a bbot discovery task's API keys through the single-use
+# secret read, keeps them only in a private file for the run, and masks them in everything it reports. A server sends keys only to a Sentinel that says so
+# (and the owner has not switched it off); an old Sentinel does not say it and never gets them. Optional: a server that does not know it ignores it.
+# ``secret_read_external`` says the same of a stored sign-in (client/signed_in.py): read once per task through the single-use read, kept for a nuclei run
+# only in a 0600 file in a 0700 temporary directory that is wiped and removed afterwards, masked in every result and error. A server sends a sign-in to a
+# Sentinel that is not its built-in scanner only when it says so AND the sign-in's owner allowed external Sentinels for it. ``signed_in_allowed`` (the
+# operator's own switch, CVENGINE_SENTINEL_SIGNED_IN=0) leaves it out.
+SIGNED_IN_FEATURE = 'secret_read_external'
+EXTERNAL_FEATURES = ('bbot_keys', CREDENTIAL_FEATURE, SIGNED_IN_FEATURE)
 
 logger = logging.getLogger('sentinel.config')
 
@@ -163,6 +181,15 @@ def builtin():
     return (_env('CVENGINE_SENTINEL_BUILTIN') or '').strip().lower() in ('1', 'true', 'yes', 'on')
 
 
+def signed_in_allowed():
+    """Whether this Sentinel reads a stored sign-in for a signed-in task: the built-in scanner always; any other Sentinel unless its operator set
+    CVENGINE_SENTINEL_SIGNED_IN=0 (then it neither reports ``secret_read_external`` nor takes ``route_probe_signed``, and refuses a signed-in task
+    without reading anything). The server decides who is sent one; this is only the operator's way to say never here."""
+    if builtin():
+        return True
+    return (_env('CVENGINE_SENTINEL_SIGNED_IN') or '1').strip().lower() not in ('0', 'false', 'no', 'off')
+
+
 def vantage():
     """The vantage settings the server sent (``clean_vantage``), or ``{}``: only a built-in scanner applies them. An external Sentinel scans from
     its own network, with its own floor, and a server can neither send it through a proxy nor unlock private space for it."""
@@ -172,6 +199,23 @@ def vantage():
 def private_ranges():
     """The private networks this Sentinel may scan although it is not internal: those the server's vantage settings name (a built-in scanner only)."""
     return [ipaddress.ip_network(r) for r in vantage().get('private_ranges', [])]
+
+
+_deny_cache = {'text': None, 'value': ((), [])}
+
+
+def deny_ranges():
+    """``(networks, bad)``: this machine's own deny list, ``CVENGINE_SENTINEL_DENY_RANGES`` (comma separated CIDRs; a bare address is one host). It protects addresses
+    even when the server is old and sends no list of its own. Read at every call so an operator's change needs no restart of anything but the container's
+    environment; ``bad`` names entries that are not a network (they make every task refused, never silently ignored)."""
+    text = os.environ.get('CVENGINE_SENTINEL_DENY_RANGES', '')
+    if _deny_cache['text'] != text:
+        from cvengine_scanner import scope as _floor
+        _deny_cache['value'] = _floor.parse_denied_ranges(text)
+        _deny_cache['text'] = text
+        if _deny_cache['value'][1]:
+            logger.error('CVENGINE_SENTINEL_DENY_RANGES holds entries that are not networks (%s): every task is refused until it is fixed', ', '.join(_deny_cache['value'][1]))
+    return _deny_cache['value']
 
 
 def set_overrides(values):
@@ -293,6 +337,14 @@ def poll_kinds(kinds=None):
     return CAPABILITIES + INTERNAL_KINDS if is_internal() else list(CAPABILITIES)
 
 
+CLAIM_BASE, CLAIM_PER_SLOT, CLAIM_WINDOW = 60, 30, 60  # mirrors agentapi.sentinel_broker.claim_limit: calls per window to the claim endpoint (poll and accept)
+
+
+def claim_limit(max_concurrent):
+    """How many claim-endpoint calls (a poll, an accept) the server allows one Sentinel of this concurrency per ``CLAIM_WINDOW`` seconds."""
+    return max(CLAIM_BASE, CLAIM_PER_SLOT * max(1, int(max_concurrent)))
+
+
 MAX_AUTO_CONCURRENT = 10  # mirrors agentapi.agent_broker.MAX_CONCURRENT_CAP: no point auto-detecting past what the server will ever grant
 
 
@@ -397,6 +449,14 @@ def version():
 
 def token_path():
     return _env('CVENGINE_SENTINEL_TOKEN_FILE', DEFAULT_TOKEN_PATH)
+
+
+def state_dir():
+    """Where this Sentinel keeps its status files, its spool and its downloaded templates: ``CVENGINE_SENTINEL_STATE_DIR``, else the directory of
+    the token file (the default, so an existing install keeps its files where they are). Setting it lets the token file be a read-only secret
+    mounted somewhere else (a Docker or Kubernetes secret under ``/run/secrets``): a Sentinel that starts with a token file never writes that
+    file, so only the state directory has to be writable."""
+    return _env('CVENGINE_SENTINEL_STATE_DIR') or os.path.dirname(token_path()) or '.'
 
 
 def blob_file():

@@ -15,8 +15,10 @@ Proxy. On the built-in scanner, cvENGINE's egress proxy (``client.egress``) reac
 the keys, exactly as the server's own bbot run used it; a proxy that suits no scheme bbot takes fails the run rather than go out directly.
 
 Credentials. A task whose project stored API keys for bbot's modules says ``api_keys`` and carries none: they are read once through
-``sentinel/tasks/<id>/secret`` (only the built-in scanner is offered such a task) and handed to bbot in a preset file only this user can read, in a
-fresh private directory deleted when the run ends, never on its command line. Every key is masked in what bbot writes to its error stream.
+``sentinel/tasks/<id>/secret`` (the built-in scanner, or a Sentinel that advertises ``info.features`` ``bbot_keys`` and that the owner has not opted
+out) and handed to bbot in a preset file only this user can read, in a fresh private directory deleted when the run ends, never on its command line.
+Every key is masked in what bbot writes to its error stream, in every batch posted and in the final result (``scrub``), and a directory a crashed
+run left behind is removed at the next start (``sweep_stale``).
 """
 import base64
 import collections
@@ -27,6 +29,7 @@ import os
 import random
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
@@ -36,6 +39,7 @@ from urllib.parse import urlsplit
 import requests
 
 from cvengine_scanner import scope as floor
+from cvengine_scanner.parsers import Cuts
 
 from . import egress, httpclient
 
@@ -63,10 +67,33 @@ _MODULE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 _FILENAME = re.compile(r'[^A-Za-z0-9._-]')
 _SOFT_FAIL = re.compile(r'Setup soft-failed for (\w+): (.{1,200})')
 _HARD_FAIL = re.compile(r'Setup hard-failed for (\w+): (.{1,200})')
-_CONFIG_REJECTED = re.compile(r'Error parsing command-line (?:config option|preset)|Could not find preset', re.I)
+_CONFIG_REJECTED = re.compile(r'Error parsing command-line (?:config option|preset)|Could not find (?:preset|(?:scan |output |internal )?module)', re.I)
 _PRESETS = ('subdomain-enum', 'web', 'web-screenshots', 'kitchen-sink')
 _FLAGS = ('passive', 'safe')
 _EXCLUDE = re.compile(r'^[a-z0-9_]{1,40}$')
+# bbot 3.1.0 must not be more aggressive than 3.0.2 was (the owner's network was once blocked by a CDN for aggressive scanning). What 3.1.0 changed, and what
+# holds it back here (the command carries these after the task's own values, and nothing in a task can change them):
+#  - lightfuzz probes hosts behind a WAF by default (avoid_wafs: try_bypasses) and nowafpls pads request bodies to get past the WAF: lightfuzz is told to
+#    skip WAF hosts as 3.0.2 did, and nowafpls never runs (neither is part of the presets a task may name, so this is a guard against a future preset);
+#  - js_unpacker (new, in the web flag) requests every source map a script names: not run, 3.0.2 sent nothing of the kind;
+#  - dnsdumpster and otilabs (a keyed RapidAPI) now need an API key and soft-fail without one: left out unless the project stored a key for them.
+# jadx (kitchen-sink, decompiles downloaded APKs) is held out too: it needs a Java runtime, which this image has never carried, so it could not run here, and
+# the image no longer carries the jadx release bbot would install (its bundled libraries had high advisories).
+_HELD_OUT = ('nowafpls', 'js_unpacker', 'jadx')
+_NEEDS_KEY = ('dnsdumpster', 'otilabs')
+# DNS. 3.0.2 ran dns.threads 25 under subdomain-enum (its preset set it) and 10 otherwise, per resolver; 3.1.0 raised the default to 50, added a 256 ceiling over
+# all resolvers and brute force through up to 600 resolvers with no rate limit and 20 retries a name. dns.max_concurrency is the same number as threads, so the
+# total never exceeds what one 3.0.2 resolver was given; the brute force keeps the preset's 1000 in flight but is capped at 1000 queries a second, retried 3 times.
+_DNS_THREADS = {'subdomain-enum': 25, 'kitchen-sink': 25}
+_DNS_THREADS_OTHER = 10
+_BRUTE_RATE = 1000
+_BRUTE_RETRIES = 3
+# baddns 2.5.0 added DELEGATION to its defaults (_acme-challenge, _dmarc and 15 DKIM selectors a host): the lists below are 3.0.2's, without it.
+_BADDNS = '[CNAME,MX,TXT]'
+_BADDNS_HEAVY = '[CNAME,NS,MX,TXT,references,DMARC,SPF,MTA-STS,WILDCARD]'
+# bbot 3.1 names a technology by its product ("openssh") and carries the CPE in a ``cpe`` field; the server reads a product and a version out of a CPE
+# (``cveFeed.correlation.split_name_version``), not out of the bare product, so an application CPE is stored as 3.0.2's shodan_idb sent it.
+_APP_CPE = re.compile(r'^cpe:(?:/a:|2\.3:a:)[^:\s]*:[^:\s*-][^:\s]*', re.I)
 
 
 class Stopped(Exception):
@@ -97,19 +124,27 @@ class Policy:
                 self.denied.append(ipaddress.ip_network(str(cidr), strict=False))
             except ValueError:
                 continue
+        try:  # this machine's own deny list (CVENGINE_SENTINEL_DENY_RANGES) joins the task's: an old server that sends none still cannot aim bbot at them
+            self.denied.extend(n for n in floor.denied_ranges() if n not in self.denied)
+        except floor.Denied as exc:
+            raise RunError(f'refused: {exc}') from None
         self.internal = internal
 
     def blacklist(self):
         """What bbot must never touch: the denied ranges, the excluded names (each with what is under it) and this Sentinel's floor."""
         nets = [*self.denied, *floor.ALWAYS_DENIED, *(() if self.internal else floor.PRIVATE)]
-        return sorted({str(n) for n in nets}) + sorted(self.excluded) + sorted(floor.DENIED_NAMES)
+        # A single address is written bare, never as a /32 or /128. bbot sorts its blacklist by a (size, text) key, and a one-address network sorts
+        # as size 0: it ties with the (0, 0) key of the regex entry the kitchen-sink preset adds to the blacklist (``RE:/.*(sign|log)[_-]?out``), the
+        # tie falls through to comparing the text with the 0, and bbot dies at start with ``TypeError: '<' not supported between 'int' and 'str'``
+        # (bbot/scanner/target.py, Target.add) before it scans anything. The bare address is the same host and sorts as size -1.
+        return sorted({str(n.network_address) if n.prefixlen == n.max_prefixlen else str(n) for n in nets}) + sorted(self.excluded) + sorted(floor.DENIED_NAMES)
 
     def address(self, value):
         try:
             ip = ipaddress.ip_address(str(value).strip().strip('[]'))
         except ValueError:
             return None
-        if any(ip.version == net.version and ip in net for net in self.denied):
+        if floor.denied_by(ip, self.denied) is not None:  # also an IPv4 hidden in an IPv6 address (mapped, 6to4, NAT64)
             return None
         return ip.compressed
 
@@ -146,6 +181,20 @@ def _text(value, limit):
     return ''.join(c for c in str(value or '') if c.isprintable())[:limit]
 
 
+def _finding_port(*candidates):
+    """The port a FINDING is about: the payload's, the event's, else the one its URL names (explicit, or 443 and 80 for https and http); ``None`` when none is a port."""
+    for value in candidates[:2]:
+        if isinstance(value, str) and value.isdigit():
+            value = int(value)
+        if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535:
+            return value
+    try:
+        parts = urlsplit(candidates[2]) if candidates[2] else None
+        return (parts.port or {'https': 443, 'http': 80}.get(parts.scheme)) if parts else None
+    except ValueError:
+        return None
+
+
 def _payload(event):
     data = event.get('data')
     return data if data is not None else event.get('data_json')
@@ -167,6 +216,13 @@ def _label(etype, payload, host):
     return host or ''
 
 
+def _is_wildcard(name, tags):
+    """True for the name bbot makes up for a wildcard zone (``_wildcard.<parent>``, a label that starts ``_wildcard``) and for a name bbot tagged exactly ``wildcard``
+    (it resolves only through the zone's catch-all answer; ``wildcard-domain`` marks the zone that has one, which is a real name): neither is a host, and every later stage would scan it and see the same answer."""
+    labels = name.lower().split('.')
+    return any(label.startswith('_wildcard') for label in labels) or any(str(t).lower() == 'wildcard' for t in (tags or []) if isinstance(t, str))
+
+
 def _status(tags):
     for tag in tags or []:
         if isinstance(tag, str) and tag.startswith('status-') and tag[7:].isdigit() and len(tag) <= 10:
@@ -176,6 +232,23 @@ def _status(tags):
 
 def _image_type(raw):
     return next((kind for magic, kind in IMAGE_TYPES if raw.startswith(magic)), None)
+
+
+MAX_FILENAME = 120  # the contract's bound on a screenshot's file name
+IMAGE_EXTENSIONS = {'image/png': ('png',), 'image/jpeg': ('jpg', 'jpeg')}  # the server keeps a screenshot only when its extension is its type's
+
+
+def _screenshot_name(basename, kind):
+    """A contract-safe file name for a screenshot of type ``kind``: unsafe characters become ``_``, a long name loses the end of its stem, never its
+    extension, and a name whose extension is not the picture's type (or that has none) gets the type's own (``.png``, ``.jpg``). The server drops a
+    screenshot whose extension does not match its content type, so a name cut at 120 characters must still end in it."""
+    stem, dot, ext = _FILENAME.sub('_', basename).lstrip('.').rpartition('.')
+    if not dot:
+        stem, ext = ext, ''
+    if ext.lower() not in IMAGE_EXTENSIONS[kind]:
+        stem, ext = (f'{stem}.{ext}' if dot and stem else stem or ext), IMAGE_EXTENSIONS[kind][0]
+    stem = stem.rstrip('.')[:MAX_FILENAME - len(ext) - 1].rstrip('.') or 'screenshot'
+    return f'{stem}.{ext}'
 
 
 class Collector:
@@ -190,6 +263,14 @@ class Collector:
         self.web_events = {'URL': 0, 'HTTP_RESPONSE': 0}
         self.sent_events = self.sent_http = self.sent_screenshots = 0
         self.found_any = False
+        self.cuts = Cuts()  # what the run's caps and clips left out: the result's ``cuts`` (contract 5)
+        self.capped_events = set()  # events past the cap already counted, so a repeated one is counted once
+
+    def _t(self, what, value, limit):
+        """``_text`` that counts the characters a clip removes."""
+        text = ''.join(c for c in str(value or '') if c.isprintable())
+        self.cuts.chars(what, limit, len(text) - limit)
+        return text[:limit]
 
     def _add(self, key, item, dedupe=None):
         marker = dedupe if dedupe is not None else item
@@ -222,10 +303,12 @@ class Collector:
         p = self.policy
         if etype == 'DNS_NAME' and isinstance(payload, str):
             name = p.name(payload)
+            if name and _is_wildcard(name, event.get('tags')):
+                name = ''  # a name that only resolves because its zone answers everything is not a host (review M5)
             if name:
                 self._add('subdomains', name)
                 for ip in event.get('resolved_hosts') or []:
-                    address = p.address(ip) if isinstance(ip, str) and ':' not in ip else None
+                    address = p.address(ip) if isinstance(ip, str) else None
                     if address:
                         self._add('ips', address)
                         self._add('resolutions', {'name': name, 'ip': address}, (name, address))
@@ -243,6 +326,9 @@ class Collector:
         elif etype in ('TECHNOLOGY', 'WAF') and isinstance(payload, dict):
             where = p.host(payload.get('host') or host)
             name = payload.get('technology') if etype == 'TECHNOLOGY' else re.sub(r'\s*\([^)]*\)\s*$', '', str(payload.get('waf') or '')).strip()
+            cpe = payload.get('cpe') if etype == 'TECHNOLOGY' else None
+            if isinstance(cpe, str) and _APP_CPE.match(cpe.strip()):
+                name = cpe.strip().lower()
             name = _text(name, 500)
             if where and name and name.lower() not in ('generic detection', 'unknown', 'none'):
                 self._add('technologies', {'host': where, 'technology': name}, (where, name))
@@ -251,19 +337,26 @@ class Collector:
         elif etype == 'WEBSCREENSHOT' and isinstance(payload, dict):
             self._screenshot(payload, host)
         if etype in ('FINDING', 'VULNERABILITY') and isinstance(payload, dict):
-            self._finding(payload, host, event.get('module'))
+            self._finding(payload, host, event.get('module'), event.get('port'))
         edge_host, parent = p.host(host), p.host(parent_host)
         if edge_host and parent and edge_host != parent:
             self._add('edges', {'parent': parent, 'child': edge_host}, (parent, edge_host))
-        if etype in INTERESTING and self.sent_events + len(self.pending['events']) < MAX_EVENTS:
-            if (not host or p.host(host)) and (not parent_host or p.host(parent_host)):
-                label = _text(_label(etype, payload, host), 500)
+        if etype in INTERESTING and (not host or p.host(host)) and (not parent_host or p.host(parent_host)):
+            label = self._t('label', _label(etype, payload, host), 500)
+            if self.sent_events + len(self.pending['events']) < MAX_EVENTS:
                 self._add('events', {'type': etype, 'label': label, 'host': host[:500].lower(), 'parent_host': parent_host[:500].lower(),
                                      'module': _text(event.get('module'), 64)}, (etype, label))
+            elif (etype, label) not in self.seen['events'] and (etype, label) not in self.capped_events:  # past the cap: counted, not stored
+                if len(self.capped_events) < 200000:
+                    self.capped_events.add((etype, label))
+                self.cuts.items('events', MAX_EVENTS, 1)
 
     def _http(self, payload, host):
         url = payload.get('url')
-        if not self.policy.url(url) or self.sent_http + len(self.pending['http']) >= MAX_HTTP:
+        if not self.policy.url(url):
+            return
+        if self.sent_http + len(self.pending['http']) >= MAX_HTTP:
+            self.cuts.items('http', MAX_HTTP, 1)
             return
         parts = urlsplit(url)
         where = self.policy.host(payload.get('host') or parts.hostname or host)
@@ -284,11 +377,11 @@ class Collector:
             return value if 0 <= value <= high else 0
         port = number(payload.get('port') or parts.port or (443 if parts.scheme == 'https' else 80), 65535)
         self._add('http', {'host': where, 'url': url, 'port': port, 'status': number(payload.get('status_code'), 999),
-                           'title': _text(payload.get('title'), 500), 'webserver': _text(payload.get('webserver') or header('server'), 300),
-                           'content_type': _text(payload.get('content_type') or header('content-type'), 200),
-                           'location': _text(payload.get('location') or header('location'), 500)})
+                           'title': self._t('title', payload.get('title'), 500), 'webserver': self._t('webserver', payload.get('webserver') or header('server'), 300),
+                           'content_type': self._t('content_type', payload.get('content_type') or header('content-type'), 200),
+                           'location': self._t('location', payload.get('location') or header('location'), 500)})
 
-    def _finding(self, payload, host, module):
+    def _finding(self, payload, host, module, event_port=None):
         description = str(payload.get('description') or payload.get('name') or 'Finding')
         where = str(payload.get('host') or host or '').lower()
         url = payload.get('url') if isinstance(payload.get('url'), str) else ''
@@ -296,13 +389,20 @@ class Collector:
             return
         severity = SEVERITIES.get(str(payload.get('severity', 'INFO')).upper(), 0)
         name = _text(description.split(' - ')[0].split(': ')[0], 200).strip() or 'Finding'
-        self._add('findings', {'name': name, 'informational': severity == 0, 'severity': severity, 'host': self.policy.host(where) if where else '',
-                               'url': url, 'description': _text(description, 4000), 'module': _text(module, 64)})
+        row = {'name': name, 'informational': severity == 0, 'severity': severity, 'host': self.policy.host(where) if where else '',
+               'url': url, 'description': self._t('description', description, 4000), 'module': _text(module, 64)}
+        port = _finding_port(payload.get('port'), event_port, url)
+        if port:
+            row['port'] = port  # a TLS or TCP finding is about one port of the host (contract 5, optional)
+        self._add('findings', row)
 
     def _screenshot(self, payload, host):
         """A gowitness screenshot bbot wrote under its scan directory: read, checked to be the PNG or JPEG it looks like and at most 2 MiB, and kept
         for the next batch. A path outside the scan directory (event fields are tool output) is never read."""
-        if not self.scan_name or self.sent_screenshots + len(self.pending['screenshots']) >= MAX_SCREENSHOTS:
+        if not self.scan_name:
+            return
+        if self.sent_screenshots + len(self.pending['screenshots']) >= MAX_SCREENSHOTS:
+            self.cuts.items('screenshots', MAX_SCREENSHOTS, 1)
             return
         where = self.policy.host(host or urlsplit(str(payload.get('url') or '')).hostname)
         rel = payload.get('path')
@@ -320,7 +420,7 @@ class Collector:
         kind = _image_type(raw)
         if not raw or len(raw) > MAX_SCREENSHOT_BYTES or kind is None:
             return
-        name = _FILENAME.sub('_', os.path.basename(source)).lstrip('.')[:120] or 'screenshot.png'
+        name = _screenshot_name(os.path.basename(source), kind)
         self._add('screenshots', {'host': where, 'url': self.policy.url(payload.get('url')) or '', 'filename': name, 'content_type': kind,
                                   'data': base64.b64encode(raw).decode('ascii')})
 
@@ -349,14 +449,16 @@ def _retryable(exc):
 class Sender:
     """Posts batches in order, each until the server takes it."""
 
-    def __init__(self, client, task_id, halted=None, sleep=None):
+    def __init__(self, client, task_id, halted=None, sleep=None, secrets=()):
         self.client, self.task_id, self.seq = client, task_id, 0
+        self.secrets = list(secrets)  # key values masked in every batch before it leaves this machine
         self.halted = halted or threading.Event()
         self.sleep = sleep or (lambda seconds: self.halted.wait(seconds))
 
     def send(self, body):
         seq = self.seq + 1
         body['seq'] = seq
+        body = scrub(body, self.secrets)
         give_up_at, delay = time.monotonic() + POST_GIVE_UP_SECONDS, 1.0
         while True:
             try:
@@ -398,6 +500,49 @@ def read_keys(client, task_id):
     return {'modules': clean} if clean else {}
 
 
+WORK_PREFIX = 'cvengine-bbot-'
+
+
+def scrub(value, secrets):
+    """``value`` (a batch, a result: nested dicts, lists and strings) with every key masked in every string, keys and values alike. A screenshot's
+    ``data`` is image bytes, not text, and is passed as is."""
+    if not secrets:
+        return value
+    if isinstance(value, str):
+        return redact(value, secrets)
+    if isinstance(value, list):
+        return [scrub(v, secrets) for v in value]
+    if isinstance(value, dict):
+        return {(redact(k, secrets) if isinstance(k, str) else k): (v if k == 'data' and isinstance(v, str) and 'content_type' in value else scrub(v, secrets))
+                for k, v in value.items()}
+    return value
+
+
+def sweep_stale(root=None):
+    """Remove the key and scan directories a run that crashed (a kill, a power loss) left in the temp directory: they hold a keys file. Called once
+    at start, before any task runs, by the Sentinel that owns this temp directory. Only plain directories this user owns are touched. Returns how many
+    were removed."""
+    root = root or tempfile.gettempdir()
+    removed = 0
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return 0
+    for name in names:
+        path = os.path.join(root, name)
+        try:
+            info = os.lstat(path)
+            if not name.startswith(WORK_PREFIX) or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+                continue
+        except OSError:
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        removed += not os.path.exists(path)
+    if removed:
+        logger.info('removed %d stale bbot work director%s left by an earlier run', removed, 'y' if removed == 1 else 'ies')
+    return removed
+
+
 def secrets_of(config):
     return [v for options in (config.get('modules') or {}).values() for v in options.values()]
 
@@ -413,7 +558,16 @@ def redact(text, secrets):
 
 # --- running bbot ------------------------------------------------------------------------------------------------------------------------
 
-def build_command(target, out_dir, blacklist_file, keys_file=None):
+def is_deep(target):
+    """Whether ``target`` is a deep discovery (mode ``deep`` or the kitchen-sink preset). One such run peaks near the whole 2 GB a Sentinel container is
+    given, and three started together were killed by the kernel (-9), so the daemon runs them one at a time (``Daemon._deep_bbot``)."""
+    if not isinstance(target, dict):
+        return False
+    presets = target.get('presets')
+    return target.get('mode') == 'deep' or (isinstance(presets, (list, tuple)) and 'kitchen-sink' in presets)
+
+
+def build_command(target, out_dir, blacklist_file, keys_file=None, keys=None):
     """The bbot command line for ``target`` (``$defs/targets/bbot_discovery``): what the server's own local run of the same mode runs. Every value is
     checked against the contract's enums and patterns: nothing from the task reaches the command line as free text but the target's domain, which
     must be a plain host name."""
@@ -429,9 +583,14 @@ def build_command(target, out_dir, blacklist_file, keys_file=None):
     scope = target.get('scope') if isinstance(target.get('scope'), dict) else {}
     if (scope.get('bounty') is True or target.get('trufflehog') is not True) and 'trufflehog' not in exclude:
         exclude.append('trufflehog')  # it verifies a found secret against its issuer: never for a bug bounty project, never unless allowed
+    keyed = (keys or {}).get('modules') if isinstance((keys or {}).get('modules'), dict) else {}
+    exclude += [m for m in _HELD_OUT + tuple(m for m in _NEEDS_KEY if not (isinstance(keyed.get(m), dict) and keyed[m].get('api_key'))) if m not in exclude]
     cmd = [BBOT_BIN, '-t', domain, '-p', *presets, *([keys_file] if keys_file else [])]
     if exclude:
         cmd += ['-em', *exclude]
+    threads = max([_DNS_THREADS.get(p, _DNS_THREADS_OTHER) for p in presets])
+    cmd += ['-c', f'dns.threads={threads}', f'dns.max_concurrency={threads}', f'dns.brute_rate_limit={_BRUTE_RATE}', f'dns.brute_retries={_BRUTE_RETRIES}',
+            f"modules.baddns.enabled_submodules={_BADDNS_HEAVY if 'kitchen-sink' in presets else _BADDNS}", 'modules.lightfuzz.avoid_wafs=always']
     if target.get('strict_scope') is True:
         cmd.append('--strict-scope')
     if flags:
@@ -456,6 +615,29 @@ def start_failure(lines):
         return ('bbot cannot start: it tried to install a module dependency' + (f' ({module})' if module else '') +
                 ' and that needs root, which this Sentinel does not have. The image lacks something bbot needs; update or rebuild it')
     return ''
+
+
+_EXC_LINE = re.compile(r'^(?:[A-Za-z_][\w.]*\.)?[A-Za-z_]\w*(?:Error|Exception|Exit|Interrupt|Warning)\b: .+|^\[(?:ERRR|CRIT)\] Unhandled exception: .+')
+_FRAME = re.compile(r'File "[^"]*?/site-packages/([^"]+)", line (\d+), in (\w+)')
+_MODULE_ERROR = re.compile(r'Error in (\w+)\.(\w+)')
+
+
+def crash_summary(lines):
+    """What a bbot that died says it died of, from the tail of its error stream: the exception line, and where (the last bbot or library frame of
+    the traceback, or the module bbot names in ``Error in <module>.<hook>``). bbot's own last line is often only a log line, so the cause is looked
+    up in the whole tail. '' when the tail holds no exception."""
+    exception = next((ln.strip() for ln in reversed(lines) if _EXC_LINE.match(ln.strip())), '')
+    if not exception:
+        return ''
+    exception = re.sub(r'^\[(?:ERRR|CRIT)\] Unhandled exception: ', 'Unhandled exception: ', exception)
+    where = ''
+    for ln in reversed(lines):
+        found = _FRAME.search(ln)
+        if found:
+            where = f'{found.group(1)}:{found.group(2)} in {found.group(3)}'
+            break
+    module = next((f'{m.group(1)}.{m.group(2)}' for ln in reversed(lines) for m in [_MODULE_ERROR.search(ln)] if m), '')
+    return exception[:150] + (f' [at {where}]' if where else '') + (f' [module {module}]' if module and not where else '')
 
 
 def _stop(proc):
@@ -496,9 +678,9 @@ def run_bbot_discovery(target, client, task_id, register=None, internal=False, h
         raise RunError(str(exc)) from None
     config = {**keys, **({'web': {'http_proxy': proxy[0]}} if proxy else {})}
     secrets += [proxy[0]] if proxy else []
-    work = tempfile.mkdtemp(prefix='cvengine-bbot-')  # 0700: the key file and bbot's scan output live here and go with it
-    sender = Sender(client, task_id, halted=halted)
-    problems, hard_failures, stderr_tail = [], [], collections.deque(maxlen=40)
+    work = tempfile.mkdtemp(prefix=WORK_PREFIX)  # 0700: the key file and bbot's scan output live here and go with it
+    sender = Sender(client, task_id, halted=halted, secrets=secrets)
+    problems, hard_failures, stderr_tail = [], [], collections.deque(maxlen=200)
     try:
         blacklist_file = os.path.join(work, 'blacklist.txt')
         with open(blacklist_file, 'w', encoding='utf-8') as handle:
@@ -512,7 +694,7 @@ def run_bbot_discovery(target, client, task_id, register=None, internal=False, h
         out_dir = os.path.join(work, 'scans')
         os.mkdir(out_dir, 0o700)
         collector = Collector(policy, out_dir)
-        proc = popen(build_command(target, out_dir, blacklist_file, keys_file), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        proc = popen(build_command(target, out_dir, blacklist_file, keys_file, keys), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                      bufsize=1, start_new_session=True)
         if register is not None:
             register(_Handle(proc))
@@ -564,16 +746,24 @@ def run_bbot_discovery(target, client, task_id, register=None, internal=False, h
         if timed_out.is_set():
             incomplete = f'bbot reached its time limit of {timeout} seconds'
         elif proc.returncode not in (0, None):
-            reason = next((ln for ln in reversed(stderr_tail) if ln.strip()), 'no error output')
+            reason = crash_summary(stderr_tail) or next((ln for ln in reversed(stderr_tail) if ln.strip()), 'no error output')
+            logger.error('bbot of task %s exited with status %s; the end of its error stream:\n%s', task_id, proc.returncode, '\n'.join(stderr_tail))
             incomplete = ('bbot was killed, almost always for lack of memory' if proc.returncode in (-9, 137)
                           else start_failure(stderr_tail) or f'bbot exited with status {proc.returncode}: {reason}')[:300]
         elif not collector.found_any and any(_CONFIG_REJECTED.search(ln) for ln in stderr_tail):
             incomplete = 'bbot refused its configuration and scanned nothing'
         if incomplete and not collector.found_any:
             raise RunError(incomplete)
-        return {'outcome': 'done', 'partials': sender.seq, 'mode': target.get('mode') if target.get('mode') in ('passive', 'standard', 'deep') else 'passive',
-                'incomplete': redact(incomplete, secrets)[:300], 'scan_name': collector.scan_name, 'web_events': dict(collector.web_events),
+        if timed_out.is_set():
+            collector.cuts.time('time_limit', timeout)
+        result = {'outcome': 'done', 'partials': sender.seq, 'mode': target.get('mode') if target.get('mode') in ('passive', 'standard', 'deep') else 'passive',
+                'incomplete': incomplete[:300], 'scan_name': collector.scan_name, 'web_events': dict(collector.web_events),
                 'problems': [{'module': m, 'reason': r} for m, r in problems if _MODULE.match(m)],
                 'hard_failures': [{'module': m, 'reason': r} for m, r in hard_failures if _MODULE.match(m)]}
+        if collector.cuts:
+            result['cuts'] = collector.cuts.as_list()  # a capped list, a clipped text or the time limit: said, never silent (contract 5)
+        return scrub(result, secrets)
+    except RunError as exc:
+        raise RunError(redact(str(exc), secrets)) from None
     finally:
         shutil.rmtree(work, ignore_errors=True)

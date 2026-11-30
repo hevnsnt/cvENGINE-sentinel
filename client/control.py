@@ -9,8 +9,10 @@ machine's own ceiling (``config.capped_self_update``). ``health`` is the contain
 built-in scanner a heartbeat reached the server within ``HEARTBEAT_MAX_AGE`` (or it is still waiting for its first enrollment). ``heartbeat`` answers
 only the second half: cvENGINE's updater asks it before it keeps a new built-in scanner image, and rolls back to the previous one otherwise.
 """
+import calendar
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -19,13 +21,16 @@ from . import config
 
 DRAIN_TTL = 2 * 3600
 STATUS_MAX_AGE = 180  # the daemon rewrites its status at every heartbeat; one older than this means it is not running
+WATCHDOG_STALE = 90  # the watchdog ticks every 10 s: one that has not for this long is stuck or gone
+HEARTBEAT_LOOP_STALE = 420  # the heartbeat loop finishes a pass every minute and the watchdog restarts it at 150 s: still stale at this age, the watchdog is not doing it
+POLL_LOOP_STALE = 480  # the poll loop turns every few seconds and the watchdog ends the process at 300 s
 HEARTBEAT_MAX_AGE = 180  # the built-in scanner is unhealthy when no heartbeat reached the server for this long (and restarts itself: daemon.WEDGED)
 UPDATE_STATUSES = ('waiting', 'draining', 'updating', 'done', 'failed')
 UPDATER_ENV = 'CVENGINE_SENTINEL_UPDATER'  # ``installed``: written into .env by the installer, which runs before the stack is up to be told directly
 
 
 def state_dir():
-    return os.path.dirname(config.token_path()) or '.'
+    return config.state_dir()
 
 
 def _path(name):
@@ -82,7 +87,7 @@ def is_draining(now=None):
 
 # --- the daemon's status, for the updater to read -----------------------------------------------------------------------------------------
 
-def write_status(version, in_flight, update_reply, now=None, kinds=None, heartbeat_at=None, started_at=None):
+def write_status(version, in_flight, update_reply, now=None, kinds=None, heartbeat_at=None, started_at=None, liveness=None):
     """Written by the daemon. ``setting`` is the daemon's effective self-update value: what cvENGINE said in the heartbeat (else the server's settings
     override), capped by this machine's own. The CLI runs in another process, which never sees the daemon's overrides, so it decides on this value.
     ``kinds`` are the kinds of the tasks running now: the updater does not drain for an OpenVAS scan that runs for hours. ``heartbeat_at`` is when a
@@ -90,10 +95,14 @@ def write_status(version, in_flight, update_reply, now=None, kinds=None, heartbe
     update_reply = update_reply if isinstance(update_reply, dict) else {}
     server = update_reply.get('setting') if update_reply.get('setting') in config.SELF_UPDATE else config.overrides().get('self_update')
     setting = config.capped_self_update(server)
+    target = str(update_reply.get('target') or '').strip().lower()
     _write_json('control.json', {'version': version, 'in_flight': in_flight, 'draining': is_draining(), 'mode': update_reply.get('mode'),
-                                 'setting': setting, 'requested': bool(update_reply.get('requested')), 'in_flight_kinds': sorted({k for k in (kinds or []) if isinstance(k, str)}),
+                                 'setting': setting, 'requested': bool(update_reply.get('requested')),
+                                 'target': target if re.fullmatch(r'[0-9a-f]{7,40}', target) else None,  # the commit cvENGINE named: scripts/update.sh moves to this commit and no other
+                                 'in_flight_kinds': sorted({k for k in (kinds or []) if isinstance(k, str)}),
                                  'at': int(now or time.time()), 'phase': 'running', 'builtin': config.builtin(),
-                                 'heartbeat_at': int(heartbeat_at) if heartbeat_at else None, 'started_at': int(started_at or now or time.time())})
+                                 'heartbeat_at': int(heartbeat_at) if heartbeat_at else None, 'started_at': int(started_at or now or time.time()),
+                                 **({'liveness': {k: int(v) for k, v in liveness.items()}} if liveness else {})})
 
 
 def write_enrolling(now=None):
@@ -126,6 +135,12 @@ def health(now=None):
     age = int(now - at)
     if age > STATUS_MAX_AGE:
         return False, f'the daemon status is {age}s old (more than {STATUS_MAX_AGE}s): the daemon is not running or is stuck'
+    live = status.get('liveness')
+    if isinstance(live, dict) and status.get('phase') == 'running':  # written only while the watchdog is on (CVENGINE_SENTINEL_WATCHDOG=0 leaves it out)
+        for key, limit, what in (('wd', WATCHDOG_STALE, 'the watchdog'), ('hb', HEARTBEAT_LOOP_STALE, 'the heartbeat loop'), ('poll', POLL_LOOP_STALE, 'the poll loop')):
+            stamp = live.get(key)
+            if isinstance(stamp, int) and not isinstance(stamp, bool) and now - stamp > limit:
+                return False, f'{what} has not run for {int(now - stamp)}s (more than {limit}s): this Sentinel is stuck'
     if status.get('builtin') and status.get('phase') == 'running':
         quiet = _quiet_for(status, now)
         if quiet is None or quiet > HEARTBEAT_MAX_AGE:
@@ -241,6 +256,43 @@ def updater_info(now=None):
 def read_update():
     data = _read_json('update.json')
     return data if data.get('status') in UPDATE_STATUSES else {}
+
+
+DAEMON_UPDATE_PHASES = ('draining', 'exiting')  # the phases only the daemon itself writes (daemon._drain_and_exit), so nothing else carries them on after it restarts
+
+
+def _same_build(version, target):
+    version, target = str(version or '').strip().lower(), str(target or '').strip().lower()
+    return bool(version and target) and (version.startswith(target) or target.startswith(version))
+
+
+def settle_update(version, now=None):
+    """Called at every daemon start. An update left ``updating`` or ``draining`` would show as "Updating" in cvENGINE for ever, because the process
+    that wrote it (this daemon leaving with ``UPDATE_EXIT``, or an updater that died) never writes how it ended. Record what can be told now: running
+    the target build is ``done``; otherwise ``failed`` with the reason, when the daemon itself wrote the status (phase ``draining``/``exiting``) or
+    the host-side updater has not moved it for ``DRAIN_TTL`` (it may still be running before that and writes the outcome itself). Returns the new
+    status, or None when nothing was written."""
+    data = read_update()
+    if data.get('status') not in ('updating', 'draining'):
+        return None
+    target, previous, phase = str(data.get('to') or ''), str(data.get('from') or ''), str(data.get('phase') or '')
+    running = str(version or '') or 'an unknown version'
+    if _same_build(version, target):
+        record_update('done', 'finished', f'running {running}', previous, target)
+        return 'done'
+    if phase in DAEMON_UPDATE_PHASES:
+        why = (f'restarted on {running}, not {target or "the requested build"}: the supervisor did not bring the new image' if phase == 'exiting'
+               else f'restarted while draining for the update to {target or "the requested build"}; still on {running}')
+    else:
+        try:
+            at = calendar.timegm(time.strptime(str(data.get('at') or ''), '%Y-%m-%dT%H:%M:%SZ'))
+        except ValueError:
+            at = 0
+        if (now or time.time()) - at < DRAIN_TTL:
+            return None
+        why = f'the update to {target or "the requested build"} did not finish (no progress for {DRAIN_TTL // 3600} h); still on {running}'
+    record_update('failed', phase, why, previous, target)
+    return 'failed'
 
 
 # --- command line ------------------------------------------------------------------------------------------------------------------------
