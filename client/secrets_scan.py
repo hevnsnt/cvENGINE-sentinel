@@ -10,9 +10,9 @@ a short gap between requests. It only reads:
 * the ``sourceMappingURL`` of a script read here, on the script's own origin;
 
 and only text (or a source map), within the task's caps per script, per map and in total. Kingfisher then runs twice at most: detection, with
-``--no-validate`` and every proxy pointing at a closed local port; and, only when the task says ``validate`` (the built-in scanner of a project that
-opted in) and this Kingfisher is the version the server's allow-list was reviewed against, a second pass over the same files with the allow-listed
-rules. The bodies live in a temporary directory that is removed when the task ends, however it ends; the values go back over the authenticated
+``--no-validate`` and every proxy pointing at a closed local port; and, when the task says ``validate`` and this Kingfisher is the version the server named or the one this image pins, the same single pass with
+Kingfisher's validators on (any Sentinel, not only the built-in scanner), which also maps each credential validated active (``--blast-radius``)
+for a server that reads the access summary. The bodies live in a temporary directory that is removed when the task ends, however it ends; the values go back over the authenticated
 channel and are never logged.
 """
 import http.client
@@ -26,11 +26,11 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from cvengine_scanner import printers
+from cvengine_scanner import flags, printers
 from cvengine_scanner import secrets as kf
 from cvengine_scanner.parsers import Cuts
 
-from . import scope, tools
+from . import config, scope, tools
 
 logger = logging.getLogger('sentinel.secrets')
 
@@ -262,25 +262,24 @@ def run(target, register=None, rules=None, fetcher=fetch, resolver=None, sleep=t
                 rules_path = os.path.join(work, 'custom.yml')
                 with open(rules_path, 'w', encoding='utf-8') as handle:
                     handle.write(rules)
-            out = os.path.join(work, 'detect.json')
-            argv = kf.scan_argv(tools.KINGFISHER_BIN, reader.dir, out, rules_path=rules_path,
-                                skip_words=_clean_words(target.get('skip_words'), 100, 100), skip_regex=_clean_words(target.get('skip_regex'), 50, 200))
-            _kingfisher(argv, register, env=kf.env_without_egress(os.environ))
-            findings, truncated = _report(out, reader.manifest, keep_validation=False, directory=reader.dir, cuts=cuts)
-            stats['truncated'] = truncated
             version = _version()
             stats['kingfisher_version'] = version
-            if target.get('validate') is True and findings:
-                if version and version == target.get('validate_kingfisher'):
-                    checked = os.path.join(work, 'validate.json')
-                    _kingfisher(kf.validation_argv(tools.KINGFISHER_BIN, reader.dir, checked, target.get('validate_rules') or []), register,
-                                env=kf.env_for_validation(os.environ))
-                    validated, _ = _report(checked, reader.manifest, keep_validation=True)
-                    findings = kf.merge_validation(findings, validated)
-                    stats['validated'] = True
-                else:
-                    logger.warning('secrets scan: not validating, this Kingfisher is %s and the allow-list was reviewed for %s', version or 'unknown',
-                                   target.get('validate_kingfisher'))
+            # One pass. A task told to validate runs Kingfisher with its validators on (no --no-validate) when this Kingfisher is the version the
+            # server named or the one this image pins (whose validators this build was tested with); every other pass detects only, with no egress.
+            validating = target.get('validate') is True and bool(version) and version in (target.get('validate_kingfisher'), kf.KINGFISHER_VERSION)
+            if target.get('validate') is True and not validating:
+                logger.warning('secrets scan: not validating, this Kingfisher is %s and the server named %s', version or 'unknown',
+                               target.get('validate_kingfisher'))
+            access = validating and config.server_contract() >= flags.ACCESS_SUMMARY_SINCE  # an older server's result check refuses ``access``
+            out = os.path.join(work, 'scan.json')
+            argv = kf.scan_argv(tools.KINGFISHER_BIN, reader.dir, out, rules_path=rules_path, skip_words=_clean_words(target.get('skip_words'), 100, 100),
+                                skip_regex=_clean_words(target.get('skip_regex'), 50, 200), validate=validating, access=access)
+            _kingfisher(argv, register, env=kf.env_for_validation(os.environ) if validating else kf.env_without_egress(os.environ))
+            findings, truncated = _report(out, reader.manifest, keep_validation=validating, directory=reader.dir, cuts=cuts)
+            if not access:
+                findings = [{k: v for k, v in f.items() if k != 'access'} for f in findings]
+            stats['truncated'] = truncated
+            stats['validated'] = validating
         stats['findings'] = len(findings)
         cuts.items('fetched', 1000, len(reader.fetched) - 1000)
         cuts.items('references', kf.MAX_REFERENCES, len(reader.references) - kf.MAX_REFERENCES)
