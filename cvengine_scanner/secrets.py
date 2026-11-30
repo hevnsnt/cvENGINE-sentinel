@@ -1,17 +1,20 @@
 """Kingfisher for the ``secrets_scan`` kind (cvENGINE docs/SECRETS-PLAN.md section 6): the command line, the inputs, and the report read back into
 the contract's result. Pure: nothing here runs Kingfisher, fetches a page or reads the environment (``client.tools.run_secrets_scan`` does).
 
-* **Detection** (every task): ``scan_argv(...)`` with ``--no-validate`` and ``--no-update-check``, run with ``NO_EGRESS_ENV`` so any unexpected
-  request fails closed at a dead local proxy. ``--no-dedup`` keeps every place a secret was served (cvENGINE deduplicates on its own fingerprint).
-* **Validation** (a task with ``validate: true``, which only the built-in scanner of a project that opted in is ever given): a second pass over
-  the same files with ``validation_argv(...)``: the task's allow-listed rules only, one request a second, ten seconds, no retry, strict TLS, no
-  internal addresses. Only when the Kingfisher here is the version the allow-list was reviewed against (``validate_kingfisher``).
-* ``check_argv`` refuses anything that could change or revoke a credential or update the binary (``revoke``, ``self-update``), or that drops the
+* **One pass** per task, ``scan_argv(...)`` with ``--no-update-check``. ``--no-dedup`` keeps every place a secret was served (cvENGINE
+  deduplicates on its own fingerprint).
+* **Detection only** (a task without ``validate``, or a Kingfisher that is neither the version the task names nor this image's pin):
+  ``--no-validate``, run with ``NO_EGRESS_ENV`` so any unexpected request fails closed at a dead local proxy.
+* **Validating** (a task with ``validate: true``, on any Sentinel): Kingfisher's own validators on for every rule that has one, one request a
+  second, ten seconds, no retry, strict TLS, no internal addresses, and ``--blast-radius`` so a credential the provider confirmed active comes
+  back with its access summary (``access``: the account and identity it belongs to and its permissions by level, see ``access_summary``).
+* ``check_argv`` refuses anything that could change or revoke a credential or update the binary (``revoke``, ``self-update``), that widens the
+  mapping beyond the credential's own default scope (``--aws-region``, ``--gcp-project``), that maps outside a validation pass, or that drops the
   update or validation guard of a detection pass.
 
 The inputs are one file per fetched body (``<n>.<ext>``) and a manifest from file name to URL, so every finding maps back to the URL that served it.
 ``read_report`` keeps the contract's fields only: never the validation response, never a command line (Kingfisher's ``validate_command`` holds the
-value), never more than ``MAX_FINDINGS``.
+value), never resource names from the access map (counts and permission names only), never more than ``MAX_FINDINGS``.
 """
 import json
 import re
@@ -28,7 +31,11 @@ MIN_SECRET, MAX_SECRET, MAX_PEM = 8, 1024, 8192
 MAX_FILE_MB = 8
 SUCCESS_CODES = (0, 200, 205)  # Kingfisher docs/USAGE.md "Exit Codes": no findings, findings, validated findings
 NO_INPUT_CODE = 3
-FORBIDDEN_WORDS = ('revoke', 'self-update', '--self-update', 'blast-radius', '--blast-radius', '--access-map', 'access-map')
+FORBIDDEN_WORDS = ('revoke', 'self-update', '--self-update', 'blast-radius', '--access-map', 'access-map', '--aws-region', '--gcp-project')
+BLAST_RADIUS = '--blast-radius'  # the validating pass only: Kingfisher maps each credential it validated active (identity and permissions, read-only)
+ACCESS_LEVELS = ('admin', 'privilege_escalation', 'risky', 'read_only')  # Kingfisher's permissions_by_severity keys
+ACCESS_RISKS = ('unknown', 'low', 'medium', 'high', 'critical')
+MAX_ACCESS_NAMES, MAX_ACCESS_TEXT = 10, 200
 DEAD_PROXY = 'http://127.0.0.1:9'
 NO_EGRESS_ENV = {'HTTPS_PROXY': DEAD_PROXY, 'HTTP_PROXY': DEAD_PROXY, 'ALL_PROXY': DEAD_PROXY, 'https_proxy': DEAD_PROXY,
                  'http_proxy': DEAD_PROXY, 'all_proxy': DEAD_PROXY, 'NO_PROXY': '', 'no_proxy': ''}
@@ -63,39 +70,33 @@ def _words(values, limit, length):
     return out
 
 
-def scan_argv(binary, in_dir, out_path, rules_path=None, skip_words=(), skip_regex=()):
-    """The detection pass: no validation, no update check."""
-    argv = [binary, 'scan', str(in_dir), '--output', str(out_path), '--no-validate', *_BASE]
+def scan_argv(binary, in_dir, out_path, rules_path=None, skip_words=(), skip_regex=(), validate=False, access=False):
+    """The one Kingfisher pass of a task. ``validate`` False: detection only (``--no-validate``, run with no egress). ``validate`` True:
+    Kingfisher's own validators on for every rule that has one (custom rules never carry one: the server refuses them), paced to one request a
+    second, ten seconds, no retry, strict TLS; with ``access`` Kingfisher also maps each credential it validated active (``--blast-radius``,
+    read-only). No update check either way."""
+    argv = [binary, 'scan', str(in_dir), '--output', str(out_path), *([] if validate else ['--no-validate']), *_BASE]
+    if validate:
+        argv += ['--validation-rps', '1', '--validation-timeout', '10', '--validation-retries', '0', '--tls-mode', 'strict',
+                 *([BLAST_RADIUS] if access else [])]
     if rules_path:
         argv += ['--rules-path', str(rules_path)]
     for word in _words(skip_words, 100, 100):
         argv += ['--skip-word', word]
     for pattern in _words(skip_regex, 50, 200):
         argv += ['--skip-regex', pattern]
-    check_argv(argv)
-    return argv
-
-
-def validation_argv(binary, in_dir, out_path, rules):
-    """The validation pass: the allow-listed rules only (built-ins, never a custom rule), paced, one try, strict TLS."""
-    rules = [r for r in rules or () if isinstance(r, str) and RULE_ID.match(r) and not r.startswith('custom.')]
-    if not rules:
-        raise ArgvError('a validation pass needs at least one allow-listed rule')
-    argv = [binary, 'scan', str(in_dir), '--output', str(out_path), *_BASE, '--validation-rps', '1', '--validation-timeout', '10',
-            '--validation-retries', '0', '--tls-mode', 'strict']
-    for rule in rules[:20]:
-        argv += ['--rule', rule]
-    check_argv(argv, validating=True)
+    check_argv(argv, validating=validate)
     return argv
 
 
 def check_argv(argv, validating=False):
-    """Refuse an argv that could do more than read: a revoke, a self update, an access map; a detection pass without ``--no-validate``; any pass
-    without ``--no-update-check``; internal addresses for a validator."""
+    """Refuse an argv that could do more than read: a revoke, a self update, a widened mapping scope, an access map outside a validation pass; a
+    detection pass without ``--no-validate``; any pass without ``--no-update-check``; internal addresses for a validator."""
     words = [str(a) for a in argv]
     if len(words) < 2 or words[1] != 'scan':
         raise ArgvError('only "kingfisher scan" is ever run')
-    bad = sorted({w for w in words if w in FORBIDDEN_WORDS or w.startswith('--self-update') or w.startswith('--blast-radius')})
+    bad = sorted({w for w in words if w in FORBIDDEN_WORDS or w.startswith('--self-update') or w.startswith('--aws-region=')
+                  or w.startswith('--gcp-project=') or (w.startswith(BLAST_RADIUS) and (w != BLAST_RADIUS or not validating))})
     if bad:
         raise ArgvError(f'refused: {", ".join(bad)}')
     if '--no-update-check' not in words:
@@ -204,6 +205,61 @@ def _meta(response):
     return out
 
 
+def _text(value, limit=MAX_ACCESS_TEXT):
+    return value.strip()[:limit] if isinstance(value, str) and value.strip() else ''
+
+
+def _names(values):
+    out = []
+    for value in values if isinstance(values, list) else ():
+        text = _text(value, 120)
+        if text and text not in out:
+            out.append(text)
+        if len(out) >= MAX_ACCESS_NAMES:
+            break
+    return out
+
+
+def access_summary(entry):
+    """Kingfisher's access map entry for one credential (``access_map[]`` of a ``--blast-radius`` report), cut to the summary cvENGINE keeps:
+    ``{provider, account, identity, access_type, counts: {admin, privilege_escalation, risky, read_only}, permissions: {level: [up to 10 names]},
+    resources, risk, scopes}``. Resource names are never kept (only how many there are), and nothing else of the entry. ``{}`` when it is not one."""
+    if not isinstance(entry, dict):
+        return {}
+    context = entry.get('context') if isinstance(entry.get('context'), dict) else {}
+    by_level = entry.get('permissions_by_severity') if isinstance(entry.get('permissions_by_severity'), dict) else {}
+    counts = {level: len(by_level[level]) if isinstance(by_level.get(level), list) else 0 for level in ACCESS_LEVELS}
+    permissions = {level: _names(by_level.get(level)) for level in ACCESS_LEVELS if by_level.get(level)}
+    resources = 0
+    for group in entry.get('groups') if isinstance(entry.get('groups'), list) else ():
+        if isinstance(group, dict) and isinstance(group.get('resources'), list):
+            resources += len(group['resources'])
+    evidence = ((entry.get('provider_metadata') or {}).get('authorization_evidence') or {}) if isinstance(entry.get('provider_metadata'), dict) else {}
+    assessment = evidence.get('assessment') if isinstance(evidence, dict) and isinstance(evidence.get('assessment'), dict) else {}
+    risk = str(assessment.get('capability_risk') or '').lower()
+    token = entry.get('token_details') if isinstance(entry.get('token_details'), dict) else {}
+    out = {'provider': _text(entry.get('provider'), 40), 'account': _text(entry.get('account')),
+           'identity': _text(context.get('identity_id')) or _text(token.get('username')), 'access_type': _text(context.get('access_type'), 60),
+           'counts': counts, 'permissions': permissions, 'resources': resources, 'risk': risk if risk in ACCESS_RISKS else '',
+           'scopes': _names(token.get('scopes'))}
+    return {k: v for k, v in out.items() if v not in ('', [], {})} if out['provider'] else {}
+
+
+def access_by_fingerprint(doc):
+    """``{finding fingerprint: access summary}`` from a ``--blast-radius`` report (each entry names its finding by ``fingerprint`` and, from
+    Kingfisher 2.20, ``finding_fingerprints``)."""
+    out = {}
+    for entry in doc.get('access_map') if isinstance(doc, dict) and isinstance(doc.get('access_map'), list) else ():
+        summary = access_summary(entry)
+        if not summary:
+            continue
+        prints = [entry.get('fingerprint')] + list(entry.get('finding_fingerprints') or [] if isinstance(entry.get('finding_fingerprints'), list) else [])
+        for fp in prints:
+            if isinstance(fp, str) and fp:
+                out.setdefault(fp, summary)
+    return out
+
+
 def _secret_ok(value):
     if not isinstance(value, str):
         return False
@@ -231,6 +287,7 @@ def read_report(text, manifest, keep_validation=False, body_of=None, cuts=None):
         raise ValueError('the Kingfisher report has no findings list')
     out, truncated = [], False
     bodies = {}
+    access = access_by_fingerprint(doc) if keep_validation else {}
     for record in records:
         rule = record.get('rule') if isinstance(record, dict) else None
         finding = record.get('finding') if isinstance(record, dict) else None
@@ -250,6 +307,9 @@ def read_report(text, manifest, keep_validation=False, body_of=None, cuts=None):
         meta = _meta(validation.get('response')) if keep_validation else {}
         if meta:
             row['validation_meta'] = meta
+        mapped = access.get(str(finding.get('fingerprint') or '')) if outcome == 'verified_active' else None
+        if mapped:
+            row['access'] = mapped
         if body_of is not None and row['line']:
             name = PurePosixPath(str(finding.get('path') or '')).name
             if name not in bodies:
@@ -264,6 +324,7 @@ def read_report(text, manifest, keep_validation=False, body_of=None, cuts=None):
         if component and _secret_ok(captures.get(component[0])):
             rows.append({**row, 'rule_id': component[1], 'rule_name': '', 'secret': captures[component[0]], 'validation': {'outcome': 'not_attempted'}})
             rows[-1].pop('validation_meta', None)
+            rows[-1].pop('access', None)
         for item in rows:
             if len(out) >= MAX_FINDINGS:
                 truncated = True
@@ -272,19 +333,6 @@ def read_report(text, manifest, keep_validation=False, body_of=None, cuts=None):
                 continue
             out.append(item)
     return out, truncated
-
-
-def merge_validation(findings, validated):
-    """Detection findings with the outcomes (and metadata) of the validation pass, matched on rule, URL, line and value."""
-    key = lambda f: (f['rule_id'], f['url'], f.get('line'), f['secret'])  # noqa: E731
-    outcomes = {key(f): f for f in validated}
-    out = []
-    for f in findings:
-        hit = outcomes.get(key(f))
-        if hit is not None:
-            f = {**f, 'validation': hit['validation'], **({'validation_meta': hit['validation_meta']} if hit.get('validation_meta') else {})}
-        out.append(f)
-    return out
 
 
 def exit_ok(code):
