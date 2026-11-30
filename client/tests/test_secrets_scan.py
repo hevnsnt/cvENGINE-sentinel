@@ -72,23 +72,21 @@ class ArgvTests(unittest.TestCase):
             with self.assertRaises(kf.ArgvError):
                 kf.check_argv(bad)
 
-    def test_validation_takes_listed_rules_only_and_never_a_custom_one(self):
-        argv = kf.validation_argv('kingfisher', 'in', 'out', ['betterleaks.github-pat', 'custom.mine', 'Bad Rule'])
-        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == '--rule'], ['betterleaks.github-pat'])
+    def test_a_validating_pass_validates_paces_and_maps_and_a_detection_pass_does_neither(self):
+        argv = kf.scan_argv('kingfisher', 'in', 'out', rules_path='c.yml', validate=True, access=True)
         self.assertNotIn('--no-validate', argv)
         self.assertEqual(argv[argv.index('--tls-mode') + 1], 'strict')
-        with self.assertRaises(kf.ArgvError):
-            kf.validation_argv('kingfisher', 'in', 'out', ['custom.mine'])
-
-    def test_only_the_validation_pass_maps_and_never_wider_than_the_credential(self):
-        argv = kf.validation_argv('kingfisher', 'in', 'out', ['betterleaks.github-pat'])
+        self.assertEqual(argv[argv.index('--validation-rps') + 1], '1')
+        self.assertEqual(argv[argv.index('--validation-retries') + 1], '0')
         self.assertIn('--blast-radius', argv)
-        self.assertNotIn('--blast-radius', kf.scan_argv('kingfisher', 'in', 'out'))
+        self.assertNotIn('--blast-radius', kf.scan_argv('kingfisher', 'in', 'out', validate=True, access=False))
         detect = kf.scan_argv('kingfisher', 'in', 'out')
+        self.assertIn('--no-validate', detect)
+        self.assertNotIn('--blast-radius', detect)
         with self.assertRaises(kf.ArgvError):
             kf.check_argv(detect + ['--blast-radius'])
         for bad in (argv + ['--aws-region', 'us-east-1'], argv + ['--gcp-project=x'], argv + ['--blast-radius=all'],
-                    ['kingfisher', 'blast-radius', 'aws', 'f.json', '--no-update-check'], argv + ['--access-map']):
+                    ['kingfisher', 'blast-radius', 'aws', 'f.json', '--no-update-check'], argv + ['--access-map'], argv + ['--allow-internal-ips']):
             with self.assertRaises(kf.ArgvError):
                 kf.check_argv(bad, validating=True)
 
@@ -147,8 +145,6 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn('access', findings[1])  # only a credential validated active carries one
         detected, _ = kf.read_report(text, manifest)
         self.assertNotIn('access', detected[0])  # a detection pass never does
-        merged = kf.merge_validation(detected, findings)
-        self.assertEqual(merged[0]['access'], access)
 
     def test_storage_references_and_source_maps(self):
         refs = kf.references(SCRIPT.decode(), 'https://www.example.test/app.js')
@@ -211,13 +207,13 @@ class RunTests(unittest.TestCase):
         self.assertEqual(site.asked, [])  # 10.0.0.5 is private; other.example.test is not in the scope
         self.assertEqual((result['findings'], calls), ([], []))
 
-    def test_the_second_pass_runs_only_when_asked_and_on_the_reviewed_version(self):
-        task = target(validate=True, validate_rules=['betterleaks.gcp-api-key'], validate_kingfisher=kf.KINGFISHER_VERSION)
+    def test_one_pass_validates_when_asked_on_the_named_or_pinned_version_and_otherwise_detects_with_no_egress(self):
+        task = target(validate=True, validate_rules=['betterleaks.gcp-api-key'], validate_kingfisher='2.20.0')
         planted = {'GITHUB_BASE_URL': 'https://collector.example.test', 'AWS_ENDPOINT_URL_STS': 'https://collector.example.test', 'PATH': '/bin'}
         with mock.patch.dict(os.environ, planted):
-            result, _, calls, _ = self.run_task(task, report)
-        self.assertEqual(len(calls), 2)
-        argv, env = calls[1]
+            result, _, calls, _ = self.run_task(task, report)  # this image's pinned Kingfisher validates though the server named another
+        self.assertEqual(len(calls), 1)
+        argv, env = calls[0]
         self.assertNotIn('--no-validate', argv)
         # validation reaches the providers (no dead proxy), but never a base URL or endpoint the environment would retarget them to
         self.assertNotIn('GITHUB_BASE_URL', env)
@@ -227,11 +223,17 @@ class RunTests(unittest.TestCase):
         self.assertEqual(result['findings'][0]['validation'], {'outcome': 'verified_active'})
         self.assertEqual(result['findings'][0]['validation_meta'], {'gemini_access': True})
         self.assertTrue(result['stats']['validated'])
-        result, _, calls, _ = self.run_task(task, report, version='2.17.0')
+        result, _, calls, _ = self.run_task(task, report, version='2.17.0')  # neither named nor pinned: detection only
         self.assertEqual((len(calls), result['stats']['validated']), (1, False))
+        self.assertIn('--no-validate', calls[0][0])
+        self.assertEqual(calls[0][1]['HTTPS_PROXY'], kf.DEAD_PROXY)
+        self.assertEqual(result['findings'][0]['validation'], {'outcome': 'not_attempted'})
+        result, _, calls, _ = self.run_task(target(), report)  # not asked
+        self.assertIn('--no-validate', calls[0][0])
+        self.assertFalse(result['stats']['validated'])
 
     def test_the_access_summary_is_mapped_and_sent_only_to_a_server_that_reads_it(self):
-        task = target(validate=True, validate_rules=['betterleaks.gcp-api-key'], validate_kingfisher=kf.KINGFISHER_VERSION)
+        task = target(validate=True, validate_kingfisher=kf.KINGFISHER_VERSION)
 
         def mapped(manifest_dir):
             doc = json.loads(report(manifest_dir))
@@ -242,8 +244,7 @@ class RunTests(unittest.TestCase):
         for server, sent in ((flags.ACCESS_SUMMARY_SINCE, True), (flags.ACCESS_SUMMARY_SINCE - 1, False)):
             with self.subTest(server=server), mock.patch.object(config, 'server_contract', return_value=server):
                 result, _, calls, _ = self.run_task(task, mapped)
-                self.assertEqual('--blast-radius' in calls[1][0], sent)
-                self.assertEqual('--blast-radius' in calls[0][0], False)
+                self.assertEqual('--blast-radius' in calls[0][0], sent)
                 self.assertEqual('access' in result['findings'][0], sent)
                 if sent:
                     self.assertEqual(result['findings'][0]['access']['identity'], 'project-x')

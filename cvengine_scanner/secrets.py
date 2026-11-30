@@ -1,13 +1,13 @@
 """Kingfisher for the ``secrets_scan`` kind (cvENGINE docs/SECRETS-PLAN.md section 6): the command line, the inputs, and the report read back into
 the contract's result. Pure: nothing here runs Kingfisher, fetches a page or reads the environment (``client.tools.run_secrets_scan`` does).
 
-* **Detection** (every task): ``scan_argv(...)`` with ``--no-validate`` and ``--no-update-check``, run with ``NO_EGRESS_ENV`` so any unexpected
-  request fails closed at a dead local proxy. ``--no-dedup`` keeps every place a secret was served (cvENGINE deduplicates on its own fingerprint).
-* **Validation** (a task with ``validate: true``, which only the built-in scanner is ever given): a second pass over the same files with
-  ``validation_argv(...)``: the task's allow-listed rules only, one request a second, ten seconds, no retry, strict TLS, no internal addresses,
-  and Kingfisher's own ``--blast-radius`` so a credential the provider confirmed active comes back with its access summary (``access``: the
-  account and identity it belongs to and its permissions by level, see ``access_summary``). Only when the Kingfisher here is the version the
-  allow-list was reviewed against (``validate_kingfisher``).
+* **One pass** per task, ``scan_argv(...)`` with ``--no-update-check``. ``--no-dedup`` keeps every place a secret was served (cvENGINE
+  deduplicates on its own fingerprint).
+* **Detection only** (a task without ``validate``, or a Kingfisher that is neither the version the task names nor this image's pin):
+  ``--no-validate``, run with ``NO_EGRESS_ENV`` so any unexpected request fails closed at a dead local proxy.
+* **Validating** (a task with ``validate: true``, on any Sentinel): Kingfisher's own validators on for every rule that has one, one request a
+  second, ten seconds, no retry, strict TLS, no internal addresses, and ``--blast-radius`` so a credential the provider confirmed active comes
+  back with its access summary (``access``: the account and identity it belongs to and its permissions by level, see ``access_summary``).
 * ``check_argv`` refuses anything that could change or revoke a credential or update the binary (``revoke``, ``self-update``), that widens the
   mapping beyond the credential's own default scope (``--aws-region``, ``--gcp-project``), that maps outside a validation pass, or that drops the
   update or validation guard of a detection pass.
@@ -70,30 +70,22 @@ def _words(values, limit, length):
     return out
 
 
-def scan_argv(binary, in_dir, out_path, rules_path=None, skip_words=(), skip_regex=()):
-    """The detection pass: no validation, no update check."""
-    argv = [binary, 'scan', str(in_dir), '--output', str(out_path), '--no-validate', *_BASE]
+def scan_argv(binary, in_dir, out_path, rules_path=None, skip_words=(), skip_regex=(), validate=False, access=False):
+    """The one Kingfisher pass of a task. ``validate`` False: detection only (``--no-validate``, run with no egress). ``validate`` True:
+    Kingfisher's own validators on for every rule that has one (custom rules never carry one: the server refuses them), paced to one request a
+    second, ten seconds, no retry, strict TLS; with ``access`` Kingfisher also maps each credential it validated active (``--blast-radius``,
+    read-only). No update check either way."""
+    argv = [binary, 'scan', str(in_dir), '--output', str(out_path), *([] if validate else ['--no-validate']), *_BASE]
+    if validate:
+        argv += ['--validation-rps', '1', '--validation-timeout', '10', '--validation-retries', '0', '--tls-mode', 'strict',
+                 *([BLAST_RADIUS] if access else [])]
     if rules_path:
         argv += ['--rules-path', str(rules_path)]
     for word in _words(skip_words, 100, 100):
         argv += ['--skip-word', word]
     for pattern in _words(skip_regex, 50, 200):
         argv += ['--skip-regex', pattern]
-    check_argv(argv)
-    return argv
-
-
-def validation_argv(binary, in_dir, out_path, rules, access=True):
-    """The validation pass: the allow-listed rules only (built-ins, never a custom rule), paced, one try, strict TLS; with ``access`` (the
-    server reads access summaries) Kingfisher also maps each credential it validated active (``--blast-radius``, read-only)."""
-    rules = [r for r in rules or () if isinstance(r, str) and RULE_ID.match(r) and not r.startswith('custom.')]
-    if not rules:
-        raise ArgvError('a validation pass needs at least one allow-listed rule')
-    argv = [binary, 'scan', str(in_dir), '--output', str(out_path), *_BASE, '--validation-rps', '1', '--validation-timeout', '10',
-            '--validation-retries', '0', '--tls-mode', 'strict', *([BLAST_RADIUS] if access else [])]
-    for rule in rules[:20]:
-        argv += ['--rule', rule]
-    check_argv(argv, validating=True)
+    check_argv(argv, validating=validate)
     return argv
 
 
@@ -341,20 +333,6 @@ def read_report(text, manifest, keep_validation=False, body_of=None, cuts=None):
                 continue
             out.append(item)
     return out, truncated
-
-
-def merge_validation(findings, validated):
-    """Detection findings with the outcomes (and metadata and access summary) of the validation pass, matched on rule, URL, line and value."""
-    key = lambda f: (f['rule_id'], f['url'], f.get('line'), f['secret'])  # noqa: E731
-    outcomes = {key(f): f for f in validated}
-    out = []
-    for f in findings:
-        hit = outcomes.get(key(f))
-        if hit is not None:
-            f = {**f, 'validation': hit['validation'], **({'validation_meta': hit['validation_meta']} if hit.get('validation_meta') else {}),
-                 **({'access': hit['access']} if hit.get('access') else {})}
-        out.append(f)
-    return out
 
 
 def exit_ok(code):
