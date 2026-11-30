@@ -31,7 +31,7 @@ class FlagTests(unittest.TestCase):
         help_text = subprocess.run([BIN, 'scan', '--help'], capture_output=True, text=True, timeout=30).stdout
         known = set(re.findall(r'--[a-z][a-z0-9-]+', help_text))
         used = {a.split('=')[0] for a in kf.scan_argv(BIN, 'in', 'out.json', rules_path='r.yml', skip_words=['EXAMPLE'], skip_regex=['^x$'])
-                + kf.validation_argv(BIN, 'in', 'out.json', ['betterleaks.github-pat']) if a.startswith('--')}
+                + kf.scan_argv(BIN, 'in', 'out.json', validate=True, access=True) if a.startswith('--')}
         self.assertEqual(sorted(used - known), [])
 
     def test_the_binary_is_the_pin(self):

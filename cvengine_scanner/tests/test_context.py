@@ -196,8 +196,9 @@ class ContractTests(unittest.TestCase):
         # the cuts and the bbot finding port (every field of it optional, so the minimum a server still takes stays 1); 6 since the java_runtime kind,
         # 7 since the version_read kind, 8 since the version_digest kind, 9 since the version_rows kind, 10 since the network detection pass (a light task's
         # network_detection, which an older Sentinel would ignore: the server must know which Sentinels run it), 11 since the template index (a policy's
-        # source and a test's template_path, which an older Sentinel cannot read, and a refused nuclei target named instead of failing the task)
-        self.assertEqual((doc['contract_version'], doc['min_supported_contract_version']), (11, 1))
+        # source and a test's template_path, which an older Sentinel cannot read, and a refused nuclei target named instead of failing the task), 12 since
+        # a secret's access summary (an optional field, but an older server's result check refuses it, so it is sent only to a server of 12 or later)
+        self.assertEqual((doc['contract_version'], doc['min_supported_contract_version']), (12, 1))
 
 
 if __name__ == '__main__':
