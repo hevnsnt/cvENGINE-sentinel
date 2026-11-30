@@ -1008,7 +1008,7 @@ The build is reproducible from the commit: the base image is pinned by digest, e
 needs at the versions and checksums in `docker/wpscan/Gemfile.lock` (regenerate it with `BUNDLE_FORCE_RUBY_PLATFORM=true bundle lock` in
 `docker/wpscan` when `WPSCAN_VERSION` changes). Nothing is updated at build time: WPScan fetches its vulnerability database on the first run that
 needs it, and the nuclei templates are the pinned release. Every licence text, the third-party notices and the source offer are in
-`/usr/share/licenses/cvengine-sentinel/` (see [License](#license)). The image has no git, no Go toolchain, no GVM stack and no docker socket; the image
+`/usr/share/licenses/cvengine-sentinel/` (see [License](#license)). The image has no Go toolchain, no GVM stack, no docker socket and no git checkout. It carries the `git` program only beside bbot, whose `git_clone` and `gitdumper` modules clone the repositories discovery finds so trufflehog can read their history; the publish check refuses git without bbot. The image
 workflow checks that on every pull request and the publish workflow on what it pushed.
 
 ### Checking that the tools are the newest
