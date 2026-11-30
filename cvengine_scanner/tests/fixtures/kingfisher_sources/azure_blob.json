@@ -1,0 +1,114 @@
+{
+ "findings": [
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "AWS_SECRET_ACCESS_KEY": "FIXTURE-VALUE-000-xxxxxxxxxxxx",
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-001-xxxxxxxxxxxx",
+    "fingerprint": "5884072413251974754",
+    "confidence": "high",
+    "entropy": "3.65",
+    "validation": {
+     "outcome": "skipped",
+     "status": "Canary Token (Skipped)",
+     "response": "(skip list entry) AWS validation not attempted for account 052310077262."
+    },
+    "language": "Unknown",
+    "line": 1,
+    "column_start": 21,
+    "column_end": 40,
+    "path": "https://devstoreaccount1.blob.core.windows.net/fixtures/config/app.env",
+    "validate_command": "kingfisher validate --rule 'betterleaks.aws-access-token' --var AWS_SECRET_ACCESS_KEY='FIXTURE-VALUE-000-xxxxxxxxxxxx' 'FIXTURE-VALUE-001-xxxxxxxxxxxx'",
+    "blast_radius_command": "kingfisher blast-radius --rule 'betterleaks.aws-access-token' --var AWS_SECRET_ACCESS_KEY='FIXTURE-VALUE-000-xxxxxxxxxxxx' 'FIXTURE-VALUE-001-xxxxxxxxxxxx'"
+   }
+  }
+ ],
+ "audit": {
+  "schema": "kingfisher.repository-audit.v1",
+  "run_id": "e7a6fda9-1722-46bc-ad52-8cae265218b7",
+  "started_at": "2026-11-30T22:40:03.905207094+00:00",
+  "completed_at": "2026-11-30T22:40:03.963Z",
+  "duration_seconds": 0.058291391,
+  "summary": {
+   "discovered": 0,
+   "fetch_succeeded": 0,
+   "fetch_failed": 0,
+   "scan_succeeded": 0,
+   "scan_partial": 0,
+   "scan_failed": 0,
+   "pending": 0
+  },
+  "repositories": []
+ },
+ "metadata": {
+  "generated_at": "2026-11-30T16:40:03.963877409-06:00",
+  "scan_timestamp": "2026-11-30T16:40:03.905207094-06:00",
+  "command_line_args": [
+   "/tmp/kingfisher",
+   "scan",
+   "azure-blob",
+   "https://devstoreaccount1.blob.core.windows.net/fixtures",
+   "--object-cache-dir",
+   "/tmp/cvengine-source-fixture/objects",
+   "--output",
+   "/tmp/cvengine-source-fixture/report.json",
+   "--format",
+   "json",
+   "--no-update-check",
+   "--no-dedup",
+   "--max-file-size",
+   "8",
+   "--confidence",
+   "medium",
+   "--validation-filter",
+   "all",
+   "--no-rule-cache",
+   "--jobs",
+   "2",
+   "--git-repo-timeout",
+   "1800",
+   "--validation-rps",
+   "1",
+   "--validation-timeout",
+   "10",
+   "--validation-retries",
+   "0",
+   "--tls-mode",
+   "strict",
+   "--blast-radius",
+   "--allow-internal-ips"
+  ],
+  "kingfisher_version": "2.20.0",
+  "update_check_status": "disabled",
+  "summary": {
+   "findings": 1,
+   "active_findings": 0,
+   "inactive_findings": 0,
+   "locally_derived_findings": 0,
+   "invalid_material_findings": 0,
+   "unknown_validation_findings": 1,
+   "access_map_identities": 0,
+   "rules_applied": 502,
+   "confidence_level": "medium",
+   "custom_rules_used": false,
+   "successful_validations": 0,
+   "failed_validations": 0,
+   "skipped_validations": 1,
+   "blobs_scanned": 1,
+   "bytes_scanned": 110,
+   "scan_duration_seconds": 0.058314785
+  }
+ }
+}

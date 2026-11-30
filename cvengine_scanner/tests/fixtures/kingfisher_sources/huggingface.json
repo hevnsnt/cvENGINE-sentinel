@@ -1,0 +1,112 @@
+{
+ "findings": [],
+ "audit": {
+  "schema": "kingfisher.repository-audit.v1",
+  "run_id": "f994a25d-8527-49d6-b8f3-945efa2dd81a",
+  "started_at": "2026-11-30T22:38:02.997913426+00:00",
+  "completed_at": "2026-11-30T22:38:03.509Z",
+  "duration_seconds": 0.511060383,
+  "summary": {
+   "discovered": 1,
+   "fetch_succeeded": 1,
+   "fetch_failed": 0,
+   "scan_succeeded": 1,
+   "scan_partial": 0,
+   "scan_failed": 0,
+   "pending": 0
+  },
+  "repositories": [
+   {
+    "key": "https://huggingface.co/hf-internal-testing/tiny-random-bert",
+    "repository": "https://huggingface.co/hf-internal-testing/tiny-random-bert",
+    "source": "remote",
+    "discovered_at": "2026-11-30T22:38:03.089Z",
+    "fetch": {
+     "status": "completed",
+     "started_at": "2026-11-30T22:38:03.089Z",
+     "completed_at": "2026-11-30T22:38:03.484Z",
+     "duration_seconds": 0.395012972,
+     "method": "cloned"
+    },
+    "scan": {
+     "status": "completed",
+     "started_at": "2026-11-30T22:38:03.491Z",
+     "completed_at": "2026-11-30T22:38:03.508Z",
+     "duration_seconds": 0.01726218
+    },
+    "git": {
+     "scope": "all_fetched_git_objects",
+     "tip_ref": "HEAD",
+     "tip_sha": "f171d7baecaf37b5da5a3616d8833b9969753535",
+     "clone_mode": "bare",
+     "shallow": false,
+     "fetched_commit_count": 10
+    },
+    "stats": {
+     "findings": 0,
+     "blobs_scanned": 36,
+     "bytes_scanned": 1054102
+    }
+   }
+  ]
+ },
+ "metadata": {
+  "generated_at": "2026-11-30T16:38:03.509079576-06:00",
+  "scan_timestamp": "2026-11-30T16:38:02.997913426-06:00",
+  "command_line_args": [
+   "/tmp/kingfisher",
+   "scan",
+   "huggingface",
+   "--huggingface-model",
+   "hf-internal-testing/tiny-random-bert",
+   "--object-cache-dir",
+   "/tmp/cvengine-source-fixture/objects",
+   "--output",
+   "/tmp/cvengine-source-fixture/report.json",
+   "--format",
+   "json",
+   "--no-update-check",
+   "--no-dedup",
+   "--max-file-size",
+   "8",
+   "--confidence",
+   "medium",
+   "--validation-filter",
+   "all",
+   "--no-rule-cache",
+   "--jobs",
+   "2",
+   "--git-repo-timeout",
+   "600",
+   "--validation-rps",
+   "1",
+   "--validation-timeout",
+   "10",
+   "--validation-retries",
+   "0",
+   "--tls-mode",
+   "strict",
+   "--blast-radius"
+  ],
+  "kingfisher_version": "2.20.0",
+  "update_check_status": "disabled",
+  "summary": {
+   "findings": 0,
+   "active_findings": 0,
+   "inactive_findings": 0,
+   "locally_derived_findings": 0,
+   "invalid_material_findings": 0,
+   "unknown_validation_findings": 0,
+   "access_map_identities": 0,
+   "rules_applied": 502,
+   "confidence_level": "medium",
+   "custom_rules_used": false,
+   "successful_validations": 0,
+   "failed_validations": 0,
+   "skipped_validations": 0,
+   "blobs_scanned": 36,
+   "bytes_scanned": 1054102,
+   "scan_duration_seconds": 0.511090402
+  }
+ }
+}

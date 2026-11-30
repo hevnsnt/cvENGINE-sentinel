@@ -125,6 +125,10 @@ jobs:
         env:
           CVENGINE_KINGFISHER_REAL: '1'
         run: python -m unittest client.tests.test_secrets_kingfisher -v
+      - name: The source_scan flag table, every built command line and an uploaded archive read end to end
+        env:
+          CVENGINE_KINGFISHER_REAL: '1'
+        run: python -m unittest client.tests.test_source_kingfisher -v
       - name: The detection pass needs no network (a network namespace with no route)
         run: sudo -E env "PATH=$PATH" CVENGINE_KINGFISHER_REAL=1 CVENGINE_KINGFISHER_BIN="$CVENGINE_KINGFISHER_BIN" unshare --net -- python -m unittest client.tests.test_secrets_kingfisher.DetectionTests -v
       - name: A newer Kingfisher release (a warning, never a failure)

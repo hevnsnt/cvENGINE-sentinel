@@ -42,6 +42,7 @@ from . import selfupdate
 from . import spool as spool_mod
 from . import shot
 from . import signed_in
+from . import source_scan
 from . import templates
 from . import tools
 from . import watchdog as watchdog_mod
@@ -234,6 +235,8 @@ def runnable_kinds():
         kinds.remove('route_probe_signed')
     if 'secrets_scan' in kinds and not tools.kingfisher_ready():  # the binary is in the image; a source checkout may have none
         kinds.remove('secrets_scan')
+    if 'source_scan' in kinds and not tools.kingfisher_ready():
+        kinds.remove('source_scan')
     if 'ssh_probe' in kinds and not tools.sshamble_ready():  # the binary is in the image; a source checkout may have none
         kinds.remove('ssh_probe')
     return kinds
@@ -887,6 +890,8 @@ class Daemon:
             kinds.remove('openvas')
         if 'secrets_scan' in running and 'secrets_scan' in kinds:  # one Kingfisher at a time: about 150 MB of memory each (measured, 32 MB of input)
             kinds.remove('secrets_scan')
+        if 'source_scan' in running and 'source_scan' in kinds:  # one connected source at a time: clones and objects are held on disk for the run
+            kinds.remove('source_scan')
         if 'wpscan_thorough' in kinds and ('wpscan_thorough' in running or (self.max_concurrent > 1 and len(running) + 1 >= self.max_concurrent)):
             kinds.remove('wpscan_thorough')  # one thorough pass at a time (it runs for hours), and never the last free slot of a Sentinel with several
         candidates = list(kinds)
@@ -1461,6 +1466,13 @@ class Daemon:
                 out = {**out, 'template': template}  # contract 11: the text it read and ran, so the server can read a hit without a copy of its own
         elif kind == 'secrets_scan':
             out = runner(target, register=register, rules=self._secret_rules(target))
+        elif kind == 'source_scan':
+            # the source's credential is read once, through the single-use secure read, and only when the task says it needs one
+            task_id = task['id']
+            out = runner(target, register=register, rules=self._secret_rules(target),
+                         credential_reader=lambda: source_scan.read_credential(self.client, task_id),
+                         download=lambda handle, most: self.client.download(source_scan.UPLOAD_PATH.format(task_id), handle, most,
+                                                                            timeout=source_scan.UPLOAD_TIMEOUT))
         else:  # openvas, the only other kind with a runner
             out = runner(target.get('hosts') or {}, target.get('excluded_families') or [], target.get('max_hours'), register=register,
                          preferences=target.get('preferences'))

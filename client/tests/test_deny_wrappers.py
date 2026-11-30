@@ -195,6 +195,8 @@ CASES = {
     'version_digest': lambda: tools.RUNNERS['version_digest'](fixture('version_digest')),
     'version_rows': lambda: tools.RUNNERS['version_rows'](fixture('version_rows')),
     'secrets_scan': lambda: tools.RUNNERS['secrets_scan'](fixture('secrets_scan')),
+    # a connected source: the host it names (here a self-hosted Gitea's API) is judged before Kingfisher starts
+    'source_scan': lambda: tools.RUNNERS['source_scan']({'source': {'kind': 'gitea', 'organization': 'example-org', 'api_url': 'https://www.example.com/api/v1/'}}),
 }
 # bbot is not a connection of this process: it is a program that connects by itself, held by the blacklist it is started with (BbotTests below).
 BBOT = {'bbot_discovery'}

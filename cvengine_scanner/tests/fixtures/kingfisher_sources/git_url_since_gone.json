@@ -1,0 +1,131 @@
+{
+ "findings": [],
+ "audit": {
+  "schema": "kingfisher.repository-audit.v1",
+  "run_id": "326e994c-9497-4fcf-9b30-f59108385565",
+  "started_at": "2026-11-30T22:35:44.207570470+00:00",
+  "completed_at": "2026-11-30T22:35:44.894Z",
+  "duration_seconds": 0.686866899,
+  "summary": {
+   "discovered": 2,
+   "fetch_succeeded": 1,
+   "fetch_failed": 1,
+   "scan_succeeded": 0,
+   "scan_partial": 1,
+   "scan_failed": 0,
+   "pending": 0
+  },
+  "repositories": [
+   {
+    "key": "https://github.com/micksmix/SecretsTest",
+    "repository": "https://github.com/micksmix/SecretsTest",
+    "source": "remote",
+    "discovered_at": "2026-11-30T22:35:44.364Z",
+    "fetch": {
+     "status": "completed",
+     "started_at": "2026-11-30T22:35:44.365Z",
+     "completed_at": "2026-11-30T22:35:44.883Z",
+     "duration_seconds": 0.51819622,
+     "method": "cloned"
+    },
+    "scan": {
+     "status": "partial",
+     "started_at": "2026-11-30T22:35:44.883Z",
+     "completed_at": "2026-11-30T22:35:44.894Z",
+     "duration_seconds": 0.010659933,
+     "error": "one or more repository inputs could not be enumerated"
+    },
+    "git": {
+     "scope": "commit_range",
+     "tip_ref": "(all refs and HEAD)",
+     "base_ref": "0000000000000000000000000000000000000001",
+     "clone_mode": "bare",
+     "shallow": false
+    },
+    "stats": {
+     "findings": 0,
+     "blobs_scanned": 0,
+     "bytes_scanned": 0
+    }
+   },
+   {
+    "key": "https://github.com/micksmix/SecretsTest.wiki",
+    "repository": "https://github.com/micksmix/SecretsTest.wiki",
+    "source": "remote",
+    "discovered_at": "2026-11-30T22:35:44.364Z",
+    "fetch": {
+     "status": "failed",
+     "started_at": "2026-11-30T22:35:44.365Z",
+     "completed_at": "2026-11-30T22:35:44.529Z",
+     "duration_seconds": 0.163812774,
+     "error": "Git operation failed: No credentials were returned at all as if the credential helper isn't functioning unknowingly"
+    },
+    "scan": {
+     "status": "not_run"
+    }
+   }
+  ]
+ },
+ "metadata": {
+  "generated_at": "2026-11-30T16:35:44.894530159-06:00",
+  "scan_timestamp": "2026-11-30T16:35:44.207570470-06:00",
+  "target": "https://github.com/micksmix/SecretsTest.git",
+  "command_line_args": [
+   "/tmp/kingfisher",
+   "scan",
+   "https://github.com/micksmix/SecretsTest.git",
+   "--repo-artifacts",
+   "--since-commit",
+   "0000000000000000000000000000000000000001",
+   "--git-clone-dir",
+   "/tmp/cvengine-source-fixture/clones",
+   "--keep-clones",
+   "--output",
+   "/tmp/cvengine-source-fixture/report.json",
+   "--format",
+   "json",
+   "--no-update-check",
+   "--no-dedup",
+   "--max-file-size",
+   "8",
+   "--confidence",
+   "medium",
+   "--validation-filter",
+   "all",
+   "--no-rule-cache",
+   "--jobs",
+   "2",
+   "--git-repo-timeout",
+   "600",
+   "--validation-rps",
+   "1",
+   "--validation-timeout",
+   "10",
+   "--validation-retries",
+   "0",
+   "--tls-mode",
+   "strict",
+   "--blast-radius"
+  ],
+  "kingfisher_version": "2.20.0",
+  "update_check_status": "disabled",
+  "summary": {
+   "findings": 0,
+   "active_findings": 0,
+   "inactive_findings": 0,
+   "locally_derived_findings": 0,
+   "invalid_material_findings": 0,
+   "unknown_validation_findings": 0,
+   "access_map_identities": 0,
+   "rules_applied": 502,
+   "confidence_level": "medium",
+   "custom_rules_used": false,
+   "successful_validations": 0,
+   "failed_validations": 0,
+   "skipped_validations": 0,
+   "blobs_scanned": 0,
+   "bytes_scanned": 0,
+   "scan_duration_seconds": 0.686889603
+  }
+ }
+}

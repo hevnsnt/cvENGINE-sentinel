@@ -1,0 +1,132 @@
+{
+ "findings": [
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "AWS_SECRET_ACCESS_KEY": "FIXTURE-VALUE-000-xxxxxxxxxxxx",
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-001-xxxxxxxxxxxx",
+    "fingerprint": "9980874749653060657",
+    "confidence": "high",
+    "entropy": "3.65",
+    "validation": {
+     "outcome": "skipped",
+     "status": "Canary Token (Skipped)",
+     "response": "(skip list entry) AWS validation not attempted for account 052310077262."
+    },
+    "language": "Unknown",
+    "line": 1,
+    "column_start": 21,
+    "column_end": 40,
+    "path": "/tmp/cvengine-source-fixture/upload/fixture-src.tar.gz!app.env",
+    "validate_command": "kingfisher validate --rule 'betterleaks.aws-access-token' --var AWS_SECRET_ACCESS_KEY='FIXTURE-VALUE-000-xxxxxxxxxxxx' 'FIXTURE-VALUE-001-xxxxxxxxxxxx'",
+    "blast_radius_command": "kingfisher blast-radius --rule 'betterleaks.aws-access-token' --var AWS_SECRET_ACCESS_KEY='FIXTURE-VALUE-000-xxxxxxxxxxxx' 'FIXTURE-VALUE-001-xxxxxxxxxxxx'"
+   }
+  }
+ ],
+ "audit": {
+  "schema": "kingfisher.repository-audit.v1",
+  "run_id": "a2b6ff13-732b-4cfe-b35a-5e6c2cab2666",
+  "started_at": "2026-11-30T22:36:03.657204960+00:00",
+  "completed_at": "2026-11-30T22:36:03.718Z",
+  "duration_seconds": 0.061246174,
+  "summary": {
+   "discovered": 1,
+   "fetch_succeeded": 0,
+   "fetch_failed": 0,
+   "scan_succeeded": 1,
+   "scan_partial": 0,
+   "scan_failed": 0,
+   "pending": 0
+  },
+  "repositories": [
+   {
+    "key": "local:/tmp/cvengine-source-fixture/upload/fixture-src.tar.gz",
+    "repository": "/tmp/cvengine-source-fixture/upload/fixture-src.tar.gz",
+    "source": "local",
+    "discovered_at": "2026-11-30T22:36:03.660Z",
+    "fetch": {
+     "status": "not_applicable"
+    },
+    "scan": {
+     "status": "completed",
+     "started_at": "2026-11-30T22:36:03.660Z",
+     "completed_at": "2026-11-30T22:36:03.718Z",
+     "duration_seconds": 0.057932239
+    },
+    "stats": {
+     "findings": 2,
+     "blobs_scanned": 1,
+     "bytes_scanned": 110
+    }
+   }
+  ]
+ },
+ "metadata": {
+  "generated_at": "2026-11-30T16:36:03.718747565-06:00",
+  "scan_timestamp": "2026-11-30T16:36:03.657204960-06:00",
+  "target": "/tmp/cvengine-source-fixture/upload/fixture-src.tar.gz",
+  "command_line_args": [
+   "/tmp/kingfisher",
+   "scan",
+   "/tmp/cvengine-source-fixture/upload/fixture-src.tar.gz",
+   "--output",
+   "/tmp/cvengine-source-fixture/report.json",
+   "--format",
+   "json",
+   "--no-update-check",
+   "--no-dedup",
+   "--max-file-size",
+   "8",
+   "--confidence",
+   "medium",
+   "--validation-filter",
+   "all",
+   "--no-rule-cache",
+   "--jobs",
+   "2",
+   "--git-repo-timeout",
+   "600",
+   "--validation-rps",
+   "1",
+   "--validation-timeout",
+   "10",
+   "--validation-retries",
+   "0",
+   "--tls-mode",
+   "strict",
+   "--blast-radius"
+  ],
+  "kingfisher_version": "2.20.0",
+  "update_check_status": "disabled",
+  "summary": {
+   "findings": 1,
+   "active_findings": 0,
+   "inactive_findings": 0,
+   "locally_derived_findings": 0,
+   "invalid_material_findings": 0,
+   "unknown_validation_findings": 1,
+   "access_map_identities": 0,
+   "rules_applied": 502,
+   "confidence_level": "medium",
+   "custom_rules_used": false,
+   "successful_validations": 0,
+   "failed_validations": 0,
+   "skipped_validations": 1,
+   "blobs_scanned": 1,
+   "bytes_scanned": 110,
+   "scan_duration_seconds": 0.061265757
+  }
+ }
+}
