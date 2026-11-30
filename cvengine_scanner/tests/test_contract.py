@@ -663,7 +663,7 @@ RELEASED_CONTRACT_VERSIONS = {2, 11}
 RECORDED_SHAPES = {
     2: 'f48a943d8529aceccca63f5fcfbe1236bf9974e1c63ef6bf8739337b94d7ed39',
     11: 'c294eff971bfc91cab4b607546af20168f683ba5e8d6ff42531705506f6aedf0',
-    12: '039409a8adee1f8b7cb834b0f0b78ca19f84fb53da1ad2fb057286f2feffe264',  # the access summary, the SSH bypass hits, the script origins and the OpenVAS host details
+    12: '4512b28c72666984d4cd373921ec3063b80dadc8abe4c01ed2dd48a06bbd294a',  # the access summary, the nuclei kept fields, the SSH bypass hits, the script origins and the OpenVAS host details
 }
 
 
@@ -1025,3 +1025,22 @@ class ContractVersionTwelveTests(unittest.TestCase):
         self.assertFalse(shot.is_valid({'outcome': 'done', 'sandbox': sandbox, 'pages': [{'id': 'a', 'outcome': 'timeout', 'script_origins': ['javascript:x']}]}))
         ov = Draft202012Validator(contract.result_schema('openvas'))
         self.assertTrue(ov.is_valid({'outcome': 'done', 'results': [], 'host_details': [{'address': '192.0.2.1', 'os_cpe': '', 'os': '', 'apps': [{'cpe': 'cpe:/a:x:y:1', 'location': '80/tcp'}]}]}))
+
+
+class NucleiKeptFieldsContractTests(unittest.TestCase):
+    """Contract 12: a nuclei finding may carry what the parser now keeps (audit N1 and N3), and every finding the parser makes from a full nuclei line
+    keeps to the contract."""
+
+    def test_a_parsed_finding_with_every_new_field_is_valid(self):
+        from cvengine_scanner import parsers
+        from cvengine_scanner.tests.test_parsers import NucleiKeptFieldsTests
+        findings = parsers.parse_nuclei_jsonl(json.dumps(NucleiKeptFieldsTests.LINE))
+        for key in ('interaction', 'curl_command', 'ip', 'port', 'cwe_ids', 'cvss_metrics', 'verified'):
+            self.assertIn(key, findings[0])
+        base = fixture('results', 'nuclei_light')
+        for kind in ('nuclei_light', 'nuclei_targeted', 'nuclei_deep'):
+            check = validator(contract.result_schema(kind))
+            self.assertTrue(check.is_valid({**base, 'findings': findings}), list(check.iter_errors({**base, 'findings': findings}))[:1])
+            for bad in ({'port': 0}, {'cwe_ids': ['cwe-1']}, {'interaction': {'unique_id': 'x'}}, {'interaction': {'protocol': 'dns', 'extra': 1}},
+                        {'verified': 'yes'}, {'cvss_metrics': 'AV:N'}):
+                self.assertFalse(check.is_valid({**base, 'findings': [{**findings[0], **bad}]}), (kind, bad))

@@ -603,6 +603,21 @@ def nuclei_flags_for_budget(flags, budget=None):
     return out
 
 
+_oast_warned = set()
+
+
+def nuclei_oast_flags():
+    """The interactsh flags of this Sentinel's nuclei runs (``flags.nuclei_oast_flags`` of ``config.interactsh``). A setting that cannot be used is
+    logged once, by its reason (never its value: the token is a secret), and turns the out-of-band templates off rather than sending their callbacks to
+    the public pool."""
+    server, token = config.interactsh()
+    problem = flags.nuclei_oast_problem(server, token)
+    if problem and problem not in _oast_warned:
+        _oast_warned.add(problem)
+        logger.warning('nuclei: out-of-band checks are off: %s (CVENGINE_INTERACTSH_SERVER, CVENGINE_INTERACTSH_TOKEN)', problem)
+    return flags.nuclei_oast_flags(server, token)
+
+
 def nuclei_env():
     """The environment of a nuclei run: this one, plus a soft Go memory limit so one run stays near ``admission.WEIGHTS_MB['nuclei_deep']`` (measured 500 MB
     with it, 720-735 MB without)."""
@@ -992,6 +1007,7 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
         web, skipped_web = [], web
     extra = _proxy_args('nuclei', targets)
     proxied = bool(extra)  # a run through the egress proxy never connects directly, so it reads no banner either
+    extra += nuclei_oast_flags()  # the out-of-band templates call back to the interactsh server this Sentinel is set to (nuclei's public pool by default)
     if secret_file is not None:
         if not isinstance(secret_file, str) or not os.path.isabs(secret_file) or not os.path.isfile(secret_file):
             raise TargetError('the signed-in run has no usable secrets file')
@@ -2071,8 +2087,8 @@ def _template_test(path, hosts, register):
             errlog = os.path.join(work, 'errors.jsonl')
             try:
                 with PinnedResolver(_pins(resolve.answers), work) as stub:
-                    code, out, err = _run_status([NUCLEI_BIN, '-t', path, '-l', host_path, *NUCLEI_TEMPLATE_FLAGS, '-elog', errlog, '-r', stub.path,
-                                                  *proxy], NUCLEI_TEMPLATE_TIMEOUT, register, work=work)
+                    code, out, err = _run_status([NUCLEI_BIN, '-t', path, '-l', host_path, *NUCLEI_TEMPLATE_FLAGS, *nuclei_oast_flags(), '-elog', errlog,
+                                                  '-r', stub.path, *proxy], NUCLEI_TEMPLATE_TIMEOUT, register, work=work)
             finally:
                 os.unlink(host_path)
             errors = parse_nuclei_errors(_read_error_log(errlog))

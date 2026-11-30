@@ -136,9 +136,9 @@ ARG TESTSSL_SHA256=23bb53d50ae093b89631e9fff547c087f632bf35f7a3d7dc78dd4ffff56cd
 # Kingfisher (Apache-2.0, MongoDB; run as a separate program) finds secrets in the pages and scripts of the secrets_scan kind. The release tarball per
 # architecture, pinned by sha256 (its build attestation is verified in CI, .github/workflows/tests.yml); never the PyPI kingfisher-bin. The library's
 # cvengine_scanner/secrets.py KINGFISHER_VERSION is the same pin (a test holds them together), and so is the server's validation allow-list.
-ARG KINGFISHER_VERSION=2.19.1
-ARG KINGFISHER_SHA256_AMD64=3449ba41007df91e6774a816dd64cc9385900a304ef3cbb58ab61e0a83448e1c
-ARG KINGFISHER_SHA256_ARM64=273744b70304704e46fb980cbe37fc9a94a96f62d65aaf07af1f21ea94b4b09f
+ARG KINGFISHER_VERSION=2.20.0
+ARG KINGFISHER_SHA256_AMD64=825a5e89cdf6c0d52e85bf029061f76ad6ba7cc6e55406c6eb9f68572ee6b774
+ARG KINGFISHER_SHA256_ARM64=245c34ee00caf24bffe9fed54a23bcb617fe95a0755ff881ef7d2c869f9d4ad7
 ARG NUCLEI_TEMPLATES_VERSION=v10.5.3
 ARG NUCLEI_TEMPLATES_SHA256=6a4b0670b52c5186391ed41bbe26de5f14a682aa7dc37aa9bec6e896accf2be5
 

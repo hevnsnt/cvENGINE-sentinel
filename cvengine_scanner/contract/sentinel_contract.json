@@ -825,6 +825,81 @@
         "response": {
           "description": "Optional (1.3.5): the answer that matched. The server keeps the first 4096 characters, control bytes but not newlines removed.",
           "type": "string"
+        },
+        "curl_command": {
+          "description": "Optional (12): nuclei's one-line reproduction of the matched request (curl-command), at most 4096 characters, with the value of every credential-bearing header, login and cookie replaced by [REDACTED]. Never sent for a signed-in run.",
+          "type": "string"
+        },
+        "ip": {
+          "description": "Optional (12): the address nuclei connected to.",
+          "type": "string",
+          "maxLength": 64
+        },
+        "port": {
+          "description": "Optional (12): the port nuclei connected to.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "cwe_ids": {
+          "description": "Optional (12): the CWE ids the template names (classification.cwe-id), upper case.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "pattern": "^CWE-[0-9]{1,6}$"
+          }
+        },
+        "cvss_metrics": {
+          "description": "Optional (12): the CVSS vector the template names (classification.cvss-metrics).",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^CVSS:[0-9.]{1,4}/[A-Za-z0-9:/.]{1,180}$"
+        },
+        "verified": {
+          "description": "Optional (12): the template's info.metadata.verified: its authors confirmed it against a real vulnerable target.",
+          "type": "boolean"
+        },
+        "interaction": {
+          "description": "Optional (12): the out-of-band proof of the match, the call the target made back to the interactsh server. Sent only for a match that had one; the raw request and response are clipped to 2048 characters and redacted like request and response.",
+          "type": "object",
+          "required": [
+            "protocol"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            "unique_id": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "full_id": {
+              "type": "string",
+              "maxLength": 255
+            },
+            "q_type": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "remote_address": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "timestamp": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "raw_request": {
+              "type": "string"
+            },
+            "raw_response": {
+              "type": "string"
+            }
+          }
         }
       }
     },
@@ -1093,6 +1168,81 @@
                       "description": "Optional (1.3.5): the answer that matched. The server keeps the first 4096 characters, control bytes but not newlines removed.",
                       "type": "string"
                     },
+                    "curl_command": {
+                      "description": "Optional (12): nuclei's one-line reproduction of the matched request (curl-command), at most 4096 characters, with the value of every credential-bearing header, login and cookie replaced by [REDACTED]. Never sent for a signed-in run.",
+                      "type": "string"
+                    },
+                    "ip": {
+                      "description": "Optional (12): the address nuclei connected to.",
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "port": {
+                      "description": "Optional (12): the port nuclei connected to.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "cwe_ids": {
+                      "description": "Optional (12): the CWE ids the template names (classification.cwe-id), upper case.",
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^CWE-[0-9]{1,6}$"
+                      }
+                    },
+                    "cvss_metrics": {
+                      "description": "Optional (12): the CVSS vector the template names (classification.cvss-metrics).",
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^CVSS:[0-9.]{1,4}/[A-Za-z0-9:/.]{1,180}$"
+                    },
+                    "verified": {
+                      "description": "Optional (12): the template's info.metadata.verified: its authors confirmed it against a real vulnerable target.",
+                      "type": "boolean"
+                    },
+                    "interaction": {
+                      "description": "Optional (12): the out-of-band proof of the match, the call the target made back to the interactsh server. Sent only for a match that had one; the raw request and response are clipped to 2048 characters and redacted like request and response.",
+                      "type": "object",
+                      "required": [
+                        "protocol"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "protocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "unique_id": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "full_id": {
+                          "type": "string",
+                          "maxLength": 255
+                        },
+                        "q_type": {
+                          "type": "string",
+                          "maxLength": 20
+                        },
+                        "remote_address": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "timestamp": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "raw_request": {
+                          "type": "string"
+                        },
+                        "raw_response": {
+                          "type": "string"
+                        }
+                      }
+                    },
                     "cvss_score": {
                       "type": "number",
                       "minimum": 0,
@@ -1249,6 +1399,81 @@
                       "description": "Optional (1.3.5): the answer that matched. The server keeps the first 4096 characters, control bytes but not newlines removed.",
                       "type": "string"
                     },
+                    "curl_command": {
+                      "description": "Optional (12): nuclei's one-line reproduction of the matched request (curl-command), at most 4096 characters, with the value of every credential-bearing header, login and cookie replaced by [REDACTED]. Never sent for a signed-in run.",
+                      "type": "string"
+                    },
+                    "ip": {
+                      "description": "Optional (12): the address nuclei connected to.",
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "port": {
+                      "description": "Optional (12): the port nuclei connected to.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "cwe_ids": {
+                      "description": "Optional (12): the CWE ids the template names (classification.cwe-id), upper case.",
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^CWE-[0-9]{1,6}$"
+                      }
+                    },
+                    "cvss_metrics": {
+                      "description": "Optional (12): the CVSS vector the template names (classification.cvss-metrics).",
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^CVSS:[0-9.]{1,4}/[A-Za-z0-9:/.]{1,180}$"
+                    },
+                    "verified": {
+                      "description": "Optional (12): the template's info.metadata.verified: its authors confirmed it against a real vulnerable target.",
+                      "type": "boolean"
+                    },
+                    "interaction": {
+                      "description": "Optional (12): the out-of-band proof of the match, the call the target made back to the interactsh server. Sent only for a match that had one; the raw request and response are clipped to 2048 characters and redacted like request and response.",
+                      "type": "object",
+                      "required": [
+                        "protocol"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "protocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "unique_id": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "full_id": {
+                          "type": "string",
+                          "maxLength": 255
+                        },
+                        "q_type": {
+                          "type": "string",
+                          "maxLength": 20
+                        },
+                        "remote_address": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "timestamp": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "raw_request": {
+                          "type": "string"
+                        },
+                        "raw_response": {
+                          "type": "string"
+                        }
+                      }
+                    },
                     "cvss_score": {
                       "type": "number",
                       "minimum": 0,
@@ -1404,6 +1629,81 @@
                     "response": {
                       "description": "Optional (1.3.5): the answer that matched. The server keeps the first 4096 characters, control bytes but not newlines removed.",
                       "type": "string"
+                    },
+                    "curl_command": {
+                      "description": "Optional (12): nuclei's one-line reproduction of the matched request (curl-command), at most 4096 characters, with the value of every credential-bearing header, login and cookie replaced by [REDACTED]. Never sent for a signed-in run.",
+                      "type": "string"
+                    },
+                    "ip": {
+                      "description": "Optional (12): the address nuclei connected to.",
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "port": {
+                      "description": "Optional (12): the port nuclei connected to.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "cwe_ids": {
+                      "description": "Optional (12): the CWE ids the template names (classification.cwe-id), upper case.",
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^CWE-[0-9]{1,6}$"
+                      }
+                    },
+                    "cvss_metrics": {
+                      "description": "Optional (12): the CVSS vector the template names (classification.cvss-metrics).",
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^CVSS:[0-9.]{1,4}/[A-Za-z0-9:/.]{1,180}$"
+                    },
+                    "verified": {
+                      "description": "Optional (12): the template's info.metadata.verified: its authors confirmed it against a real vulnerable target.",
+                      "type": "boolean"
+                    },
+                    "interaction": {
+                      "description": "Optional (12): the out-of-band proof of the match, the call the target made back to the interactsh server. Sent only for a match that had one; the raw request and response are clipped to 2048 characters and redacted like request and response.",
+                      "type": "object",
+                      "required": [
+                        "protocol"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "protocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "unique_id": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "full_id": {
+                          "type": "string",
+                          "maxLength": 255
+                        },
+                        "q_type": {
+                          "type": "string",
+                          "maxLength": 20
+                        },
+                        "remote_address": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "timestamp": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "raw_request": {
+                          "type": "string"
+                        },
+                        "raw_response": {
+                          "type": "string"
+                        }
+                      }
                     },
                     "cvss_score": {
                       "type": "number",

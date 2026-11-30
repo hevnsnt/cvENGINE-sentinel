@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlsplit
 
 from cvengine_scanner import context as masked_context
 
-KINGFISHER_VERSION = '2.19.1'  # the Dockerfile pin (ARG KINGFISHER_VERSION); a test holds the two together
+KINGFISHER_VERSION = '2.20.0'  # the Dockerfile pin (ARG KINGFISHER_VERSION); a test holds the two together
 WALL_SECONDS = 300
 MAX_REPORT_BYTES = 16 * 1024 * 1024
 MAX_FINDINGS = 500
@@ -36,6 +36,9 @@ BLAST_RADIUS = '--blast-radius'  # the validating pass only: Kingfisher maps eac
 ACCESS_LEVELS = ('admin', 'privilege_escalation', 'risky', 'read_only')  # Kingfisher's permissions_by_severity keys
 ACCESS_RISKS = ('unknown', 'low', 'medium', 'high', 'critical')
 MAX_ACCESS_NAMES, MAX_ACCESS_TEXT = 10, 200
+# Flags that would let a validator reach an internal address (2.20.0 adds per-rule grants: --enable-rule-internal-ips honours a rule's own
+# allow_internal_ips, --enable-internal-ips-for grants by rule ID), skip certificate checks, or load a kingfisher.yaml that can set either grant.
+INTERNAL_OR_CONFIG = ('--allow-internal-ips', '--enable-rule-internal-ips', '--enable-internal-ips-for', '--ignore-certs', '--config')
 DEAD_PROXY = 'http://127.0.0.1:9'
 NO_EGRESS_ENV = {'HTTPS_PROXY': DEAD_PROXY, 'HTTP_PROXY': DEAD_PROXY, 'ALL_PROXY': DEAD_PROXY, 'https_proxy': DEAD_PROXY,
                  'http_proxy': DEAD_PROXY, 'all_proxy': DEAD_PROXY, 'NO_PROXY': '', 'no_proxy': ''}
@@ -91,7 +94,8 @@ def scan_argv(binary, in_dir, out_path, rules_path=None, skip_words=(), skip_reg
 
 def check_argv(argv, validating=False):
     """Refuse an argv that could do more than read: a revoke, a self update, a widened mapping scope, an access map outside a validation pass; a
-    detection pass without ``--no-validate``; any pass without ``--no-update-check``; internal addresses for a validator."""
+    detection pass without ``--no-validate``; any pass without ``--no-update-check``; internal addresses for a validator (all of them, or a per-rule
+    grant), skipped certificate checks, or a project config file."""
     words = [str(a) for a in argv]
     if len(words) < 2 or words[1] != 'scan':
         raise ArgvError('only "kingfisher scan" is ever run')
@@ -103,8 +107,8 @@ def check_argv(argv, validating=False):
         raise ArgvError('every run passes --no-update-check')
     if not validating and '--no-validate' not in words:
         raise ArgvError('a detection pass passes --no-validate')
-    if '--allow-internal-ips' in words or '--ignore-certs' in words:
-        raise ArgvError('validators never reach internal addresses or skip certificate checks')
+    if any(w.split('=')[0] in INTERNAL_OR_CONFIG for w in words):
+        raise ArgvError('validators never reach internal addresses or skip certificate checks, and no project config is read')
     return argv
 
 
@@ -340,7 +344,7 @@ def exit_ok(code):
 
 
 def version_of(text):
-    """The version ``kingfisher --version`` prints (``kingfisher 2.19.1``), or ``''``."""
+    """The version ``kingfisher --version`` prints (``kingfisher 2.20.0``), or ``''``."""
     found = re.search(r'(\d+\.\d+\.\d+)', text or '')
     return found.group(1) if found else ''
 

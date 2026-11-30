@@ -172,6 +172,60 @@ class NucleiEvidenceTests(unittest.TestCase):
         self.assertNotIn('request', finding)
 
 
+class NucleiKeptFieldsTests(unittest.TestCase):
+    """Audit N1 and N3: a finding keeps the out-of-band proof (the callback the target made to the interactsh server), the one-line reproduction
+    (credentials redacted), the address and port nuclei reached, the CWE ids, the CVSS vector and the template's verified flag."""
+
+    TOKEN = 'zq' + 'x7c9v2b4n6'
+    LINE = {'template-id': 'CVE-2021-44228', 'host': 'https://app.example.test', 'ip': '203.0.113.7', 'port': '8443', 'type': 'http',
+            'matched-at': 'https://app.example.test:8443/api',
+            'curl-command': "curl -X 'GET' -H 'Authorization: Bearer " + 'zq' + "x7c9v2b4n6' -H 'Accept: */*' -b 'sid=" + 'zq' + "x7c9v2b4n6' "
+                            "-H 'User-Agent: x' 'https://app.example.test:8443/api'",
+            'interaction': {'protocol': 'dns', 'unique-id': 'cn1abc', 'full-id': 'x.cn1abc', 'q-type': 'A', 'raw-request': ';; QUESTION\ncn1abc.oast.pro. IN A',
+                            'raw-response': ';; ANSWER', 'remote-address': '198.51.100.9', 'timestamp': '2026-11-30T10:00:00Z', 'extra': 'dropped'},
+            'info': {'name': 'Log4Shell', 'severity': 'critical', 'metadata': {'verified': True, 'max-request': 1},
+                     'classification': {'cve-id': ['CVE-2021-44228'], 'cwe-id': ['cwe-917', 'cwe-502', 'nope'], 'cvss-score': 10,
+                                        'cvss-metrics': 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H'}}}
+
+    def test_the_fields_are_kept(self):
+        (finding,) = parsers.parse_nuclei_jsonl(json.dumps(self.LINE))
+        self.assertEqual(finding['cwe_ids'], ['CWE-502', 'CWE-917'])
+        self.assertEqual(finding['cvss_metrics'], 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H')
+        self.assertIs(finding['verified'], True)
+        self.assertEqual((finding['ip'], finding['port']), ('203.0.113.7', 8443))
+        self.assertEqual(finding['interaction'], {'protocol': 'dns', 'unique_id': 'cn1abc', 'full_id': 'x.cn1abc', 'q_type': 'A',
+                                                  'remote_address': '198.51.100.9', 'timestamp': '2026-11-30T10:00:00Z',
+                                                  'raw_request': ';; QUESTION\ncn1abc.oast.pro. IN A', 'raw_response': ';; ANSWER'})
+
+    def test_the_curl_command_keeps_the_request_and_loses_the_credentials(self):
+        (finding,) = parsers.parse_nuclei_jsonl(json.dumps(self.LINE))
+        curl = finding['curl_command']
+        self.assertNotIn(self.TOKEN, curl)
+        self.assertIn("-H 'Accept: */*'", curl)
+        self.assertIn("-H 'User-Agent: x'", curl)
+        self.assertIn("'https://app.example.test:8443/api'", curl)
+        self.assertIn('Authorization: [REDACTED]', curl)
+
+    def test_a_signed_in_run_keeps_no_curl_command(self):
+        (finding,) = parsers.parse_nuclei_jsonl(json.dumps(self.LINE), evidence=False)
+        self.assertNotIn('curl_command', finding)
+        self.assertIn('interaction', finding)  # the callback came from the target, not from the run's sign-in
+
+    def test_odd_values_are_read_as_absent(self):
+        line = dict(self.LINE, ip='not-an-ip', port='70000', interaction={'unique-id': 'x'},
+                    info={'name': 'n', 'metadata': {'verified': 'yes'}, 'classification': {'cwe-id': 'CWE-x', 'cvss-metrics': 'AV:N; rm -rf'}})
+        (finding,) = parsers.parse_nuclei_jsonl(json.dumps(line))
+        for key in ('ip', 'port', 'interaction', 'verified', 'cwe_ids', 'cvss_metrics'):
+            self.assertNotIn(key, finding)
+        self.assertIs(parsers.parse_nuclei_jsonl(json.dumps(dict(self.LINE, info={'metadata': {'verified': False}})))[0]['verified'], False)
+
+    def test_the_callback_text_is_clipped_and_redacted(self):
+        line = dict(self.LINE, interaction={'protocol': 'http', 'raw-request': 'GET / HTTP/1.1\nCookie: s=' + self.TOKEN + '\n' + 'A' * 5000})
+        (finding,) = parsers.parse_nuclei_jsonl(json.dumps(line))
+        self.assertEqual(len(finding['interaction']['raw_request']) <= parsers.INTERACTION_LIMIT + 20, True)
+        self.assertNotIn(self.TOKEN, finding['interaction']['raw_request'])
+
+
 class StrictNmapTests(unittest.TestCase):
     """The scan runner's strict reading: an nmap that died part way is an error, never "no hosts, nothing open"."""
 

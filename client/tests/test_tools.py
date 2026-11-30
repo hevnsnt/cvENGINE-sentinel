@@ -1,3 +1,4 @@
+import contextlib
 import json
 import math
 import os
@@ -1882,6 +1883,46 @@ def _add_template(case, rel, text, kind='javascript', tags=('enum',)):
 
 JS = 'id: t\ninfo:\n  metadata:\n    max-request: 1\njavascript:\n  - code: |\n      {code}\n'
 TCP = 'id: t\ntcp:\n  - inputs:\n      - data: {data}\n    host:\n      - "{{{{Hostname}}}}"\n    port: 9999\n'
+
+
+class NucleiOutOfBandTests(NucleiTestCase):
+    """Audit N1: the out-of-band (OAST) templates run, calling back to the interactsh server this Sentinel is set to: nuclei's public pool by default, a
+    self-hosted server (and its token) from CVENGINE_INTERACTSH_SERVER and CVENGINE_INTERACTSH_TOKEN, or none at all with ``off``."""
+
+    def env(self, **values):
+        patcher = mock.patch.dict(os.environ, values)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for key in ('CVENGINE_INTERACTSH_SERVER', 'CVENGINE_INTERACTSH_TOKEN'):
+            if key not in values:
+                os.environ.pop(key, None)
+
+    def test_by_default_every_run_may_call_back_to_the_public_pool(self):
+        self.env()
+        self.run_nuclei(services=LABELS)
+        self.assertTrue(self.nuclei.runs)
+        for run in self.nuclei.runs:
+            self.assertNotIn('-ni', run['argv'])
+            self.assertNotIn('-iserver', run['argv'])
+
+    def test_a_self_hosted_server_and_its_token_reach_every_run(self):
+        self.env(CVENGINE_INTERACTSH_SERVER='https://oast.example.test', CVENGINE_INTERACTSH_TOKEN='s3cr3t-token')
+        self.run_nuclei(services=LABELS)
+        self.assertTrue(self.nuclei.web_runs and self.nuclei.service_runs)
+        for run in self.nuclei.runs:
+            self.assertEqual((_flag(run['argv'], '-iserver'), _flag(run['argv'], '-itoken')), ('https://oast.example.test', 's3cr3t-token'))
+
+    def test_off_and_an_unusable_setting_turn_the_oast_templates_off(self):
+        for server in ('off', 'not a host'):
+            with self.subTest(server=server):
+                self.nuclei.runs.clear()
+                self.env(CVENGINE_INTERACTSH_SERVER=server)
+                with self.assertLogs('sentinel.tools', 'WARNING') if server != 'off' else contextlib.nullcontext():
+                    tools._oast_warned.clear()
+                    self.run_nuclei(services=LABELS)
+                for run in self.nuclei.runs:
+                    self.assertIn('-ni', run['argv'])
+                    self.assertNotIn('-iserver', run['argv'])
 
 
 class NucleiNoCredentialTests(NucleiTestCase):

@@ -108,6 +108,9 @@ services:
       CVENGINE_SENTINEL_PROFILE: "${CVENGINE_SENTINEL_PROFILE:-}"
       # Optional: comma separated CIDRs (or single addresses) this Sentinel never connects to, whatever a task or cvENGINE says (README.md, "Addresses this Sentinel never touches").
       CVENGINE_SENTINEL_DENY_RANGES: "${CVENGINE_SENTINEL_DENY_RANGES:-}"
+      # Optional: the interactsh server nuclei's out-of-band templates call back to (README.md, "Out-of-band checks"). Unset: nuclei's public pool; off: none.
+      CVENGINE_INTERACTSH_SERVER: "${CVENGINE_INTERACTSH_SERVER:-}"
+      CVENGINE_INTERACTSH_TOKEN: "${CVENGINE_INTERACTSH_TOKEN:-}"
       # "installed" once scripts/install-updater.sh has set up the host updater (it writes this into .env), so cvENGINE can show it before the first run.
       CVENGINE_SENTINEL_UPDATER: "${CVENGINE_SENTINEL_UPDATER:-}"
       # Only for a lab server on plain http: the Sentinel refuses any server address that is not https unless this is 1.
