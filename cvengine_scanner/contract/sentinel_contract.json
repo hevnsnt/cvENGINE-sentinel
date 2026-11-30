@@ -5492,7 +5492,8 @@
                         "properties": {
                           "check": {
                             "enum": [
-                              "badkeys-blocklist"
+                              "badkeys-blocklist",
+                              "auth-bypass"
                             ]
                           },
                           "id": {
