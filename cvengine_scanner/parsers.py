@@ -2,6 +2,7 @@
 task kind (and ``cvengine_scanner/contract/sentinel_contract.json`` describes). No parser starts a process, reads the environment or touches the
 network, so the Sentinel and the cvENGINE server run the same code over the same bytes.
 """
+import ipaddress
 import json
 import logging
 import re
@@ -451,6 +452,59 @@ def redact_evidence(text):
     return _BEARER.sub(lambda m: f'{m.group(1)} [REDACTED]', text)
 
 
+_SECRET_NAME = r'[A-Za-z0-9-]*(?:auth|cookie|token|secret|password|passwd|api-?key|session|csrf)[A-Za-z0-9-]*'
+_CURL_SECRET_HEADER = re.compile(r'''(-H\s+['"])(''' + _SECRET_NAME + r''')\s*:[^'"]*''', re.IGNORECASE)
+_CURL_LOGIN = re.compile(r'''(\s(?:-u|--user|-b|--cookie)\s+)(?:'[^']*'|"[^"]*"|\S+)''')
+
+
+def redact_curl(text):
+    """nuclei's one-line reproduction (``curl-command``) with the value of every credential-bearing ``-H`` header, every ``-u``/``-b`` login or cookie
+    and every bearer or basic token replaced by ``[REDACTED]``: the command still reproduces the request once the team puts its own sign-in back."""
+    text = _CURL_SECRET_HEADER.sub(lambda m: f'{m.group(1)}{m.group(2)}: [REDACTED]', text)
+    text = _CURL_LOGIN.sub(lambda m: f"{m.group(1)}'[REDACTED]'", text)
+    return _BEARER.sub(lambda m: f'{m.group(1)} [REDACTED]', text)
+
+
+_CWE_ID = re.compile(r'CWE-[0-9]{1,6}', re.IGNORECASE)
+_CVSS_VECTOR = re.compile(r'CVSS:[0-9.]{1,4}/[A-Za-z0-9:/.]{1,180}')
+_INTERACTION_TEXT = {'protocol': 20, 'unique-id': 100, 'full-id': 255, 'q-type': 20, 'remote-address': 100, 'timestamp': 40}
+INTERACTION_LIMIT = 2048  # each of the callback's own raw request and response kept with an out-of-band finding
+
+
+def _port(value):
+    try:
+        port = int(value) if isinstance(value, (int, str)) and not isinstance(value, bool) else 0
+    except ValueError:
+        return None
+    return port if 1 <= port <= 65535 else None
+
+
+def _ip(value):
+    try:
+        return str(ipaddress.ip_address(value.strip())) if isinstance(value, str) else ''
+    except ValueError:
+        return ''
+
+
+def interaction_of(row, cuts=None):
+    """The out-of-band proof of a nuclei match (its ``interaction``: the call the target made back to the interactsh server), or ``None`` when the
+    match had none. Kept: the protocol (dns, http, smtp...), the ids of the callback, the DNS query type, the address the call came from, its time, and the
+    callback's own raw request and response, clipped and with credentials redacted."""
+    raw = row.get('interaction') if isinstance(row, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    for key, limit in _INTERACTION_TEXT.items():
+        value = raw.get(key)
+        if isinstance(value, str) and value.strip():
+            out[key.replace('-', '_')] = ''.join(c for c in value.strip() if c.isprintable())[:limit]
+    for key in ('raw-request', 'raw-response'):
+        value = _clipped(raw.get(key), INTERACTION_LIMIT, cuts if cuts is not None else Cuts(), 'evidence')
+        if value:
+            out[key.replace('-', '_')] = redact_evidence(value)
+    return out if out.get('protocol') else None
+
+
 def _cve_ids(value):
     values = value if isinstance(value, list) else [value]
     return sorted({v.upper() for v in values if isinstance(v, str) and _CVE_ID.fullmatch(v)})[:MAX_LIST_ITEMS]
@@ -504,6 +558,24 @@ def parse_nuclei_jsonl(text, evidence=True, cuts=None):
         cvss = _cvss(classification.get('cvss-score'))
         if cvss is not None:
             finding['cvss_score'] = cvss
+        cwe_ids = sorted({v.upper() for v in (classification.get('cwe-id') if isinstance(classification.get('cwe-id'), list) else [classification.get('cwe-id')])
+                          if isinstance(v, str) and _CWE_ID.fullmatch(v.strip())})[:MAX_LIST_ITEMS]
+        if cwe_ids:
+            finding['cwe_ids'] = cwe_ids
+        vector = classification.get('cvss-metrics')
+        if isinstance(vector, str) and _CVSS_VECTOR.fullmatch(vector.strip()):
+            finding['cvss_metrics'] = vector.strip()
+        metadata = info.get('metadata') if isinstance(info.get('metadata'), dict) else {}
+        if isinstance(metadata.get('verified'), bool):
+            finding['verified'] = metadata['verified']  # the template's authors confirmed it against a real vulnerable target
+        ip, port = _ip(row.get('ip')), _port(row.get('port'))
+        if ip:
+            finding['ip'] = ip
+        if port:
+            finding['port'] = port
+        interaction = interaction_of(row, cuts)
+        if interaction:
+            finding['interaction'] = interaction
         references = _strings(info.get('reference'), _LIMITS['reference'])
         if references:
             finding['references'] = references
@@ -518,6 +590,9 @@ def parse_nuclei_jsonl(text, evidence=True, cuts=None):
                 text_value = _clipped(row.get(key), EVIDENCE_LIMIT, cuts, 'evidence')
                 if text_value:
                     finding[key] = redact_evidence(text_value)
+            curl = _clipped(row.get('curl-command'), EVIDENCE_LIMIT, cuts, 'evidence')
+            if curl:
+                finding['curl_command'] = redact_curl(curl)
         size += len(json.dumps(finding))
         if size > MAX_FINDINGS_BYTES:
             logger.warning('nuclei findings passed %s bytes; the rest were dropped so the result fits the server\'s limit', MAX_FINDINGS_BYTES)
@@ -534,7 +609,7 @@ NUCLEI_CONNECTION_ERRORS = re.compile(r'connection refused|no such host|timeout|
                                       r'connection reset|could not resolve|dial tcp|no address|port closed or filtered', re.IGNORECASE)  # the last is nuclei 3.11's own wording for a host that is down or a port nothing answers on
 
 
-# Errors a template logs about itself, not about the host: with -ni (no interactsh) every template that needs it logs the first, and a network template with no
+# Errors a template logs about itself, not about the host: with no interactsh (-ni, or a server that cannot be reached) every template that needs it logs the first, and a network template with no
 # port logs the second. They say nothing of whether the host answered, so they are left out of the judgement of ``unreached_targets``.
 NUCLEI_TEMPLATE_PROBLEMS = re.compile(r'interactsh client not initialized|no port provided in network protocol request', re.IGNORECASE)
 

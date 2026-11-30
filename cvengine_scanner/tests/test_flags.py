@@ -16,13 +16,37 @@ class NucleiFlagTests(unittest.TestCase):
     def test_the_sentinel_run_keeps_the_raw_request_and_response(self):
         # what a Sentinel ran before the builders moved here, less -omit-raw: a finding keeps its request and response (clipped, credentials redacted by
         # parse_nuclei_jsonl) as the evidence a person can repeat (review M2). Every other flag is as it was.
-        self.assertEqual(flags.NUCLEI_FLAGS, ['-jsonl', '-silent', '-duc', '-ni', '-nc', '-rl', '150', '-c', '40', '-timeout', '10', '-retries', '1',
+        self.assertEqual(flags.NUCLEI_FLAGS, ['-jsonl', '-silent', '-duc', '-nc', '-rl', '150', '-c', '40', '-timeout', '10', '-retries', '1',
                                               '-etags', 'dos,default-login,bruteforce'])
         self.assertNotIn('-omit-raw', flags.NUCLEI_FLAGS)
 
     def test_the_server_run_is_unchanged(self):
-        self.assertEqual(flags.NUCLEI_BASE_FLAGS, ['-severity', 'info,low,medium,high,critical', '-jsonl', '-silent', '-duc', '-ni', '-nc', '-rl', '150',
+        self.assertEqual(flags.NUCLEI_BASE_FLAGS, ['-severity', 'info,low,medium,high,critical', '-jsonl', '-silent', '-duc', '-nc', '-rl', '150',
                                                    '-c', '40', '-timeout', '10', '-retries', '1', '-etags', 'dos,default-login,bruteforce'])
+
+    def test_out_of_band_templates_are_never_turned_off_by_the_shared_flags(self):
+        # audit N1: -ni made every OAST template (412 CVE, 141 kev among the approved set) unable to match; the interactsh choice is nuclei_oast_flags'
+        for argv in (flags.NUCLEI_FLAGS, flags.NUCLEI_BASE_FLAGS, flags.NUCLEI_TEMPLATE_FLAGS, flags.nuclei_web_flags(), flags.nuclei_flags(),
+                     flags.nuclei_service_flags(flags.nuclei_service_selection('ssh'))):
+            with self.subTest(argv=argv):
+                self.assertNotIn('-ni', argv)
+        self.assertIn('-ni', flags.NUCLEI_FIXTURE_FLAGS)  # the loopback fixture of a new template never calls out
+
+    def test_the_interactsh_setting(self):
+        self.assertEqual(flags.nuclei_oast_flags(), [])  # unset: nuclei's public pool
+        self.assertEqual(flags.nuclei_oast_flags('  '), [])
+        for off in ('off', 'OFF', 'none', '0', 'false'):
+            self.assertEqual(flags.nuclei_oast_flags(off), ['-ni'], off)
+        self.assertEqual(flags.nuclei_oast_flags('oast.example.com'), ['-iserver', 'oast.example.com'])
+        self.assertEqual(flags.nuclei_oast_flags('https://oast.example.com:8443', 'abc123'), ['-iserver', 'https://oast.example.com:8443', '-itoken', 'abc123'])
+        self.assertEqual(flags.nuclei_oast_flags('a.example,b.example'), ['-iserver', 'a.example,b.example'])
+        # an unusable setting turns OAST off: it never falls back to the public pool, and nothing that reads as a flag reaches nuclei
+        for server, token in (('-ni', ''), ('bad host', ''), ('ftp://x.example', ''), ('x.example', 'two words'), ('', 'token-without-server'),
+                              ('x.example;rm', ''), ('x.example', '-iserver')):
+            with self.subTest(server=server, token=token):
+                self.assertTrue(flags.nuclei_oast_problem(server, token))
+                self.assertEqual(flags.nuclei_oast_flags(server, token), ['-ni'])
+        self.assertEqual(flags.nuclei_oast_problem('off', ''), '')
 
     def test_credential_checks_come_back_only_when_asked_for(self):
         for build in (flags.nuclei_flags, flags.nuclei_web_flags):

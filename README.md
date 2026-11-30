@@ -341,6 +341,8 @@ container. "Not passed by compose" below means a value in `.env` has no effect; 
 | `CVENGINE_SENTINEL_PROFILE`                                                                                     | No               | unset                                                 | `full` or `light`. `light` never runs OpenVAS. Keep it in step with `COMPOSE_PROFILES`; `setup.sh` writes both.                                                                                   | daemon                                                                    |
 | `CVENGINE_SENTINEL_NETWORK`                                                                                     | No               | `external`                                            | `internal` lets this Sentinel scan private addresses and run `discover`. Anything else means external. A ceiling: cvENGINE can lower it to external, never raise it.                              | daemon                                                                    |
 | `CVENGINE_SENTINEL_DENY_RANGES`                                                                                | No               | none                                                  | Comma-separated CIDRs (a bare address is one host) this Sentinel never connects to, in every kind: a task whose target, or any address its name resolves to, is inside one is refused here with `refused:` in its error text, before anything is sent. Joins the ranges the task itself carries. A list with an entry that is not a network refuses every task until it is fixed. | daemon       |
+| `CVENGINE_INTERACTSH_SERVER` | No | unset: nuclei's public interactsh pool | Where nuclei's out-of-band (OAST) templates call back to: a host name or `https://host[:port]` of a self-hosted `interactsh-server`, several separated by commas, or `off` to turn those templates off (`-ni`). A value that is not a host name turns them off too, logged once, and never falls back to the public pool. See [Out-of-band checks](#out-of-band-checks). | daemon (`client/config.py`, `cvengine_scanner/flags.py` `nuclei_oast_flags`) |
+| `CVENGINE_INTERACTSH_TOKEN` | No | none | The token of a self-hosted interactsh server (`interactsh-server -token`). Needs `CVENGINE_INTERACTSH_SERVER`. Never logged or reported. | daemon (`client/config.py`) |
 | `CVENGINE_SENTINEL_DISABLE`                                                                                     | No               | none                                                  | Comma-separated kinds this Sentinel never runs (for example `openvas,wpscan`). Case-insensitive; an unknown entry is ignored and logged once. A veto: cvENGINE can add kinds, never remove these. | daemon                                                                    |
 | `CVENGINE_SENTINEL_PROBE_PROXY`                                                                                 | No               | none                                                  | One proxy URL, or several separated by commas (`http://`, `socks5://` or `socks5h://`, a login in the URL if needed), that the in-process probes (`http_probe`) go through, round robin. The probe still vets every address itself and asks the proxy only for that numeric address; a proxy that fails fails the request, never a direct one. Loopback, private and tailnet addresses (unless `CVENGINE_PROXY_PRIVATE=1`) and anything in `CVENGINE_PROXY_BYPASS` or `NO_PROXY` go direct. cvENGINE never sends a proxy. | daemon (`cvengine_scanner/probes/egress_proxy.py`)                        |
 | `CVENGINE_SENTINEL_MAX_CONCURRENT`                                                                              | No               | detected from the CPUs the container may use          | How many tasks run at once, OpenVAS not counted (see [Concurrency](#concurrency)). Capped at 10; a value that is not a number means 1.                                                            | daemon                                                                    |
@@ -408,6 +410,23 @@ connect to (a target, every address a name resolves to, a redirect hop), so nmap
 probes, screenshots and the rest all refuse it before a connection or a process; a task refused this way ends with an
 error text that starts `refused:` (the contract's outcomes are `done` and `error`). bbot is started with the list, and
 the ranges the task carries (`scope.deny_ranges`), in its blacklist, and what it reports is held to them again.
+
+### Out-of-band checks
+
+638 templates of nuclei-templates v10.5.3 (541 of them approved under the default policy, 424 CVE checks and 144 tagged
+`kev` among those) prove blind remote code execution, SSRF,
+XXE and Log4Shell class flaws only by getting the target to call back to an interactsh server. nuclei registers a random
+subdomain there, sends it in its payload, and the finding is raised only when the target's DNS, HTTP, SMTP or LDAP call
+arrives. That call is kept on the finding (`interaction`: protocol, ids, the calling address, the time and the raw
+request and response, clipped and with credentials redacted) as the proof that the flaw is real.
+
+By default nuclei uses ProjectDiscovery's public pool (oast.pro, oast.live, oast.site, oast.online, oast.fun, oast.me).
+It works without any setup; the pool sees the random subdomains and the calls the targets make to them. To keep those
+callbacks on a machine you run, start
+[interactsh-server](https://github.com/projectdiscovery/interactsh) on a domain whose NS records point at it, with
+`-token`, and set `CVENGINE_INTERACTSH_SERVER` (for example `https://oast.example.com`) and
+`CVENGINE_INTERACTSH_TOKEN` in `.env`. An internal Sentinel whose targets cannot reach the internet needs a server they
+can reach. `CVENGINE_INTERACTSH_SERVER=off` turns the out-of-band templates off.
 
 ### Host networking
 
