@@ -80,8 +80,9 @@ class Capturer:
         started = self.clock()
         total = float(self.settings.get('total_seconds') or TOTAL_SECONDS)
         nav_ms = int(self.settings.get('nav_timeout_ms') or NAV_TIMEOUT_MS)
-        result = {'key': target['key'], 'outcome': 'error', 'reason': '', 'final_url': '', 'status': None, 'title': '', 'path': ''}
+        result = {'key': target['key'], 'outcome': 'error', 'reason': '', 'final_url': '', 'status': None, 'title': '', 'path': '', 'scripts': []}
         context = page = None
+        scripts = result['scripts']  # the origin of every script the page asks for (a supply-chain inventory)
 
         def remaining():
             return max(1.0, total - (self.clock() - started))
@@ -90,6 +91,7 @@ class Capturer:
             page = context.new_page()
             page.on('dialog', lambda dialog: _quietly(dialog.dismiss))
             page.on('popup', lambda popup: _quietly(popup.close))
+            page.on('request', lambda request: _note_script(scripts, request))
             page.route('**/*', _only_web)
             try:
                 response = page.goto(target['url'], wait_until='domcontentloaded', timeout=int(min(nav_ms, remaining() * 1000)))
@@ -133,6 +135,17 @@ def _only_web(route):
         return route.abort('blockedbyclient')
     except Exception:  # noqa: BLE001 - when in doubt the request does not go out
         _quietly(lambda: route.abort('blockedbyclient'))
+
+
+def _note_script(scripts, request):
+    """Note the origin of a script request, asked for whether or not the proxy then lets it through: the page's intent is the inventory."""
+    try:
+        if len(scripts) < lib.MAX_SCRIPT_ORIGINS and request.resource_type == 'script':
+            origin = lib.script_origin(request.url)
+            if origin and origin not in scripts:
+                scripts.append(origin)
+    except Exception:  # noqa: BLE001 - the inventory never decides the outcome
+        pass
 
 
 def _quietly(call):

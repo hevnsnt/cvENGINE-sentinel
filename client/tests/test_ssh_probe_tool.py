@@ -43,8 +43,8 @@ class RunnerTests(unittest.TestCase):
             out = tools.run_ssh_probe(task(('93.184.215.14', 22)), badkeys_dir=empty)
         call = self.calls[0]
         out_path = call['argv'][call['argv'].index('-o') + 1]
-        self.assertEqual(call['argv'], ['sshamble', 'scan', '-p', '22', '--checks', 'badkeys-blocklist', '--timeout', '5', '-m', '4', '-o', out_path,
-                                        '-l', '/dev/null', '93.184.215.14'])
+        self.assertEqual(call['argv'], ['sshamble', 'scan', '-p', '22', '--checks', ssh_probe.CHECKS, '--timeout', '5', '-m', '4', '--one-session-only',
+                                        '--session-poke=', '-I', 'none', '-o', out_path, '-l', '/dev/null', '93.184.215.14'])
         self.assertEqual((call['timeout'], call['max_bytes']), (tools.SSH_PROBE_TIMEOUT, tools.SSH_PROBE_STDOUT))
         self.assertFalse(os.path.exists(out_path), 'the output file is temporary')
         self.assertEqual(out['touched'], ['93.184.215.14'])

@@ -663,7 +663,7 @@ RELEASED_CONTRACT_VERSIONS = {2, 11}
 RECORDED_SHAPES = {
     2: 'f48a943d8529aceccca63f5fcfbe1236bf9974e1c63ef6bf8739337b94d7ed39',
     11: 'c294eff971bfc91cab4b607546af20168f683ba5e8d6ff42531705506f6aedf0',
-    12: '5d78bc43248273b580fac43f97e72d36876f17d96932b1db2bff1f747d9f64b8',
+    12: '383c3e6a3e5a17b09ebc491c7c9a80bb8bee01b37286b9492b60ad72dd9cb624',  # the access summary, the nuclei kept fields, the bbot extras, the SSH bypass hits, the script origins and the OpenVAS host details
 }
 
 
@@ -989,7 +989,8 @@ if __name__ == '__main__':
 class ContractVersionTwelveTests(unittest.TestCase):
     """Version 12 adds no kind and no required field. A ``secrets_scan`` finding the validating pass confirmed active may carry ``access``, Kingfisher's
     access summary of the credential (``cvengine_scanner.secrets.access_summary``), sent only to a server that declared 12 or later
-    (``flags.ACCESS_SUMMARY_SINCE``), so the frozen v11 set still validates."""
+    (``flags.ACCESS_SUMMARY_SINCE``), so the frozen v11 set still validates. 12 also adds ``auth-bypass`` check hits
+    of ssh_probe, ``script_origins`` of a web_screenshot page and ``host_details`` of an openvas result."""
 
     def test_the_version_is_twelve_and_access_is_optional(self):
         from cvengine_scanner import flags
@@ -1007,6 +1008,23 @@ class ContractVersionTwelveTests(unittest.TestCase):
             wrong['findings'][0]['access'].update(bad)
             with self.subTest(bad=bad):
                 self.assertFalse(check.is_valid(wrong))
+
+    def test_the_version_is_twelve_and_no_kind_is_new(self):
+        self.assertEqual(contract.version(), 12)
+        self.assertNotIn(12, set(contract.load()['kind_since'].values()))
+
+    def test_the_new_fields_validate(self):
+        check = Draft202012Validator(contract.result_schema('ssh_probe'))
+        hit = {'check': 'auth-bypass', 'id': 'skip-auth', 'ref': '', 'proof': 'session opened by skip-auth'}
+        host = {'address': '192.0.2.1', 'port': 22, 'reached': True, 'observations': [], 'check_hits': [hit]}
+        self.assertTrue(check.is_valid({'outcome': 'done', 'hosts': [host], 'touched': [], 'refused': []}))
+        self.assertFalse(check.is_valid({'outcome': 'done', 'hosts': [{**host, 'check_hits': [{**hit, 'check': 'password-any'}]}], 'touched': [], 'refused': []}))
+        shot = Draft202012Validator(contract.result_schema('web_screenshot'))
+        sandbox = {'engaged': True}
+        self.assertTrue(shot.is_valid({'outcome': 'done', 'sandbox': sandbox, 'pages': [{'id': 'a', 'outcome': 'timeout', 'script_origins': ['https://cdn.example.net']}]}))
+        self.assertFalse(shot.is_valid({'outcome': 'done', 'sandbox': sandbox, 'pages': [{'id': 'a', 'outcome': 'timeout', 'script_origins': ['javascript:x']}]}))
+        ov = Draft202012Validator(contract.result_schema('openvas'))
+        self.assertTrue(ov.is_valid({'outcome': 'done', 'results': [], 'host_details': [{'address': '192.0.2.1', 'os_cpe': '', 'os': '', 'apps': [{'cpe': 'cpe:/a:x:y:1', 'location': '80/tcp'}]}]}))
 
 
 class NucleiKeptFieldsContractTests(unittest.TestCase):

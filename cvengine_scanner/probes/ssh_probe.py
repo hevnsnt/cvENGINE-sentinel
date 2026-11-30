@@ -1,8 +1,13 @@
 """Read-only inspection of an SSH service (the ``ssh_probe`` kind): what runZeroInc's sshamble reports about a server's own handshake.
 
-The Sentinel runs ``sshamble scan`` with exactly one check, ``badkeys-blocklist`` (host key inspection), and nothing that submits a credential or a
-key is ever wired (``check_argv`` below refuses every other command line). This module is the pure half: the allow-listed command line and the
-parser that turns the tool's JSON lines into the contract's observations. It reads nothing from the network.
+The Sentinel runs ``sshamble scan`` with a fixed list of checks (``CHECKS``): ``badkeys-blocklist`` (host key inspection) and the pre-authentication
+bypass checks (``BYPASS_CHECKS``), which prove that the server hands out a session without valid credentials. No credential, user list or key of the
+customer is ever wired (``check_argv`` below refuses every other command line). The bypass checks send only what sshamble itself generates: skipped
+or malformed authentication steps, random passwords and throwaway keys. When one of them opens a session, sshamble opens a shell, sends nothing
+(``--session-poke=`` is empty), reads what the server printed for about a second, and stops (``--one-session-only``, ``-I none``): the session is
+the proof, nothing is run on purpose. The RouterOS fd2 check runs its one read-only ``/system resource print`` and the CoreOS check its one probe
+command, as sshamble defines them. This module is the pure half: the allow-listed command line and the parser that turns the tool's JSON lines into
+the contract's observations. It reads nothing from the network.
 
 Rules the parser keeps:
 
@@ -19,8 +24,31 @@ import json
 import re
 
 SSHAMBLE_VERSION = '0.5.1'  # the release the Dockerfile pins (a test holds them together)
-CHECKS = 'badkeys-blocklist'  # the one check ever passed to --checks
 CHECK_HIT_ID = 'badkeys-blocklist'
+BYPASS_HIT_ID = 'auth-bypass'  # the contract's check name of a pre-authentication bypass hit
+BYPASS_CLEAR_ID = 'ssh_auth_bypass_clear'  # the verified observation that every bypass check ran and none opened a session
+# sshamble's "bypass" category (a session without authentication, or after a refused or malformed one) and the vuln checks that need no credential
+# of the customer: the RouterOS pre-auth rekey (CVE-2026-67279) and fd2 login injection (CVE-2026-86060), sshhole (musl sshd accepting any long
+# password for a locked account) and the CoreOS PAM permit (CVE-2016-4455). Left out: the userenum timing checks (thousands of attempts), password
+# and keyboard "any" checks (honeypots accept any password, so they prove nothing about a real server), the RouterOS pubkey check (it needs the
+# victim's key) and every check that runs inside a session (env, forwarding).
+BYPASS_CHECKS = ('skip-ssh-userauth', 'skip-auth', 'skip-auth-none', 'skip-auth-pubkeyany', 'skip-auth-success', 'skip-auth-method-empty',
+                 'skip-auth-method-null')
+VULN_CHECKS = ('vuln-mikrotik-preauth-rekey', 'vuln-mikrotik-fd2-inject', 'vuln-sshhole', 'vuln-coreos-pam-permit')
+CHECKS = ','.join(('badkeys-blocklist', *BYPASS_CHECKS, *VULN_CHECKS))  # the one --checks value ever passed
+BYPASS_TITLES = {
+    'skip-ssh-userauth': 'SSH server opens a session without the ssh-userauth service request',
+    'skip-auth': 'SSH server opens a session without any authentication',
+    'skip-auth-none': 'SSH server opens a session after a refused "none" authentication',
+    'skip-auth-pubkeyany': 'SSH server opens a session after an unsigned public key offer',
+    'skip-auth-success': 'SSH server opens a session after the client claims authentication succeeded',
+    'skip-auth-method-empty': 'SSH server opens a session for an empty authentication method',
+    'skip-auth-method-null': 'SSH server opens a session for a NULL authentication method',
+    'vuln-mikrotik-preauth-rekey': 'RouterOS SSH opens a session before authentication after a rekey (CVE-2026-67279)',
+    'vuln-mikrotik-fd2-inject': 'RouterOS SSH gives an unauthenticated admin console (CVE-2026-86060)',
+    'vuln-sshhole': 'SSH server accepts any long password for a locked account (sshhole)',
+    'vuln-coreos-pam-permit': 'SSH server accepts any password for a CoreOS system account (CVE-2016-4455)',
+}
 
 MAX_TARGETS = 25
 MAX_OUTPUT_BYTES = 256 * 1024  # of the tool's output file for one target; more is not read
@@ -35,15 +63,17 @@ TITLE_LEN = 200
 ERROR_LEN = 200
 BANNER_LEN = 200
 
-# the only command line there is: ``sshamble scan -p <port> --checks badkeys-blocklist --timeout 5 -m 4 -o <out> -l /dev/null <address>``
+# the only command line there is: ``sshamble scan -p <port> --checks <CHECKS> --timeout 5 -m 4 --one-session-only --session-poke= -I none
+# -o <out> -l /dev/null <address>``
 CONNECT_TIMEOUT = 5
 MAX_CONNECTIONS = 4
 LOG_SINK = '/dev/null'
 
-# Flags that submit a credential, a key or a guess, take a target or settings from a file, or open a session. None is ever in an argv; the list
-# is what the argv test proves, ``check_argv`` itself accepts only the one fixed shape.
+SESSION_FLAGS = ('--one-session-only', '--session-poke=', '-I', 'none')  # stop at the first session, type nothing into it, never interact
+# Flags that submit a credential or key of anyone's choosing, take a target or settings from a file, or interact with a session. None is ever in an
+# argv; the list is what the argv test proves, ``check_argv`` itself accepts only the one fixed shape.
 FORBIDDEN_FLAGS = ('-u', '--users', '--password', '--password-file', '--private-key', '--private-key-passphrase', '--pubkey-hunt-file',
-                   '--pubkey-hunt-conn-limit', '--mikrotik-pubkey', '-I', '--interact', '--interact-auto', '-i', '--input-targets', '--config',
+                   '--pubkey-hunt-conn-limit', '--mikrotik-pubkey', '--interact', '--interact-auto', '-i', '--input-targets', '--config',
                    '--categories', '--userenum-test-count', '--userenum-max-per-session-count', '--pubkey-bulk-limit', '--client-version')
 
 
@@ -54,23 +84,24 @@ class ArgvError(ValueError):
 def build_argv(binary, address, port, out_path, checks=CHECKS):
     """The command line for one target. ``checks`` is a parameter only so that a caller cannot widen it: anything but ``CHECKS`` is refused."""
     if checks != CHECKS:
-        raise ArgvError(f'only the {CHECKS} check is ever run')
+        raise ArgvError(f'only the checks {CHECKS} are ever run')
     return check_argv([binary, 'scan', '-p', str(port), '--checks', CHECKS, '--timeout', str(CONNECT_TIMEOUT), '-m', str(MAX_CONNECTIONS),
-                       '-o', out_path, '-l', LOG_SINK, address])
+                       *SESSION_FLAGS, '-o', out_path, '-l', LOG_SINK, address])
 
 
 def check_argv(argv):
-    """Refuse every command line that is not exactly ``scan -p <port> --checks badkeys-blocklist --timeout 5 -m 4 -o <file> -l /dev/null <address>``.
-    The shape is fixed, so no flag that carries a credential, a key, a user list or a session can be added by a caller."""
+    """Refuse every command line that is not exactly ``scan -p <port> --checks <CHECKS> --timeout 5 -m 4 --one-session-only --session-poke= -I none
+    -o <file> -l /dev/null <address>``. The shape is fixed, so no flag that carries a credential, a key, a user list or an interactive session can be
+    added by a caller."""
     words = [str(a) for a in argv]
-    if len(words) != 15 or words[1] != 'scan':
+    if len(words) != 19 or words[1] != 'scan':
         raise ArgvError('only "sshamble scan" with its fixed arguments is ever run')
-    expect = {2: '-p', 4: '--checks', 5: CHECKS, 6: '--timeout', 7: str(CONNECT_TIMEOUT), 8: '-m', 9: str(MAX_CONNECTIONS), 10: '-o',
-              12: '-l', 13: LOG_SINK}
+    expect = {2: '-p', 4: '--checks', 5: CHECKS, 6: '--timeout', 7: str(CONNECT_TIMEOUT), 8: '-m', 9: str(MAX_CONNECTIONS),
+              10: SESSION_FLAGS[0], 11: SESSION_FLAGS[1], 12: SESSION_FLAGS[2], 13: SESSION_FLAGS[3], 14: '-o', 16: '-l', 17: LOG_SINK}
     for index, word in expect.items():
         if words[index] != word:
             raise ArgvError(f'refused: unexpected argument {words[index][:40]!r}')
-    port, out, address = words[3], words[11], words[14]
+    port, out, address = words[3], words[15], words[18]
     if not re.fullmatch(r'[0-9]{1,5}', port) or not 0 < int(port) < 65536:
         raise ArgvError('refused: not a port')
     for value in (out, address):
@@ -259,6 +290,28 @@ def _check_hits(vulns):
     return hits
 
 
+def bypass_hits(record):
+    """The pre-authentication bypass hits of the line: the check that opened a session (``sessionMethod``, one of ``BYPASS_CHECKS``) with what the
+    server printed in it, and each ``vulns`` entry of a ``VULN_CHECKS`` check. A hit is the server's own behaviour (a session it opened, or the
+    check's proof), never inferred from the banner."""
+    hits = []
+    method = record.get('sessionMethod')
+    if isinstance(method, str) and method in BYPASS_CHECKS:
+        output = record.get('sessionOutput') if isinstance(record.get('sessionOutput'), str) else ''
+        user = record.get('sessionUser') if isinstance(record.get('sessionUser'), str) else (record.get('user') if isinstance(record.get('user'), str) else '')
+        proof = f'session opened by {method}' + (f' as {clip(user, 40)}' if user else '') + (f'; the server printed: {output}' if output else '; the shell printed nothing')
+        hits.append({'check': BYPASS_HIT_ID, 'id': method, 'ref': 'https://github.com/runZeroInc/sshamble', 'proof': clip(proof, 300)})
+    for item in record.get('vulns') if isinstance(record.get('vulns'), list) else []:
+        if len(hits) >= MAX_CHECK_HITS:
+            break
+        if not isinstance(item, dict) or item.get('id') not in VULN_CHECKS:
+            continue
+        ref = item.get('ref') if isinstance(item.get('ref'), str) else (item.get('url') if isinstance(item.get('url'), str) else '')
+        hits.append({'check': BYPASS_HIT_ID, 'id': item['id'], 'ref': clip(ref, 200),
+                     'proof': clip(item.get('proof') if isinstance(item.get('proof'), str) else '', 300)})
+    return hits
+
+
 def data_age(hours):
     """The sentence that makes the blocklist's age visible in a result."""
     if isinstance(hours, int) and not isinstance(hours, bool) and hours >= 0:
@@ -315,6 +368,11 @@ def parse_host(address, port, text, badkeys_checked, badkeys_age_hours=None, fea
     if extension:
         observations.append(extension)
 
+    bypass = bypass_hits(record)
+    bypass_verdict = [  # right after the banner, so the cap on observations never cuts a bypass
+        _obs('ssh_auth_bypass', BYPASS_TITLES.get(hit['id'], 'SSH authentication bypass'), 4, f"{hit['id']}: {hit['proof']}", True) for hit in bypass
+    ] or [_obs(BYPASS_CLEAR_ID, 'No pre-authentication bypass opened a session', 0, 'checks run: ' + ', '.join((*BYPASS_CHECKS, *VULN_CHECKS)), True)]
+    observations[1:1] = bypass_verdict
     hits = _check_hits(record.get('vulns')) if badkeys_checked else []
     if not badkeys_checked:
         observations.append(not_checked_observation())
@@ -323,4 +381,4 @@ def parse_host(address, port, text, badkeys_checked, badkeys_age_hours=None, fea
             observations.append(_obs('badkeys_blocklist_hit', 'SSH host key is on the badkeys compromised-key blocklist', 4, f"{hit['id']} {hit['proof']}", True))
     elif isinstance(record.get('hostkeys'), dict) and record['hostkeys']:
         observations.append(_obs('badkeys_blocklist_clear', 'Host keys are not on the badkeys blocklist', 0, 'checked against the blocklist data on this Sentinel; ' + data_age(badkeys_age_hours), True))
-    return host_entry(address, port, True, observations, hits)
+    return host_entry(address, port, True, observations, [*bypass, *hits])

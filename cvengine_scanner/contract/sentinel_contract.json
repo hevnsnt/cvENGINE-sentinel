@@ -2084,6 +2084,60 @@
               },
               "partial": {
                 "type": "boolean"
+              },
+              "host_details": {
+                "type": "array",
+                "maxItems": 64,
+                "description": "the OS and application CPEs gvmd's detection recorded in the report's Host Details, per scanned host: a second software inventory",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "address",
+                    "os_cpe",
+                    "os",
+                    "apps"
+                  ],
+                  "properties": {
+                    "address": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "os_cpe": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "os": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "apps": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "cpe",
+                          "location"
+                        ],
+                        "properties": {
+                          "cpe": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^cpe:"
+                          },
+                          "location": {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -5727,6 +5781,17 @@
                       "contentEncoding": "base64",
                       "contentMediaType": "image/png",
                       "description": "the page as a PNG of at most 2 MiB and 4096 pixels a side; only with outcome ok. The server checks the signature, the sides and the size, and that it shows something"
+                    },
+                    "script_origins": {
+                      "type": "array",
+                      "maxItems": 60,
+                      "description": "the scheme://host[:port] of every script the page asked for, first and third party, sorted: a supply-chain inventory",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300,
+                        "pattern": "^https?://"
+                      }
                     }
                   }
                 }
@@ -5897,7 +5962,8 @@
                         "properties": {
                           "check": {
                             "enum": [
-                              "badkeys-blocklist"
+                              "badkeys-blocklist",
+                              "auth-bypass"
                             ]
                           },
                           "id": {

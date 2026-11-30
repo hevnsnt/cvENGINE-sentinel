@@ -22,7 +22,7 @@ OUT=${GREENBONE_RECORD_FILE:-greenbone-images.json}
 command -v docker >/dev/null 2>&1 || exit 0
 # the images of the services this stack runs (the openvas profile adds the Greenbone ones); every Greenbone reference once
 IMAGES=$(docker compose config --images 2>/dev/null) || exit 0
-REFS=$(printf '%s\n' "$IMAGES" | grep "^$REGISTRY/" | sort -u)
+REFS=$(printf '%s\n' "$IMAGES" | grep -E "^($REGISTRY|ghcr\.io/greenbone)/" | sort -u)  # the version-pinned programs come from ghcr.io/greenbone
 
 # a JSON string from any text: backslashes and double quotes escaped, control characters dropped
 js() { printf '"%s"' "$(printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')"; }

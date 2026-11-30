@@ -1,10 +1,10 @@
 name: OpenVAS integration
 
-# Brings up Greenbone's current gvmd (its `stable` tag) and runs the Sentinel's login bootstrap and readiness check against it, because a mock cannot catch gvmd
+# Brings up the gvmd release docker-compose.yml pins and runs the Sentinel's login bootstrap and readiness check against it, because a mock cannot catch gvmd
 # refusing a request python-gvm builds (the default user changing its own password answered "Failed to find user", 404, and shipped untested).
 # It does NOT run a scan: a scan needs the vulnerability-test feeds, which take hours and tens of GB to sync; see README.md, "Testing OpenVAS".
-# Runs when the OpenVAS client, the compose file, the image or the pinned python-gvm change, daily (Greenbone moves `stable` to each new
-# release, and a Sentinel follows it: the daily run proves the current release still works with this client), and on demand.
+# Runs when the OpenVAS client, the compose file, the image or the pinned python-gvm change, daily (ospd-openvas and gpg-data still follow
+# Greenbone's `stable`, and the daily run proves every tag still exists and the stack still works with this client), and on demand.
 on:
   pull_request:
     paths:

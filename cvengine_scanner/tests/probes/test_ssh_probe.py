@@ -181,11 +181,21 @@ class ArgvTests(unittest.TestCase):
         return ssh_probe.build_argv('sshamble', kw.get('address', ADDRESS), kw.get('port', 22), '/tmp/out.jsonl')
 
     def test_the_command_line_is_the_one_in_the_notes(self):
-        self.assertEqual(self.argv(), ['sshamble', 'scan', '-p', '22', '--checks', 'badkeys-blocklist', '--timeout', '5', '-m', '4', '-o', '/tmp/out.jsonl',
-                                       '-l', '/dev/null', ADDRESS])
+        self.assertEqual(self.argv(), ['sshamble', 'scan', '-p', '22', '--checks', ssh_probe.CHECKS, '--timeout', '5', '-m', '4', '--one-session-only',
+                                       '--session-poke=', '-I', 'none', '-o', '/tmp/out.jsonl', '-l', '/dev/null', ADDRESS])
+
+    def test_the_checks_are_the_host_key_check_and_the_pre_auth_bypass_checks_only(self):
+        names = ssh_probe.CHECKS.split(',')
+        self.assertEqual(names[0], 'badkeys-blocklist')
+        self.assertEqual(set(names[1:]), set(ssh_probe.BYPASS_CHECKS) | set(ssh_probe.VULN_CHECKS))
+        for name in names:  # nothing that guesses users or passwords at length, or runs inside a session
+            self.assertFalse(name.startswith(('userenum', 'password-', 'keyboard-', 'pubkey-', 'gssapi')), name)
+            self.assertNotIn(name, ('vuln-exec-skip-auth', 'vuln-exec-skip-userauth', 'vuln-tcp-forward', 'vuln-gogs-env', 'vuln-softserve-env',
+                                    'vuln-generic-env', 'vuln-ruckus-password-escape', 'vuln-mikrotik-pubkey-bypass'))
+        self.assertEqual(set(ssh_probe.BYPASS_TITLES), set(names[1:]))
 
     def test_any_other_checks_value_is_refused(self):
-        for checks in ('', 'badkeys-blocklist,vuln-sshhole', 'all', 'userenum', None, ['badkeys-blocklist']):
+        for checks in ('', 'badkeys-blocklist', 'badkeys-blocklist,vuln-sshhole', 'all', 'userenum', None, ['badkeys-blocklist'], ssh_probe.CHECKS + ',password-any'):
             with self.subTest(checks=checks), self.assertRaises(ssh_probe.ArgvError):
                 ssh_probe.build_argv('sshamble', ADDRESS, 22, '/tmp/o', checks=checks)
 
@@ -199,7 +209,7 @@ class ArgvTests(unittest.TestCase):
                     with self.subTest(flag=flag, extra=extra, position=position), self.assertRaises(ssh_probe.ArgvError):
                         ssh_probe.check_argv(argv)
         # nor in place of an argument, nor as the address, port or output file
-        for bad in (['sshamble', 'scan', '-p', '22', '--checks', 'badkeys-blocklist', '--timeout', '5', '-m', '4', '-o', '/tmp/o', '-l', '/dev/null', '--password'],
+        for bad in (base[:-1] + ['--password'], [a if a != 'none' else 'first' for a in base], [a for a in base if a != '--one-session-only'] + ['x'],
                     ['sshamble', 'analyze'] + base[2:], ['sshamble', 'badkeys-update'] + base[2:]):
             with self.assertRaises(ssh_probe.ArgvError):
                 ssh_probe.check_argv(bad)
@@ -236,3 +246,47 @@ class FixtureTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BypassTests(unittest.TestCase):
+    """The pre-authentication bypass checks: a session the server opened, or a vuln check's proof, is a hit; nothing else is."""
+
+    def record(self, **extra):
+        doc = json.loads(SAMPLE.splitlines()[0])
+        doc.update(extra)
+        return json.dumps(doc)
+
+    def test_a_session_opened_by_a_bypass_check_is_a_critical_hit_with_the_shell_output_as_proof(self):
+        entry = ssh_probe.parse_host(ADDRESS, PORT, self.record(sessionMethod='skip-auth-none', sessionOutput='# ', sessionUser='root'), True)
+        hit = [h for h in entry['check_hits'] if h['check'] == ssh_probe.BYPASS_HIT_ID]
+        self.assertEqual([h['id'] for h in hit], ['skip-auth-none'])
+        self.assertIn('session opened by skip-auth-none as root', hit[0]['proof'])
+        self.assertIn('# ', hit[0]['proof'])
+        obs = [o for o in entry['observations'] if o['id'] == 'ssh_auth_bypass']
+        self.assertEqual((obs[0]['severity'], obs[0]['verified']), (4, True))
+        self.assertEqual(entry['observations'][1]['id'], 'ssh_auth_bypass', 'right after the banner, never cut by the cap')
+        self.assertEqual(valid([entry]), [])
+
+    def test_a_vuln_check_proof_is_a_hit_and_other_vuln_ids_are_not(self):
+        vulns = [{'id': 'vuln-mikrotik-preauth-rekey', 'proof': 'channel opened before auth', 'ref': 'CVE-2026-67279'},
+                 {'id': 'vuln-tcp-forward', 'proof': 'x'}, {'id': 'userenum-none-timing', 'proof': 'y'}, 'junk']
+        entry = ssh_probe.parse_host(ADDRESS, PORT, self.record(vulns=vulns), True)
+        self.assertEqual([(h['check'], h['id']) for h in entry['check_hits']], [('auth-bypass', 'vuln-mikrotik-preauth-rekey')])
+        self.assertEqual(valid([entry]), [])
+
+    def test_a_session_method_that_is_not_a_bypass_check_is_not_a_hit(self):
+        for method in ('password-user', 'pubkey-user', 'none', '', 7):
+            entry = ssh_probe.parse_host(ADDRESS, PORT, self.record(sessionMethod=method, sessionOutput='$ '), True)
+            with self.subTest(method=method):
+                self.assertFalse([h for h in entry['check_hits'] if h['check'] == 'auth-bypass'])
+                self.assertNotIn('ssh_auth_bypass', by_id(entry))
+
+    def test_the_clean_sample_has_no_bypass_and_says_the_checks_ran(self):
+        entry = ssh_probe.parse_host(ADDRESS, PORT, SAMPLE, True)
+        self.assertNotIn('ssh_auth_bypass', by_id(entry))
+        self.assertTrue(by_id(entry)[ssh_probe.BYPASS_CLEAR_ID]['verified'])
+        self.assertFalse([h for h in entry['check_hits'] if h['check'] == 'auth-bypass'])
+
+    def test_the_bypass_hit_is_kept_even_when_the_blocklist_data_is_missing(self):
+        entry = ssh_probe.parse_host(ADDRESS, PORT, self.record(sessionMethod='skip-auth'), False)
+        self.assertEqual([h['id'] for h in entry['check_hits']], ['skip-auth'])

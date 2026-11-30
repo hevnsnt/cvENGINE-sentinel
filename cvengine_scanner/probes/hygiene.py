@@ -259,9 +259,20 @@ def evaluate_dkim(domain, found, has_mx):
     return findings
 
 
+_CAA_PROPERTY = re.compile(r'^\s*\d+\s+(issue|issuewild)\s+"?([^";\s]*)', re.I)
+
+
 def evaluate_caa(domain, caa_records):
+    """``caa_missing`` when the domain has no CAA record. With records, one ``caa_policy`` item: not a finding but the policy itself (the
+    authorities its ``issue`` and ``issuewild`` properties allow), which cvENGINE compares with the issuers in the certificate transparency logs."""
     if caa_records:
-        return []
+        policy = {'issue': [], 'issuewild': [], 'records': [str(r)[:200] for r in caa_records[:20]]}
+        for raw in caa_records:
+            found = _CAA_PROPERTY.match(str(raw))
+            if found:
+                policy[found.group(1).lower()].append(found.group(2).strip().lower()[:120])
+        return [Finding('caa_policy', INFO, 'CAA policy', 'The certificate authorities the CAA records allow: '
+                        + (', '.join(policy['issue']) or 'none'), domain, policy)]
     return [Finding('caa_missing', INFO, 'No CAA record', 'A CAA record limits which certificate authorities may issue for this domain.', domain)]
 
 

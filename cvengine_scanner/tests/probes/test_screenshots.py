@@ -139,6 +139,18 @@ class PictureTests(unittest.TestCase):
         self.assertIsNone(lib.page_result('1', 'ok', status=1000)['status'])
         self.assertEqual(len(lib.page_result('1', 'error', reason='x' * 999)['reason']), 300)
 
+    def test_script_origins_are_the_distinct_http_origins_sorted_and_bounded(self):
+        urls = ['https://cdn.polyfill.io/v3/polyfill.min.js?x=1', 'https://CDN.polyfill.io/other.js', 'http://a.example:8080/x.js',
+                'https://a.example:443/y.js', 'data:text/javascript,1', 'blob:https://a.example/1', 'javascript:alert(1)', '', None,
+                'https://[2001:db8::1]:8443/z.js']
+        self.assertEqual(lib.script_origins(urls), ['http://a.example:8080', 'https://[2001:db8::1]:8443', 'https://a.example', 'https://cdn.polyfill.io'])
+        many = [f'https://h{i}.example/a.js' for i in range(200)]
+        self.assertEqual(len(lib.script_origins(many)), lib.MAX_SCRIPT_ORIGINS)
+        page = lib.page_result('1', 'timeout', scripts=urls)
+        self.assertEqual(page['script_origins'][-1], 'https://cdn.polyfill.io')  # kept whatever the picture's outcome
+        self.assertNotIn('script_origins', lib.page_result('1', 'ok'))
+        self.assertNotIn('script_origins', lib.page_result('1', 'ok', scripts='https://x.example/a.js'))
+
     def test_the_fixture_result_is_what_page_result_writes(self):
         fixture = json.loads((contract.FIXTURES / 'results' / 'web_screenshot.json').read_text())
         for page in fixture['pages']:

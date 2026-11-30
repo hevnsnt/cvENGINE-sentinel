@@ -37,7 +37,7 @@ from cvengine_scanner.flags import (DISCOVER_FLAGS, KERNEL_MARKERS, MAX_DISCOVER
                                     nmap_pass_flags, task_seconds,
                                     NMAP_VERIFY_FLAGS, NSE_SCRIPT_TIMEOUT, NSE_SCRIPTS, NUCLEI_FIXTURE_FLAGS, NUCLEI_FLAGS, NUCLEI_TEMPLATE_FLAGS,
                                     NUCLEI_VALIDATE_FLAGS, PATH_PROBE_ODD, PATH_PROBE_PLAIN, TESTSSL_FLAGS, UDP_NSE_SCRIPTS, UDP_PORTS, WAFW00F_TIMEOUT,
-                                    WPSCAN_ARGS, WPSCAN_THOROUGH_ARGS, host_of, thorough_timeout, udp_nmap_flags, wafw00f_flags)
+                                    WPSCAN_ARGS, WPSCAN_QUICK_TIMEOUT, WPSCAN_THOROUGH_ARGS, host_of, thorough_timeout, udp_nmap_flags, wafw00f_flags)
 from cvengine_scanner.parsers import (MAX_FINDINGS, MAX_FINDINGS_BYTES, MAX_LIST_ITEMS, Cuts, ToolOutputError, parse_discover_xml,  # noqa: F401
                                       nmap_scanned_total, parse_naabu_output, parse_nmap_xml, parse_nuclei_errors, parse_nuclei_jsonl, parse_port_reasons, parse_testssl_report,
                                       testssl_result, unreached_targets,
@@ -1320,7 +1320,13 @@ def wpscan_args_for(args, token):
     out = list(args)
     if '--enumerate' in out and out.index('--enumerate') + 1 < len(out):
         i = out.index('--enumerate') + 1
-        out[i] = ','.join({'vp': 'p', 'vt': 't'}.get(part, part) for part in out[i].split(','))
+        parts = out[i].split(',')
+        out[i] = ','.join({'vp': 'p', 'vt': 't'}.get(part, part) for part in parts)
+        # mixed detection of vp asks for the vulnerable slugs only; mixed detection of p would ask for every plugin WPScan knows, so the swapped
+        # kinds go back to passive detection
+        for kind, flag in (('vp', '--plugins-detection'), ('vt', '--themes-detection')):
+            if kind in parts and flag in out and out.index(flag) + 1 < len(out):
+                out[out.index(flag) + 1] = 'passive'
     return out
 
 
@@ -1376,7 +1382,7 @@ def _wpscan_following(url, token, timeout, register, args):
     return outcome
 
 
-def run_wpscan(url, token='', timeout=900, register=None):
+def run_wpscan(url, token='', timeout=WPSCAN_QUICK_TIMEOUT, register=None):
     """Run the quick pass of WPScan on one site and return its raw outcome: ``{'report', 'returncode', 'stderr_tail'}``, exactly what
     ``cveFeed.wpscan_scan._classify`` already reads from a local run: the one function, local or dispatched, that
     turns a wpscan process's outcome into a report or a classified failure. The API token travels in the environment,
@@ -2263,7 +2269,7 @@ SSHAMBLE_BIN = os.environ.get('CVENGINE_SSHAMBLE_BIN', 'sshamble')
 # The directory the badkeys blocklist lives in (client/badkeys.py refreshes it with ``sshamble badkeys-update``; the tool's files are badkeysdata.json,
 # blocklist.dat and lookup.txt). Optional: without data the check does nothing and the result says "not checked".
 BADKEYS_DIR = os.environ.get('CVENGINE_BADKEYS_DIR', '/var/lib/cvengine-sentinel/badkeys')
-SSH_PROBE_TIMEOUT = 30  # seconds for one target (the tool's own connect timeout is 5)
+SSH_PROBE_TIMEOUT = 75  # seconds for one target: the host key check and the bypass checks, about 20 s on a clean OpenSSH (connect timeout 5)
 SSH_PROBE_STDOUT = 4096  # bytes of the tool's stdout kept: it writes its result to the file, and logs nowhere
 
 
