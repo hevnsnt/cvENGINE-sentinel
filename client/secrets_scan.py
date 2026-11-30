@@ -10,9 +10,9 @@ a short gap between requests. It only reads:
 * the ``sourceMappingURL`` of a script read here, on the script's own origin;
 
 and only text (or a source map), within the task's caps per script, per map and in total. Kingfisher then runs twice at most: detection, with
-``--no-validate`` and every proxy pointing at a closed local port; and, only when the task says ``validate`` (the built-in scanner of a project that
-opted in) and this Kingfisher is the version the server's allow-list was reviewed against, a second pass over the same files with the allow-listed
-rules. The bodies live in a temporary directory that is removed when the task ends, however it ends; the values go back over the authenticated
+``--no-validate`` and every proxy pointing at a closed local port; and, only when the task says ``validate`` (the built-in scanner) and this Kingfisher is the version the server's allow-list was reviewed against, a
+second pass over the same files with the allow-listed rules, which also maps each credential validated active (``--blast-radius``) for a server
+that reads the access summary. The bodies live in a temporary directory that is removed when the task ends, however it ends; the values go back over the authenticated
 channel and are never logged.
 """
 import http.client
@@ -26,11 +26,11 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from cvengine_scanner import printers
+from cvengine_scanner import flags, printers
 from cvengine_scanner import secrets as kf
 from cvengine_scanner.parsers import Cuts
 
-from . import scope, tools
+from . import config, scope, tools
 
 logger = logging.getLogger('sentinel.secrets')
 
@@ -267,9 +267,12 @@ def run(target, register=None, rules=None, fetcher=fetch, resolver=None, sleep=t
             if target.get('validate') is True and findings:
                 if version and version == target.get('validate_kingfisher'):
                     checked = os.path.join(work, 'validate.json')
-                    _kingfisher(kf.validation_argv(tools.KINGFISHER_BIN, reader.dir, checked, target.get('validate_rules') or []), register,
-                                env=kf.env_for_validation(os.environ))
+                    access = config.server_contract() >= flags.ACCESS_SUMMARY_SINCE  # an older server's result check refuses ``access``
+                    _kingfisher(kf.validation_argv(tools.KINGFISHER_BIN, reader.dir, checked, target.get('validate_rules') or [], access=access),
+                                register, env=kf.env_for_validation(os.environ))
                     validated, _ = _report(checked, reader.manifest, keep_validation=True)
+                    if not access:
+                        validated = [{k: v for k, v in f.items() if k != 'access'} for f in validated]
                     findings = kf.merge_validation(findings, validated)
                     stats['validated'] = True
                 else:

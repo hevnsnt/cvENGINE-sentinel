@@ -144,6 +144,9 @@ NUCLEI_DETECTION_MAX_PORTS = 3
 # reason that starts with ``NUCLEI_REFUSED_PREFIX``, instead of failing the whole task: the server resolves no target name itself. The server sends such work
 # only to a Sentinel that declared ``TEMPLATE_INDEX_SINCE`` or later.
 TEMPLATE_INDEX_SINCE = 11
+# A secrets_scan validating pass maps each credential its provider confirmed active (Kingfisher ``--blast-radius``) and sends the summary as the
+# finding's ``access``, only to a server whose contract is ``ACCESS_SUMMARY_SINCE`` or later: an older server's result check refuses the field.
+ACCESS_SUMMARY_SINCE = 12
 TEMPLATE_INDEX_SOURCE = 'index'
 NUCLEI_REFUSED_PREFIX = 'refused by scope: '
 
