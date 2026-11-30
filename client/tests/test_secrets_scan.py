@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from client import config, daemon, scope, secrets_scan, tools
-from cvengine_scanner import contract
+from cvengine_scanner import contract, flags
 from cvengine_scanner import secrets as kf
 
 NAMES = {'www.example.test': ['93.184.215.14'], 'inside.example.test': ['10.0.0.5']}
@@ -76,7 +76,7 @@ class ArgvTests(unittest.TestCase):
         """Kingfisher 2.20.0 can grant internal addresses per rule (a rule's own allow_internal_ips with --enable-rule-internal-ips, or
         --enable-internal-ips-for by rule ID) and read either grant from a kingfisher.yaml (--config): every pass refuses all of them."""
         detect = kf.scan_argv('kingfisher', '/w/in', '/w/out.json')
-        validate = kf.validation_argv('kingfisher', '/w/in', '/w/out.json', ['betterleaks.github-pat'])
+        validate = kf.scan_argv('kingfisher', '/w/in', '/w/out.json', rules_path='/w/c.yml', validate=True, access=True)
         for argv, validating in ((detect, False), (validate, True)):
             for extra in (['--enable-rule-internal-ips'], ['--enable-internal-ips-for', 'betterleaks.*'], ['--enable-internal-ips-for=*'],
                           ['--allow-internal-ips'], ['--ignore-certs'], ['--config', '/w/kingfisher.yaml'], ['--config=/w/kingfisher.yaml']):
@@ -84,13 +84,23 @@ class ArgvTests(unittest.TestCase):
                     kf.check_argv(argv + extra, validating=validating)
             self.assertEqual(kf.check_argv(argv, validating=validating), argv)
 
-    def test_validation_takes_listed_rules_only_and_never_a_custom_one(self):
-        argv = kf.validation_argv('kingfisher', 'in', 'out', ['betterleaks.github-pat', 'custom.mine', 'Bad Rule'])
-        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == '--rule'], ['betterleaks.github-pat'])
+    def test_a_validating_pass_validates_paces_and_maps_and_a_detection_pass_does_neither(self):
+        argv = kf.scan_argv('kingfisher', 'in', 'out', rules_path='c.yml', validate=True, access=True)
         self.assertNotIn('--no-validate', argv)
         self.assertEqual(argv[argv.index('--tls-mode') + 1], 'strict')
+        self.assertEqual(argv[argv.index('--validation-rps') + 1], '1')
+        self.assertEqual(argv[argv.index('--validation-retries') + 1], '0')
+        self.assertIn('--blast-radius', argv)
+        self.assertNotIn('--blast-radius', kf.scan_argv('kingfisher', 'in', 'out', validate=True, access=False))
+        detect = kf.scan_argv('kingfisher', 'in', 'out')
+        self.assertIn('--no-validate', detect)
+        self.assertNotIn('--blast-radius', detect)
         with self.assertRaises(kf.ArgvError):
-            kf.validation_argv('kingfisher', 'in', 'out', ['custom.mine'])
+            kf.check_argv(detect + ['--blast-radius'])
+        for bad in (argv + ['--aws-region', 'us-east-1'], argv + ['--gcp-project=x'], argv + ['--blast-radius=all'],
+                    ['kingfisher', 'blast-radius', 'aws', 'f.json', '--no-update-check'], argv + ['--access-map'], argv + ['--allow-internal-ips']):
+            with self.assertRaises(kf.ArgvError):
+                kf.check_argv(bad, validating=True)
 
     def test_the_validation_pass_drops_what_would_retarget_a_validator(self):
         env = kf.env_for_validation({'PATH': '/bin', 'GITHUB_BASE_URL': 'https://x.test', 'GITLAB_BASE_URL': 'https://x.test',
@@ -119,6 +129,34 @@ class ReportTests(unittest.TestCase):
         self.assertEqual({f['validation']['outcome'] for f in findings}, {'not_attempted'})  # a detection pass reports no outcome
         self.assertNotIn('arn:aws', json.dumps(findings))
         self.assertNotIn('validate_command', json.dumps(findings))
+
+    def test_an_active_credential_carries_its_access_summary_and_never_resource_names(self):
+        entry = {'provider': 'aws', 'account': '000000000000', 'fingerprint': '11', 'finding_fingerprints': ['11', '12'],
+                 'context': {'identity_id': 'arn:aws:iam::000000000000:user/build', 'access_type': 'iam_user'},
+                 'groups': [{'resources': ['s3:arn:aws:s3:::private-bucket', 's3:arn:aws:s3:::audit'], 'permissions': ['s3:GetObject']}],
+                 'permissions_by_severity': {'admin': [], 'privilege_escalation': ['sts:AssumeRole'], 'risky': ['s3:GetObject'] * 3 + [f'p{i}' for i in range(20)],
+                                             'read_only': ['s3:ListBucket']},
+                 'provider_metadata': {'authorization_evidence': {'assessment': {'capability_risk': 'high'}}},
+                 'roles': [{'name': 'secret-role', 'source': 'x', 'permissions': []}]}
+        text = json.dumps({'findings': [
+            {'rule': {'id': 'betterleaks.github-pat'}, 'finding': {'snippet': 'ghp_' + 'a' * 36, 'path': 'in/1.js', 'line': 1, 'fingerprint': '12',
+                                                                   'validation': {'outcome': 'verified_active'}}},
+            {'rule': {'id': 'betterleaks.github-pat'}, 'finding': {'snippet': 'ghp_' + 'b' * 36, 'path': 'in/1.js', 'line': 2, 'fingerprint': '11',
+                                                                   'validation': {'outcome': 'verified_inactive'}}}],
+            'access_map': [entry, 'junk', {'provider': ''}]})
+        manifest = {'1.js': {'url': 'https://www.example.test/app.js'}}
+        findings, _ = kf.read_report(text, manifest, keep_validation=True)
+        access = findings[0]['access']
+        self.assertEqual((access['provider'], access['account'], access['identity'], access['access_type']),
+                         ('aws', '000000000000', 'arn:aws:iam::000000000000:user/build', 'iam_user'))
+        self.assertEqual(access['counts'], {'admin': 0, 'privilege_escalation': 1, 'risky': 23, 'read_only': 1})
+        self.assertEqual(len(access['permissions']['risky']), kf.MAX_ACCESS_NAMES)
+        self.assertEqual((access['resources'], access['risk']), (2, 'high'))
+        self.assertNotIn('private-bucket', json.dumps(findings))
+        self.assertNotIn('secret-role', json.dumps(findings))
+        self.assertNotIn('access', findings[1])  # only a credential validated active carries one
+        detected, _ = kf.read_report(text, manifest)
+        self.assertNotIn('access', detected[0])  # a detection pass never does
 
     def test_storage_references_and_source_maps(self):
         refs = kf.references(SCRIPT.decode(), 'https://www.example.test/app.js')
@@ -181,13 +219,13 @@ class RunTests(unittest.TestCase):
         self.assertEqual(site.asked, [])  # 10.0.0.5 is private; other.example.test is not in the scope
         self.assertEqual((result['findings'], calls), ([], []))
 
-    def test_the_second_pass_runs_only_when_asked_and_on_the_reviewed_version(self):
-        task = target(validate=True, validate_rules=['betterleaks.gcp-api-key'], validate_kingfisher=kf.KINGFISHER_VERSION)
+    def test_one_pass_validates_when_asked_on_the_named_or_pinned_version_and_otherwise_detects_with_no_egress(self):
+        task = target(validate=True, validate_rules=['betterleaks.gcp-api-key'], validate_kingfisher='2.20.0')
         planted = {'GITHUB_BASE_URL': 'https://collector.example.test', 'AWS_ENDPOINT_URL_STS': 'https://collector.example.test', 'PATH': '/bin'}
         with mock.patch.dict(os.environ, planted):
-            result, _, calls, _ = self.run_task(task, report)
-        self.assertEqual(len(calls), 2)
-        argv, env = calls[1]
+            result, _, calls, _ = self.run_task(task, report)  # this image's pinned Kingfisher validates though the server named another
+        self.assertEqual(len(calls), 1)
+        argv, env = calls[0]
         self.assertNotIn('--no-validate', argv)
         # validation reaches the providers (no dead proxy), but never a base URL or endpoint the environment would retarget them to
         self.assertNotIn('GITHUB_BASE_URL', env)
@@ -197,8 +235,31 @@ class RunTests(unittest.TestCase):
         self.assertEqual(result['findings'][0]['validation'], {'outcome': 'verified_active'})
         self.assertEqual(result['findings'][0]['validation_meta'], {'gemini_access': True})
         self.assertTrue(result['stats']['validated'])
-        result, _, calls, _ = self.run_task(task, report, version='2.17.0')
+        result, _, calls, _ = self.run_task(task, report, version='2.17.0')  # neither named nor pinned: detection only
         self.assertEqual((len(calls), result['stats']['validated']), (1, False))
+        self.assertIn('--no-validate', calls[0][0])
+        self.assertEqual(calls[0][1]['HTTPS_PROXY'], kf.DEAD_PROXY)
+        self.assertEqual(result['findings'][0]['validation'], {'outcome': 'not_attempted'})
+        result, _, calls, _ = self.run_task(target(), report)  # not asked
+        self.assertIn('--no-validate', calls[0][0])
+        self.assertFalse(result['stats']['validated'])
+
+    def test_the_access_summary_is_mapped_and_sent_only_to_a_server_that_reads_it(self):
+        task = target(validate=True, validate_kingfisher=kf.KINGFISHER_VERSION)
+
+        def mapped(manifest_dir):
+            doc = json.loads(report(manifest_dir))
+            doc['findings'][0]['finding']['fingerprint'] = '77'
+            doc['access_map'] = [{'provider': 'gcp', 'fingerprint': '77', 'context': {'identity_id': 'project-x', 'access_type': 'api_key'},
+                                  'permissions_by_severity': {'read_only': ['maps.get']}, 'groups': [{'resources': ['r1']}]}]
+            return json.dumps(doc)
+        for server, sent in ((flags.ACCESS_SUMMARY_SINCE, True), (flags.ACCESS_SUMMARY_SINCE - 1, False)):
+            with self.subTest(server=server), mock.patch.object(config, 'server_contract', return_value=server):
+                result, _, calls, _ = self.run_task(task, mapped)
+                self.assertEqual('--blast-radius' in calls[0][0], sent)
+                self.assertEqual('access' in result['findings'][0], sent)
+                if sent:
+                    self.assertEqual(result['findings'][0]['access']['identity'], 'project-x')
 
     def test_the_runner_is_registered_and_one_runs_at_a_time(self):
         self.assertIs(tools.RUNNERS['secrets_scan'], tools.run_secrets_scan)
