@@ -50,13 +50,25 @@ FLUSH_SECONDS = 5.0  # a batch at most this often while bbot keeps finding thing
 FLUSH_ITEMS = 300  # or sooner once this many things are waiting
 # The most of each list one batch may carry: the contract's maxItems ($defs/partials/bbot_discovery), which the server enforces with a 400.
 LIMITS = {'subdomains': 1000, 'ips': 1000, 'ports': 2000, 'urls': 1000, 'technologies': 1000, 'resolutions': 2000, 'edges': 2000,
-          'findings': 200, 'http': 500, 'events': 500, 'screenshots': 4}
+          'findings': 200, 'http': 500, 'events': 500, 'screenshots': 4, 'assets': 500}
 MAX_EVENTS = 5000  # live feed lines sent in all (the server keeps this many per scan)
 MAX_HTTP = 5000
 MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
 MAX_SCREENSHOTS = 2000
 IMAGE_TYPES = ((b'\x89PNG\r\n\x1a\n', 'image/png'), (b'\xff\xd8\xff', 'image/jpeg'))
 SEVERITIES = {'INFO': 0, 'LOW': 1, 'MEDIUM': 2, 'HIGH': 3, 'CRITICAL': 4}
+# bbot 3's certainty of a FINDING, kept as bbot states it (the server ranks by it): CONFIRMED is a tested result (a verified secret, a takeover the
+# provider confirmed), UNKNOWN is what bbot sends when the module did not say.
+CONFIDENCES = ('UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CONFIRMED')
+# What discovery learns about the organization that is not a host to scan: inventory, never a target. ``kind`` -> the bbot event type it comes from
+# (an affiliate domain is a DNS_NAME bbot tagged ``affiliate``, or a domain an Azure tenant lists). bbot always reports these even outside the
+# scope (an organization's buckets, repositories and tenant live on a provider's names), so they are kept whatever their scope distance; nothing
+# here is ever connected to by this run beyond what bbot's own modules did.
+ASSET_TYPES = {'AZURE_TENANT': 'azure_tenant', 'STORAGE_BUCKET': 'storage_bucket', 'CODE_REPOSITORY': 'code_repository',
+               'EMAIL_ADDRESS': 'email', 'ASN': 'asn'}
+MAX_ASSETS = 5000
+_ASSET_LIST = 100  # the most entries of one list in an asset's detail
+_EMAIL = re.compile(r'^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9.-]{1,253})$')
 INTERESTING = ('DNS_NAME', 'IP_ADDRESS', 'OPEN_TCP_PORT', 'URL', 'TECHNOLOGY', 'WAF', 'FINDING', 'VULNERABILITY', 'STORAGE_BUCKET',
                'EMAIL_ADDRESS', 'ASN', 'SOCIAL', 'CODE_REPOSITORY', 'WEBSCREENSHOT', 'PROTOCOL')
 POST_GIVE_UP_SECONDS = 600.0  # a batch the server keeps refusing with a retryable answer for this long ends the run
@@ -80,6 +92,18 @@ _EXCLUDE = re.compile(r'^[a-z0-9_]{1,40}$')
 # jadx (kitchen-sink, decompiles downloaded APKs) is held out too: it needs a Java runtime, which this image has never carried, so it could not run here, and
 # the image no longer carries the jadx release bbot would install (its bundled libraries had high advisories).
 _HELD_OUT = ('nowafpls', 'js_unpacker', 'jadx')
+# Modules a task may add by name (``target.modules``, bbot's -m) beyond what its presets turn on. Each is in no preset the default mode names, or is
+# flagged loud, so the server lists the ones a mode runs (cvengine.discovery_events.MODES):
+#  - dnsbrute: the subdomain brute force (finds hosts no passive source or certificate log knows), at the capped rate below;
+#  - waf_bypass: an origin server that answers for a site behind Cloudflare or Imperva, reachable around the WAF. Held to the scope: it only tries
+#    addresses that in-scope names resolve to (never the neighbours of those addresses, which nobody showed are the customer's), and bbot's
+#    blacklist keeps every denied range out of the candidates;
+#  - trufflehog and what feeds it: git_clone, gitdumper, docker_pull and dockerhub download the code repositories and container images
+#    discovery finds, and trufflehog checks them (and every page fetched) for secrets. It still runs only when the task allows it (``trufflehog``)
+#    and never for a bug bounty project;
+#  - fingerprintx: names the service on an open port that is not a web port.
+_EXTRA_MODULES = ('dnsbrute', 'waf_bypass', 'trufflehog', 'git', 'git_clone', 'gitdumper', 'docker_pull', 'dockerhub', 'github_org', 'postman',
+                  'postman_download', 'fingerprintx', 'baddns_zone')
 _NEEDS_KEY = ('dnsdumpster', 'otilabs')
 # DNS. 3.0.2 ran dns.threads 25 under subdomain-enum (its preset set it) and 10 otherwise, per resolver; 3.1.0 raised the default to 50, added a 256 ceiling over
 # all resolvers and brute force through up to 600 resolvers with no rate limit and 20 retries a name. dns.max_concurrency is the same number as threads, so the
@@ -88,9 +112,12 @@ _DNS_THREADS = {'subdomain-enum': 25, 'kitchen-sink': 25}
 _DNS_THREADS_OTHER = 10
 _BRUTE_RATE = 1000
 _BRUTE_RETRIES = 3
-# baddns 2.5.0 added DELEGATION to its defaults (_acme-challenge, _dmarc and 15 DKIM selectors a host): the lists below are 3.0.2's, without it.
-_BADDNS = '[CNAME,MX,TXT]'
-_BADDNS_HEAVY = '[CNAME,NS,MX,TXT,references,DMARC,SPF,MTA-STS,WILDCARD]'
+# baddns runs every check it has in every mode: dangling CNAME, NS (a delegation to a name server anyone can claim hands over the whole zone), MX, TXT,
+# references, DMARC, SPF, MTA-STS, WILDCARD and DELEGATION (a delegated _acme-challenge, _dmarc or DKIM name left dangling). They are DNS lookups and
+# reads of the customer's own records; baddns_zone (NSEC walking, zone transfer) runs beside it under the subdomain-enum preset.
+_BADDNS = '[CNAME,NS,MX,TXT,references,DMARC,SPF,MTA-STS,WILDCARD,DELEGATION]'
+# waf_bypass: every WAF-protected host in scope is tried, not only the target name, and never an address's neighbours (see _EXTRA_MODULES).
+_WAF_BYPASS = ('modules.waf_bypass.search_ip_neighbors=false', 'modules.waf_bypass.scan_targets_only=false')
 # bbot 3.1 names a technology by its product ("openssh") and carries the CPE in a ``cpe`` field; the server reads a product and a version out of a CPE
 # (``cveFeed.correlation.split_name_version``), not out of the bare product, so an application CPE is stored as 3.0.2's shodan_idb sent it.
 _APP_CPE = re.compile(r'^cpe:(?:/a:|2\.3:a:)[^:\s]*:[^:\s*-][^:\s]*', re.I)
@@ -265,6 +292,7 @@ class Collector:
         self.found_any = False
         self.cuts = Cuts()  # what the run's caps and clips left out: the result's ``cuts`` (contract 5)
         self.capped_events = set()  # events past the cap already counted, so a repeated one is counted once
+        self.sent_assets = 0
 
     def _t(self, what, value, limit):
         """``_text`` that counts the characters a clip removes."""
@@ -292,7 +320,12 @@ class Collector:
         etype, payload, host = event.get('type'), _payload(event), event.get('host')
         if etype == 'SCAN' and not self.scan_name and isinstance(payload, dict) and _SCAN_NAME.match(str(payload.get('name') or '')):
             self.scan_name = payload['name']
-        if (event.get('scope_distance') or 0) > 0:
+        distance = event.get('scope_distance') or 0
+        if etype in ASSET_TYPES or (etype == 'DNS_NAME' and distance > 0):
+            self._asset(etype, payload, event)
+        if distance > 0:
+            if etype == 'FINDING' and event.get('module') == 'trufflehog' and isinstance(payload, dict):
+                self._downloaded_secret(payload, host)
             return
         if etype in self.web_events:
             self.web_events[etype] += 1
@@ -394,7 +427,61 @@ class Collector:
         port = _finding_port(payload.get('port'), event_port, url)
         if port:
             row['port'] = port  # a TLS or TCP finding is about one port of the host (contract 5, optional)
+        confidence = str(payload.get('confidence') or '').upper()
+        if confidence in CONFIDENCES:
+            row['confidence'] = confidence  # optional: bbot 3's certainty, absent from an older scanner's findings
         self._add('findings', row)
+
+    def _downloaded_secret(self, payload, host):
+        """A secret trufflehog found in something discovery downloaded from outside the scope (a repository on GitHub, an image on Docker Hub, a
+        Postman collection): bbot names the provider's host, which is never in scope, but the download was reached from the organization (its own
+        site, its own organization page), so the finding is the scanned domain's, with where it was found kept in the description. Nothing is
+        connected to: this is bbot's report of a file it already read."""
+        where = str(payload.get('host') or host or '').lower()[:253] or 'a downloaded repository'
+        description = f'Found in a repository, image or collection discovery downloaded from {where}. ' + str(payload.get('description') or '')
+        self._finding({**payload, 'host': self.policy.domains[0], 'url': '', 'description': description}, self.policy.domains[0], 'trufflehog')
+
+    def _asset(self, etype, payload, event):
+        """One inventory item (``assets``, see ``ASSET_TYPES``): what it is, its value and a short detail. Never a target: the server keeps them as the
+        organization's inventory and every scan of one still passes its own scope gate."""
+        if self.sent_assets + len(self.pending['assets']) >= MAX_ASSETS:
+            self.cuts.items('assets', MAX_ASSETS, 1)
+            return
+        module = _text(event.get('module'), 64)
+        tags = [t for t in event.get('tags') or [] if isinstance(t, str)]
+
+        def add(kind, value, detail=None):
+            value = _text(value, 500).strip()
+            if value:
+                item = {'kind': kind, 'value': value, 'module': module, 'detail': detail or {}}
+                self._add('assets', item, (kind, value.lower()))
+
+        def names(values):
+            return [_text(v, 253).lower() for v in (values if isinstance(values, list) else [])[:_ASSET_LIST] if isinstance(v, str) and v]
+        if etype == 'DNS_NAME':
+            name = str(payload or '').strip().lower().rstrip('.')
+            if 'affiliate' in tags and _NAME.match(name) and not self.policy.name(name):
+                add('affiliate_domain', name, {'source': module})
+        elif etype == 'AZURE_TENANT' and isinstance(payload, dict):
+            domains = names(payload.get('domains'))
+            add('azure_tenant', payload.get('tenant-id') or payload.get('tenant_id') or '',
+                {'names': names(payload.get('tenant-names') or payload.get('tenant_names')), 'domains': domains})
+            for domain in domains:
+                if _NAME.match(domain) and not self.policy.name(domain):
+                    add('affiliate_domain', domain, {'source': 'azure_tenant'})
+        elif etype == 'STORAGE_BUCKET' and isinstance(payload, dict):
+            add('storage_bucket', payload.get('url') or payload.get('name') or '',
+                {'name': _text(payload.get('name'), 253), 'provider': next((t[6:] for t in tags if t.startswith('cloud-') and len(t) < 40), '')})
+        elif etype == 'CODE_REPOSITORY' and isinstance(payload, dict):
+            add('code_repository', payload.get('url') or '', {'type': next((t for t in tags if t in ('git', 'docker', 'postman')), '')})
+        elif etype == 'EMAIL_ADDRESS' and isinstance(payload, str):
+            found = _EMAIL.match(payload.strip())
+            if found and self.policy.name(found.group(1)):  # an address at one of the organization's own names
+                add('email', payload.strip().lower())
+        elif etype == 'ASN' and isinstance(payload, dict) and str(payload.get('asn') or '').isdigit():
+            subnets = [_text(n, 50) for n in (payload.get('subnets') if isinstance(payload.get('subnets'), list) else [])[:_ASSET_LIST] if isinstance(n, str)]
+            add('asn', f"AS{payload['asn']}", {'name': _text(payload.get('name'), 200), 'description': _text(payload.get('description'), 200),
+                                              'country': _text(payload.get('country'), 10), 'subnets': subnets})
 
     def _screenshot(self, payload, host):
         """A gowitness screenshot bbot wrote under its scan directory: read, checked to be the PNG or JPEG it looks like and at most 2 MiB, and kept
@@ -434,6 +521,7 @@ class Collector:
         self.sent_events += len(body['events'])
         self.sent_http += len(body['http'])
         self.sent_screenshots += len(body['screenshots'])
+        self.sent_assets += len(body['assets'])
         return body
 
 
@@ -585,12 +673,15 @@ def build_command(target, out_dir, blacklist_file, keys_file=None, keys=None):
         exclude.append('trufflehog')  # it verifies a found secret against its issuer: never for a bug bounty project, never unless allowed
     keyed = (keys or {}).get('modules') if isinstance((keys or {}).get('modules'), dict) else {}
     exclude += [m for m in _HELD_OUT + tuple(m for m in _NEEDS_KEY if not (isinstance(keyed.get(m), dict) and keyed[m].get('api_key'))) if m not in exclude]
+    modules = [m for m in dict.fromkeys(target.get('modules') or []) if m in _EXTRA_MODULES and m not in exclude]
     cmd = [BBOT_BIN, '-t', domain, '-p', *presets, *([keys_file] if keys_file else [])]
+    if modules:
+        cmd += ['-m', *modules]
     if exclude:
         cmd += ['-em', *exclude]
     threads = max([_DNS_THREADS.get(p, _DNS_THREADS_OTHER) for p in presets])
     cmd += ['-c', f'dns.threads={threads}', f'dns.max_concurrency={threads}', f'dns.brute_rate_limit={_BRUTE_RATE}', f'dns.brute_retries={_BRUTE_RETRIES}',
-            f"modules.baddns.enabled_submodules={_BADDNS_HEAVY if 'kitchen-sink' in presets else _BADDNS}", 'modules.lightfuzz.avoid_wafs=always']
+            f'modules.baddns.enabled_submodules={_BADDNS}', 'modules.lightfuzz.avoid_wafs=always', *_WAF_BYPASS]
     if target.get('strict_scope') is True:
         cmd.append('--strict-scope')
     if flags:

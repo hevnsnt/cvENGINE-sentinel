@@ -96,7 +96,7 @@ def bbot_tools():
     os.makedirs(os.path.join(DEST, 'bbot-tools'), exist_ok=True)
     names = sorted(os.listdir(tools))
     with open(os.path.join(DEST, 'bbot-tools', 'INDEX.txt'), 'w', encoding='utf-8') as handle:
-        handle.write('Installed by bbot for its modules (gowitness and trajan are built by this image, see ../gowitness and ../trajan):\n')
+        handle.write('Installed by bbot for its modules (gowitness, trajan, trufflehog and fingerprintx are built by this image, see ../gowitness, ../trajan, ../trufflehog and ../fingerprintx; chrome-linux/chrome is the Playwright headless shell, see ../chromium):\n')
         handle.write(''.join(f'{n}\n' for n in names))
     for name in names:
         path = os.path.join(tools, name)
@@ -115,7 +115,7 @@ def ubuntu_packages():
 REQUIRED_FILES = ('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'SOURCE-OFFER.txt', 'nmap/LICENSE', 'node2shell-scanner/LICENSE', 'wpscan/LICENSE',
                   'gowitness/go.mod', 'gowitness/go.sum', 'gowitness/MODIFICATIONS', 'python/venv/INDEX.txt', 'python/bbot-venv/INDEX.txt',
                   'ubuntu-packages.txt')
-REQUIRED_DIRS = ('nuclei', 'naabu', 'sshamble', 'gowitness', 'trajan', 'go', 'testssl.sh', 'nuclei-templates', 'kingfisher', 'ruby-gems')
+REQUIRED_DIRS = ('nuclei', 'naabu', 'sshamble', 'gowitness', 'trajan', 'trufflehog', 'fingerprintx', 'go', 'testssl.sh', 'nuclei-templates', 'kingfisher', 'ruby-gems')
 REQUIRED_PYTHON = (('venv', 'wafw00f-'), ('venv', 'python_gvm-'), ('bbot-venv', 'bbot-'), ('bbot-venv', 'blastdns-'), ('bbot-venv', 'blasthttp-'))
 
 

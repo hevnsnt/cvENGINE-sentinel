@@ -55,17 +55,23 @@ gowitness 3.2.2 (ARG GOWITNESS_VERSION)
   it was built from, and the list of raised modules (MODIFICATIONS), are in gowitness/.
 trajan 1.0.2 (ARG TRAJAN_VERSION)
   License: Apache-2.0. Text: trajan/. Built the same way as gowitness (trajan/MODIFICATIONS).
+trufflehog 3.100.1 (ARG TRUFFLEHOG_VERSION)
+  License: AGPL-3.0. Text: trufflehog/. Runs unmodified in function, as a separate program started by bbot. Built
+  the same way as gowitness (trufflehog/MODIFICATIONS).
+fingerprintx 1.1.19 (ARG FINGERPRINTX_VERSION)
+  License: Apache-2.0. Text: fingerprintx/. Built the same way as gowitness (fingerprintx/MODIFICATIONS).
 sshamble 0.5.1 (ARG SSHAMBLE_VERSION)
   License: BSD-2-Clause, Copyright (c) 2024 runZero. Text: sshamble/.
 Kingfisher 2.19.1 (ARG KINGFISHER_VERSION)
   License: Apache-2.0, with the NOTICE files of its bundled components. Text: kingfisher/.
 Go 1.27.4 (ARG GOVERSION)
   License: BSD-3-Clause, with the Go patent grant. Text: go/. The Go runtime and standard library are linked
-  into nuclei, naabu, gowitness, trajan and sshamble. The license of every Go module linked into each of those
+  into nuclei, naabu, gowitness, trajan, trufflehog, fingerprintx and sshamble. The license of every Go module linked into each of those
   binaries is under <tool>/modules/<module>@<version>/.
 Chromium headless shell 159.0.8154.6 (ARG PLAYWRIGHT_CHROMIUM_VERSION)
   License: BSD-3-Clause and the licenses of its bundled third-party code. Fetched by Playwright; whatever license
-  and credits files the download carries are copied to chromium/.
+  and credits files the download carries are copied to chromium/. The same browser renders bbot's gowitness
+  screenshots (~/.bbot/tools/chrome-linux/chrome links to it).
 
 LIBRARIES AND VENDORED CODE
 Python packages of the client venv (/opt/venv), pinned in requirements.txt: requests, xmltodict, PyYAML, h11,

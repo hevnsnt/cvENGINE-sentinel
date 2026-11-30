@@ -151,14 +151,33 @@ class CommandTests(unittest.TestCase):
             self.assertGreater(float(config['dns.brute_rate_limit']), 0, presets)  # 0 is unlimited
             self.assertLessEqual(int(config['dns.brute_retries']), 3, presets)
 
-    def test_the_baddns_delegation_check_stays_off(self):
-        """baddns 2.5.0 turned DELEGATION on by default (_acme-challenge, _dmarc and 15 DKIM selectors a host): more DNS queries than 3.0.2 sent."""
-        light = self.config_of(bbot.build_command({**TARGET, 'presets': ['subdomain-enum', 'web']}, '/o', '/b'))
-        self.assertEqual(light['modules.baddns.enabled_submodules'], '[CNAME,MX,TXT]')  # 3.0.2's default
-        deep = self.config_of(bbot.build_command({**TARGET, 'presets': ['kitchen-sink'], 'require_flags': []}, '/o', '/b'))
-        self.assertEqual(deep['modules.baddns.enabled_submodules'], '[CNAME,NS,MX,TXT,references,DMARC,SPF,MTA-STS,WILDCARD]')  # 3.0.2's baddns-heavy
-        for config in (light, deep):
-            self.assertNotIn('DELEGATION', config['modules.baddns.enabled_submodules'])
+    def test_baddns_runs_every_check_in_every_mode(self):
+        """NS (a dangling delegation hands over the whole zone), the mail authentication checks and DELEGATION run in the default mode too."""
+        every = '[CNAME,NS,MX,TXT,references,DMARC,SPF,MTA-STS,WILDCARD,DELEGATION]'
+        for presets in (['subdomain-enum', 'web', 'web-screenshots'], ['subdomain-enum'], ['kitchen-sink']):
+            config = self.config_of(bbot.build_command({**TARGET, 'presets': presets, 'require_flags': []}, '/o', '/b'))
+            self.assertEqual(config['modules.baddns.enabled_submodules'], every, presets)
+
+    def test_extra_modules_the_task_names_are_added_and_nothing_else(self):
+        cmd = bbot.build_command({**TARGET, 'trufflehog': True, 'exclude_modules': [], 'modules': ['dnsbrute', 'waf_bypass', 'trufflehog', 'git_clone', 'docker_pull',
+                                                                            'fingerprintx', 'nowafpls', 'jadx', 'lightfuzz', '--force', 'dnsbrute']},
+                                 '/o', '/b')
+        added = cmd[cmd.index('-m') + 1:cmd.index('-em')]
+        self.assertEqual(added, ['dnsbrute', 'waf_bypass', 'trufflehog', 'git_clone', 'docker_pull', 'fingerprintx'])
+        self.assertNotIn('trufflehog', self.excluded(cmd))
+
+    def test_trufflehog_named_by_a_task_that_may_not_run_it_stays_out(self):
+        for target in ({**TARGET, 'trufflehog': False, 'exclude_modules': [], 'modules': ['trufflehog']},
+                       {**TARGET, 'trufflehog': True, 'exclude_modules': [], 'modules': ['trufflehog'], 'scope': {**TARGET['scope'], 'bounty': True}}):
+            cmd = bbot.build_command(target, '/o', '/b')
+            self.assertIn('trufflehog', self.excluded(cmd))
+            self.assertNotIn('-m', cmd)
+
+    def test_waf_bypass_never_tries_neighbouring_addresses(self):
+        """An origin candidate is only an address an in-scope name resolves to: the neighbours of that address are nobody's shown property."""
+        config = self.config_of(bbot.build_command({**TARGET, 'modules': ['waf_bypass']}, '/o', '/b'))
+        self.assertEqual(config['modules.waf_bypass.search_ip_neighbors'], 'false')
+        self.assertEqual(config['modules.waf_bypass.scan_targets_only'], 'false')
 
     def test_a_deep_scan_keeps_waf_fronted_hosts_out_of_lightfuzz(self):
         """3.1.0 fuzzes WAF-tagged hosts by default (avoid_wafs: try_bypasses) and pads request bodies with nowafpls to get past the WAF; 3.0.2 skipped them."""
@@ -200,6 +219,55 @@ class CollectorTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(lambda: __import__('shutil').rmtree(self.dir, ignore_errors=True))
+
+    def test_a_finding_keeps_bbots_confidence(self):
+        c = bbot.Collector(bbot.Policy(TARGET['scope']), self.dir)
+        c.add(event('FINDING', {'name': 'Dangling NS', 'description': 'Dangling NS record', 'host': 'www.example.com', 'severity': 'HIGH',
+                                'confidence': 'confirmed'}, 'www.example.com', module='baddns'))
+        c.add(event('FINDING', {'description': 'Something', 'host': 'www.example.com', 'severity': 'LOW', 'confidence': 'sure'}, 'www.example.com'))
+        batch = c.take(1)
+        self.assertEqual(batch['findings'][0]['confidence'], 'CONFIRMED')
+        self.assertNotIn('confidence', batch['findings'][1])  # a value bbot does not define is not passed on
+        self.assertEqual(list(Draft202012Validator(contract.partial_schema('bbot_discovery')).iter_errors(batch)), [])
+
+    def test_a_secret_in_a_downloaded_repository_is_the_domains_finding(self):
+        """trufflehog names the provider's host (github.com) for a secret in a repository git_clone downloaded: never in scope, so the finding is
+        the scanned domain's, with where it was found in the text. Any other module's out-of-scope finding is still dropped."""
+        c = bbot.Collector(bbot.Policy(TARGET['scope']), self.dir)
+        c.add(event('FINDING', {'name': 'TruffleHog - AWS', 'description': 'Verified Secret Found. Detector Type: [AWS]', 'host': 'github.com',
+                                'severity': 'HIGH', 'confidence': 'CONFIRMED'}, 'github.com', module='trufflehog', scope_distance=2))
+        c.add(event('FINDING', {'description': 'Open thing', 'host': 'other.example.net', 'severity': 'HIGH'}, 'other.example.net',
+                    module='nuclei', scope_distance=1))
+        batch = c.take(1)
+        self.assertEqual(len(batch['findings']), 1)
+        row = batch['findings'][0]
+        self.assertEqual((row['host'], row['module'], row['confidence'], row['severity']), ('example.com', 'trufflehog', 'CONFIRMED', 3))
+        self.assertIn('downloaded from github.com', row['description'])
+        self.assertEqual(list(Draft202012Validator(contract.partial_schema('bbot_discovery')).iter_errors(batch)), [])
+
+    def test_organization_assets_become_inventory_items(self):
+        c = bbot.Collector(bbot.Policy(TARGET['scope']), self.dir)
+        for e in (event('AZURE_TENANT', {'tenant-id': 'a1b2c3d4-0000-0000-0000-000000000001', 'tenant-names': ['exampleco'],
+                                         'domains': ['example.com', 'example-group.net', 'exampleco.onmicrosoft.com']}, '', module='azure_tenant', scope_distance=1),
+                  event('DNS_NAME', 'example-holdings.org', 'example-holdings.org', tags=['affiliate'], module='sslcert', scope_distance=1),
+                  event('DNS_NAME', 'cdn.vendor.net', 'cdn.vendor.net', scope_distance=1),  # a neighbour, not an affiliate
+                  event('STORAGE_BUCKET', {'name': 'example-backups', 'url': 'https://example-backups.s3.amazonaws.com/'}, 'example-backups.s3.amazonaws.com',
+                        tags=['cloud-amazon'], module='bucket_amazon', scope_distance=1),
+                  event('CODE_REPOSITORY', {'url': 'https://github.com/exampleco/api'}, 'github.com', tags=['git'], module='github_org', scope_distance=1),
+                  event('EMAIL_ADDRESS', 'Jane.Doe@example.com', 'example.com', module='hunterio'),
+                  event('EMAIL_ADDRESS', 'someone@gmail.com', 'gmail.com', module='hunterio'),
+                  event('ASN', {'asn': 64500, 'name': 'EXAMPLE-AS', 'description': 'Example', 'country': 'US', 'subnets': ['192.0.2.0/24']}, '', module='asn')):
+            c.add(e)
+        batch = c.take(1)
+        got = {(a['kind'], a['value']) for a in batch['assets']}
+        self.assertEqual(got, {('azure_tenant', 'a1b2c3d4-0000-0000-0000-000000000001'), ('affiliate_domain', 'example-group.net'),
+                               ('affiliate_domain', 'exampleco.onmicrosoft.com'), ('affiliate_domain', 'example-holdings.org'),
+                               ('storage_bucket', 'https://example-backups.s3.amazonaws.com/'), ('code_repository', 'https://github.com/exampleco/api'),
+                               ('email', 'jane.doe@example.com'), ('asn', 'AS64500')})
+        bucket = next(a for a in batch['assets'] if a['kind'] == 'storage_bucket')
+        self.assertEqual(bucket['detail'], {'name': 'example-backups', 'provider': 'amazon'})
+        self.assertNotIn('example-holdings.org', batch['subdomains'])  # inventory, never a host to scan
+        self.assertEqual(list(Draft202012Validator(contract.partial_schema('bbot_discovery')).iter_errors(batch)), [])
 
     def test_a_wildcard_zone_adds_no_made_up_host_and_no_resolution(self):
         """bbot tags a name that only resolves through a wildcard with ``wildcard`` and can emit ``_wildcard.<parent>``. Neither is a host (review M5)."""

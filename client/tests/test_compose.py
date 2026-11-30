@@ -283,7 +283,7 @@ class PinTests(unittest.TestCase):
         self.assertIn('go.dev/dl/', gotools)
         self.assertIn('sha256sum -c -', gotools)
         self.assertIn('GOTOOLCHAIN=local', gotools)
-        for tool in ('nuclei', 'naabu', 'sshamble', 'gowitness', 'trajan'):
+        for tool in ('nuclei', 'naabu', 'sshamble', 'gowitness', 'trajan', 'trufflehog', 'fingerprintx'):
             self.assertRegex(gotools, rf'build-go-tool {tool} "\$\{{GH\}}/[^"]+" "\$\{{{tool.upper()}_SRC_SHA256\}}"', tool)
             self.assertRegex(dockerfile, rf'(?m)^ARG {tool.upper()}_SRC_SHA256=[0-9a-f]{{64}}$', tool)
             self.assertIn(f'/out/{tool}', final, tool)
@@ -309,10 +309,22 @@ class PinTests(unittest.TestCase):
 
     def test_bbot_keeps_the_built_gowitness_and_trajan_and_installs_no_jadx(self):
         dockerfile = text('Dockerfile')
-        placed = dockerfile.index('/out/gowitness /out/trajan /home/sentinel/.bbot/tools/')
+        placed = dockerfile.index('/out/gowitness /out/trajan /out/trufflehog /out/fingerprintx /home/sentinel/.bbot/tools/')
         self.assertLess(placed, dockerfile.index('-p subdomain-enum web web-screenshots'))  # before bbot first installs gowitness
-        self.assertIn('-p kitchen-sink -em trajan jadx --force --dry-run', dockerfile)
+        self.assertIn('-p kitchen-sink -em trajan trufflehog jadx --force --dry-run', dockerfile)
         self.assertIn('test ! -e /home/sentinel/.bbot/tools/jadx', dockerfile)
+        self.assertIn('/home/sentinel/.bbot/tools/trufflehog --version 2>&1 | grep -F "${TRUFFLEHOG_VERSION}"', dockerfile)
+
+    def test_gowitness_renders_with_the_pinned_playwright_chromium(self):
+        """bbot would fetch the newest Chromium snapshot for gowitness, unpinned; the path it reads is Playwright's pinned headless shell instead,
+        placed before bbot's first install (which then skips its download) and checked against PLAYWRIGHT_CHROMIUM_VERSION after the last one."""
+        dockerfile = text('Dockerfile')
+        linked = dockerfile.index('ln -s "$shell" /home/sentinel/.bbot/tools/chrome-linux/chrome')
+        self.assertLess(dockerfile.index('playwright install --with-deps --only-shell chromium'), linked)
+        self.assertLess(linked, dockerfile.index('-p subdomain-enum web web-screenshots'))
+        after = dockerfile[dockerfile.index('-p kitchen-sink -em'):]
+        self.assertIn('rm -f /home/sentinel/.bbot/tools/chrome-linux/chrome_sandbox', after)
+        self.assertIn('/home/sentinel/.bbot/tools/chrome-linux/chrome --version | grep -F "${PLAYWRIGHT_CHROMIUM_VERSION}"', after)
 
     def test_no_root_only_directory_is_on_the_path_of_the_run_time_user(self):
         # /root is mode 0700: a PATH entry under it makes a lookup of a program that is not found fail with EACCES (PermissionError) instead of
@@ -326,10 +338,10 @@ class PinTests(unittest.TestCase):
 
     def test_every_bbot_module_dependency_is_installed_at_build_and_the_client_start_is_checked(self):
         dockerfile = text('Dockerfile')
-        self.assertIn('-p kitchen-sink -em trajan jadx --force --dry-run', dockerfile)
+        self.assertIn('-p kitchen-sink -em trajan trufflehog jadx --force --dry-run', dockerfile)
         self.assertIn('scripts/ci_bbot_start.py', dockerfile)
         self.assertIn('--no-deps', dockerfile)
-        self.assertLess(dockerfile.index('-p kitchen-sink'), dockerfile.index('apt-get purge -y git'))
+        self.assertNotIn('apt-get purge -y git', dockerfile)  # git_clone and gitdumper need it
 
     def test_ci_starts_bbot_in_the_built_image_as_the_unprivileged_user(self):
         workflow = text('.github', 'workflows', 'image.yml')

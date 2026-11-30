@@ -32,7 +32,7 @@ FILES = {
     'ubuntu-packages.txt': None,
 }
 # patterns that must match at least one non-empty file
-GLOBS = ('gowitness/LICENSE*', 'trajan/LICENSE*', 'ruby-gems/wpscan-*/LICENSE', 'python/venv/wafw00f-*/licenses/LICENSE',
+GLOBS = ('gowitness/LICENSE*', 'trajan/LICENSE*', 'trufflehog/LICENSE*', 'fingerprintx/LICENSE*', 'ruby-gems/wpscan-*/LICENSE', 'python/venv/wafw00f-*/licenses/LICENSE',
          'python/venv/python_gvm-*/licenses/LICENSE', 'python/bbot-venv/bbot-*/licenses/LICENSE', 'python/bbot-venv/blastdns-*/licenses/LICENSE',
          'python/bbot-venv/blasthttp-*/licenses/LICENSE')
 
