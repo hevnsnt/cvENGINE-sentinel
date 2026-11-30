@@ -30,7 +30,7 @@ UPDATER_ENV = 'CVENGINE_SENTINEL_UPDATER'  # ``installed``: written into .env by
 
 
 def state_dir():
-    return os.path.dirname(config.token_path()) or '.'
+    return config.state_dir()
 
 
 def _path(name):
