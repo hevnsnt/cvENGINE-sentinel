@@ -90,6 +90,18 @@ command -v docker >/dev/null 2>&1 || { say "docker is not installed or not on PA
 
 # Say how this run went, whichever way it ends (cvENGINE shows the last run and result, and notices when the runs stop), and never leave the
 # Sentinel drained. dash runs the EXIT trap only on a normal exit, so a signal is turned into one.
+# Every rebuild leaves the image it replaced untagged (4 GB each), and its build cache with it: after a few weeks that filled the disk of a shared
+# host. Called once a build is done, never fatal. Only untagged images of this compose project go (an image a container still uses is never
+# removed, and the current tag is not untagged), and only build cache not used in the last hour, so another stack's images stay and the build
+# just finished keeps its layers for the next one.
+tidy() {
+  PROJECT=$(docker compose ps -q sentinel 2>/dev/null | head -n 1 | xargs -r docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' 2>/dev/null) || PROJECT=
+  if [ -n "$PROJECT" ]; then
+    docker image prune -f --filter "label=com.docker.compose.project=$PROJECT" >/dev/null 2>&1 || say "could not prune old Sentinel images (disk may fill)"
+  fi
+  docker builder prune -f --filter until=1h >/dev/null 2>&1 || say "could not prune the build cache (disk may fill)"
+}
+
 RESULT=failed
 DETAIL="the update script stopped before it finished"
 DRAINED=0
@@ -318,6 +330,7 @@ if ctl status 2>/dev/null | grep -q '"in_flight_kinds": \[[^]]*"openvas"'; then
   DETAIL="update $TARGET is built; an OpenVAS scan is running, will retry"
   ctl report waiting --phase drain --detail "$DETAIL" --from "$CURRENT" --to "$TARGET" 2>/dev/null || true
   say "$DETAIL"
+  tidy
   exit 0
 fi
 
@@ -337,6 +350,7 @@ elif [ "$rc" != 0 ]; then
   DETAIL="update $TARGET is built; a task is still running, will retry"
   ctl report waiting --phase drain --detail "$DETAIL" --from "$CURRENT" --to "$TARGET" 2>/dev/null || true
   say "$DETAIL"
+  tidy
   exit 0
 fi
 
@@ -381,6 +395,7 @@ UP_ERR=$(docker compose up -d 2>&1 >/dev/null) || {
 # The deploy record of the Greenbone images now running (version, license, registry digest): scripts/greenbone-record.sh, never fatal. Guarded: an
 # older checkout has no such file.
 [ ! -f scripts/greenbone-record.sh ] || sh scripts/greenbone-record.sh || true
+tidy
 ctl report 'done' --phase finished --detail "running $TARGET$STACK_NOTE" --from "$CURRENT" --to "$TARGET" 2>/dev/null || true
 RESULT=updated
 DETAIL="updated $CURRENT -> $TARGET$PULL_NOTE$STACK_NOTE"
