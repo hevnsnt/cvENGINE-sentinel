@@ -198,8 +198,9 @@ class ContractTests(unittest.TestCase):
         # network_detection, which an older Sentinel would ignore: the server must know which Sentinels run it), 11 since the template index (a policy's
         # source and a test's template_path, which an older Sentinel cannot read, and a refused nuclei target named instead of failing the task), 12 since
         # a secret's access summary (an optional field, but an older server's result check refuses it, so it is sent only to a server of 12 or later)
-        # (12 also carries the SSH bypass hits, the script origins and the OpenVAS host details), 13 since the evidence items (sensitive items, the tested bucket object)
-        self.assertEqual((doc['contract_version'], doc['min_supported_contract_version']), (13, 1))
+        # (12 also carries the SSH bypass hits, the script origins and the OpenVAS host details), 13 since the evidence items (sensitive items, the tested bucket object),
+        # 14 since the source_scan kind
+        self.assertEqual((doc['contract_version'], doc['min_supported_contract_version']), (14, 1))
 
 
 if __name__ == '__main__':

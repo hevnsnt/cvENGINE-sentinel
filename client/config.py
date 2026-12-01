@@ -21,7 +21,8 @@ CAPABILITIES = ['nmap', 'naabu', 'nuclei_light', 'nuclei_targeted', 'nuclei_deep
                 'version_read',  # contract 7: the GETs of the server's version source catalogue (cvengine_scanner.probes.version_read)
                 'version_digest',  # contract 8: the same with a digest of a static asset instead of its body (an edge appliance's build)
                 'version_rows',  # contract 9: the same with only the named version rows of a status page (Apache server-status, a phpinfo page)
-                'route_probe_signed']  # route_probe_signed: reads a stored sign-in (runnable_kinds drops it where signed_in_allowed() is false)
+                'route_probe_signed',  # route_probe_signed: reads a stored sign-in (runnable_kinds drops it where signed_in_allowed() is false)
+                'source_scan']  # contract 14: a connected source scanned by Kingfisher (client/source_scan.py), asked for only from a server whose contract has it
 CONTRACT_VERSION = contract.version()  # the result contract this Sentinel speaks: the packaged sentinel_contract.json's, declared at registration and every heartbeat
 KIND_SINCE = contract.load()['kind_since']  # the contract version that introduced each kind (waf: 2, bbot_discovery, http_probe, dns_resolve, secrets_scan, alive_check, bucket_check, vhost_probe, subdir_probe, route_probe, supplier_check, hygiene_check, dangling_dns_check, identity_check, page_read and ssh_probe: 3)
 PRE_CONTRACT_SERVER = 1  # what a server speaks when its replies name no contract: cvENGINE 1.3 and older, whose kinds are the version 1 kinds

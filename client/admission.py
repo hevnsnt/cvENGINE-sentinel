@@ -30,6 +30,7 @@ WEIGHTS_MB = {
     'web_screenshot': 400, 'rdp_shot': 150,
     'bbot_discovery': 250,
     'secrets_scan': 150,
+    'source_scan': 600,  # an estimate, not yet measured on a large organization: Kingfisher plus a clone's object walk (git2) and two scan jobs
     'nmap_full': 100, 'nmap': 100, 'nmap_verify': 100, 'nmap_udp': 100, 'discover': 100, 'naabu': 80,
     'testssl': 60, 'wpscan': 120, 'wpscan_thorough': 120, 'waf': 60,
     'openvas': 0,  # GVM runs in its own containers, with their own limits

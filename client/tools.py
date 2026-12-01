@@ -304,17 +304,19 @@ def _join(proc, readers):
             reader.join(5)
 
 
-def _run(argv, timeout, register=None, max_bytes=None, env=None, ok_codes=(0,), cut=None):
+def _run(argv, timeout, register=None, max_bytes=None, env=None, ok_codes=(0,), cut=None, cwd=None):
     """Run ``argv`` (a fixed list, never a string, never ``shell=True``) in its own session and return its stdout, at most
     ``max_bytes`` of it (``MAX_TOOL_OUTPUT`` by default): more stops the run and raises ``ToolOutputError``. ``register``, if given, is called with a handle
     (``poll()``, ``kill()``) right after it starts, so a caller (the daemon's SIGTERM handler) can stop the whole process
     group without waiting out the full timeout. A timeout kills the group and raises ``subprocess.TimeoutExpired``. ``env`` replaces the
     environment of the run (Kingfisher's detection pass points every proxy at a closed port); ``ok_codes`` are the exit codes that are not a
     failure (Kingfisher says "findings" with 200 and 205). ``cut``, a list, makes an oversized output a result instead of an error: the run is
-    still stopped, ``True`` is appended to it and what was read so far is returned (the nmap_full sweep, ``run_nmap_full``)."""
+    still stopped, ``True`` is appended to it and what was read so far is returned (the nmap_full sweep, ``run_nmap_full``). ``cwd``: the directory the run
+    starts in (a source scan's own temporary directory)."""
     max_bytes = max_bytes or MAX_TOOL_OUTPUT
     oom_before = _oom_events()
-    proc = _start(argv, register, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **({'env': env} if env is not None else {}))
+    proc = _start(argv, register, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **({'env': env} if env is not None else {}),
+                  **({'cwd': cwd} if cwd is not None else {}))
     out, err, too_big = bytearray(), bytearray(), threading.Event()
 
     def overflow():
@@ -2274,6 +2276,15 @@ def run_secrets_scan(target, register=None, rules=None):
 
 
 RUNNERS['secrets_scan'] = run_secrets_scan
+
+
+def run_source_scan(target, register=None, rules=None, credential_reader=None, download=None):
+    """The ``source_scan`` kind (``client.source_scan``): a connected source read and scanned by Kingfisher in one pass."""
+    from client import source_scan
+    return source_scan.run(target, register=register, rules=rules, credential_reader=credential_reader, download=download)
+
+
+RUNNERS['source_scan'] = run_source_scan
 KINGFISHER_BIN = os.environ.get('CVENGINE_KINGFISHER_BIN', 'kingfisher')
 
 

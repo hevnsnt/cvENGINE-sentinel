@@ -47,6 +47,7 @@ The deadline is the tool's own budget plus 300 s (plus 600 s past a time limit t
 | discover, naabu, testssl, wpscan | 15 min | 20 min |
 | waf, rdp_shot | 5 min | 10 min |
 | web_screenshot, secrets_scan | 30 min | 35 min |
+| source_scan | 4 h (the task's `timeout_seconds` may ask for less) | 4 h 5 min |
 | bbot_discovery | the task's `timeout_seconds` (default 6 h, at most 24 h) | that plus 10 min |
 | wpscan_thorough | the task's `timeout_seconds` (default 12 h) | that plus 10 min |
 | openvas | `CVENGINE_OPENVAS_MAX_HOURS` (default 24 h) | 24 h plus 5 min |

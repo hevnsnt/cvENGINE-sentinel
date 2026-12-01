@@ -1,0 +1,880 @@
+{
+ "findings": [
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-006-xxxxxxxxxxxx",
+    "fingerprint": "5518555772988036539",
+    "confidence": "high",
+    "entropy": "3.78",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 5992,
+    "column_end": 6011,
+    "path": "https://jira.atlassian.com/browse/BAM-9912"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-004-xxxxxxxxxxxx",
+    "fingerprint": "9035535285836648824",
+    "confidence": "high",
+    "entropy": "3.68",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 25468,
+    "column_end": 25487,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-12613"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-004-xxxxxxxxxxxx",
+    "fingerprint": "11155592134370381245",
+    "confidence": "high",
+    "entropy": "3.68",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 26265,
+    "column_end": 26284,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-12613"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-004-xxxxxxxxxxxx",
+    "fingerprint": "11536725806129616868",
+    "confidence": "high",
+    "entropy": "3.68",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 26664,
+    "column_end": 26683,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-12613"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-004-xxxxxxxxxxxx",
+    "fingerprint": "10053051961725393339",
+    "confidence": "high",
+    "entropy": "3.68",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 27058,
+    "column_end": 27077,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-12613"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-004-xxxxxxxxxxxx",
+    "fingerprint": "5600576026137931127",
+    "confidence": "high",
+    "entropy": "3.68",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 27452,
+    "column_end": 27471,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-12613"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-003-xxxxxxxxxxxx",
+    "fingerprint": "14501067562307021828",
+    "confidence": "high",
+    "entropy": "3.41",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 1341,
+    "column_end": 1360,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-19342"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-003-xxxxxxxxxxxx",
+    "fingerprint": "10541287722677975137",
+    "confidence": "high",
+    "entropy": "3.41",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 1683,
+    "column_end": 1702,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-19342"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-005-xxxxxxxxxxxx",
+    "fingerprint": "1001287353569375681",
+    "confidence": "high",
+    "entropy": "3.82",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 2898,
+    "column_end": 2917,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-20660"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-005-xxxxxxxxxxxx",
+    "fingerprint": "5363844604874333688",
+    "confidence": "high",
+    "entropy": "3.82",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 3102,
+    "column_end": 3121,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-20660"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-005-xxxxxxxxxxxx",
+    "fingerprint": "8035671060802911539",
+    "confidence": "high",
+    "entropy": "3.82",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 4220,
+    "column_end": 4239,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-20660"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-005-xxxxxxxxxxxx",
+    "fingerprint": "675747697384341618",
+    "confidence": "high",
+    "entropy": "3.82",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 4424,
+    "column_end": 4443,
+    "path": "https://jira.atlassian.com/browse/BCLOUD-20660"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-002-xxxxxxxxxxxx",
+    "fingerprint": "8425490300864378083",
+    "confidence": "high",
+    "entropy": "3.72",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 5947,
+    "column_end": 5966,
+    "path": "https://jira.atlassian.com/browse/BSERV-13153"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-000-xxxxxxxxxxxx",
+    "fingerprint": "2465240689275823326",
+    "confidence": "high",
+    "entropy": "3.78",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 6188,
+    "column_end": 6207,
+    "path": "https://jira.atlassian.com/browse/BSERV-3536"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-000-xxxxxxxxxxxx",
+    "fingerprint": "10853574352593436496",
+    "confidence": "high",
+    "entropy": "3.78",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 6445,
+    "column_end": 6464,
+    "path": "https://jira.atlassian.com/browse/BSERV-3536"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-000-xxxxxxxxxxxx",
+    "fingerprint": "88500952549990311",
+    "confidence": "high",
+    "entropy": "3.78",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 6708,
+    "column_end": 6727,
+    "path": "https://jira.atlassian.com/browse/BSERV-3536"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-000-xxxxxxxxxxxx",
+    "fingerprint": "15469102484194877375",
+    "confidence": "high",
+    "entropy": "3.78",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 8069,
+    "column_end": 8088,
+    "path": "https://jira.atlassian.com/browse/BSERV-3536"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-000-xxxxxxxxxxxx",
+    "fingerprint": "13885641569851076625",
+    "confidence": "high",
+    "entropy": "3.78",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 8326,
+    "column_end": 8345,
+    "path": "https://jira.atlassian.com/browse/BSERV-3536"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-000-xxxxxxxxxxxx",
+    "fingerprint": "3646956612989298255",
+    "confidence": "high",
+    "entropy": "3.78",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 8589,
+    "column_end": 8608,
+    "path": "https://jira.atlassian.com/browse/BSERV-3536"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-001-xxxxxxxxxxxx",
+    "fingerprint": "2038239904422452660",
+    "confidence": "high",
+    "entropy": "3.82",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 7774,
+    "column_end": 7793,
+    "path": "https://jira.atlassian.com/browse/ECO-1510"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-001-xxxxxxxxxxxx",
+    "fingerprint": "167444617117337754",
+    "confidence": "high",
+    "entropy": "3.82",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 8112,
+    "column_end": 8131,
+    "path": "https://jira.atlassian.com/browse/ECO-1510"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-007-xxxxxxxxxxxx",
+    "fingerprint": "2379319728215349143",
+    "confidence": "high",
+    "entropy": "3.58",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 9674,
+    "column_end": 9693,
+    "path": "https://jira.atlassian.com/browse/JRACLOUD-69338"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-007-xxxxxxxxxxxx",
+    "fingerprint": "16077300830149863738",
+    "confidence": "high",
+    "entropy": "3.58",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 9900,
+    "column_end": 9919,
+    "path": "https://jira.atlassian.com/browse/JRACLOUD-69338"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-007-xxxxxxxxxxxx",
+    "fingerprint": "15958517578531221039",
+    "confidence": "high",
+    "entropy": "3.58",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 12178,
+    "column_end": 12197,
+    "path": "https://jira.atlassian.com/browse/JRACLOUD-69338"
+   }
+  },
+  {
+   "rule": {
+    "title": "AWS-ACCESS-TOKEN => [BETTERLEAKS.AWS-ACCESS-TOKEN]",
+    "name": "aws-access-token",
+    "id": "betterleaks.aws-access-token",
+    "description": "Identified an AWS access key ID paired with a secret access key, which together can provide full access to AWS services."
+   },
+   "finding": {
+    "dependent_captures": {
+     "GITEA_API_BASE_URL": "https://gitea.com/api/v1",
+     "GITHUB_API_BASE_URL": "https://api.github.com",
+     "GITHUB_BASE_URL": "https://api.github.com",
+     "GITHUB_WEB_BASE_URL": "https://github.com",
+     "GITLAB_API_BASE_URL": "https://gitlab.com/api/v4"
+    },
+    "snippet": "FIXTURE-VALUE-007-xxxxxxxxxxxx",
+    "fingerprint": "7751932666833375097",
+    "confidence": "high",
+    "entropy": "3.58",
+    "validation": {
+     "outcome": "unavailable",
+     "status": "Inconclusive Validation",
+     "response": "Remote HTTP status: 400 Bad Request. {\"reason\":\"HTTP 400\",\"result\":\"unknown\"}"
+    },
+    "language": "JSON",
+    "line": 1,
+    "column_start": 12404,
+    "column_end": 12423,
+    "path": "https://jira.atlassian.com/browse/JRACLOUD-69338"
+   }
+  }
+ ],
+ "audit": {
+  "schema": "kingfisher.repository-audit.v1",
+  "run_id": "9144004a-136c-40b2-9fac-48d86e4882cf",
+  "started_at": "2026-11-30T22:38:19.831414422+00:00",
+  "completed_at": "2026-11-30T22:38:29.767Z",
+  "duration_seconds": 9.936273263,
+  "summary": {
+   "discovered": 1,
+   "fetch_succeeded": 0,
+   "fetch_failed": 0,
+   "scan_succeeded": 1,
+   "scan_partial": 0,
+   "scan_failed": 0,
+   "pending": 0
+  },
+  "repositories": [
+   {
+    "key": "local:/tmp/cvengine-source-fixture/tmp/.tmpKKVFaU/jira_issues",
+    "repository": "/tmp/cvengine-source-fixture/tmp/.tmpKKVFaU/jira_issues",
+    "source": "local",
+    "discovered_at": "2026-11-30T22:38:22.716Z",
+    "fetch": {
+     "status": "not_applicable"
+    },
+    "scan": {
+     "status": "completed",
+     "started_at": "2026-11-30T22:38:22.716Z",
+     "completed_at": "2026-11-30T22:38:22.755Z",
+     "duration_seconds": 0.039143821
+    },
+    "stats": {
+     "findings": 25,
+     "blobs_scanned": 30,
+     "bytes_scanned": 378355
+    }
+   }
+  ]
+ },
+ "metadata": {
+  "generated_at": "2026-11-30T16:38:29.768239389-06:00",
+  "scan_timestamp": "2026-11-30T16:38:19.831414422-06:00",
+  "target": "jira",
+  "command_line_args": [
+   "/tmp/kingfisher",
+   "scan",
+   "jira",
+   "--url",
+   "https://jira.atlassian.com",
+   "--jql",
+   "text ~ \"AKIA*\"",
+   "--max-results",
+   "20",
+   "--include-comments",
+   "--output",
+   "/tmp/cvengine-source-fixture/report.json",
+   "--format",
+   "json",
+   "--no-update-check",
+   "--no-dedup",
+   "--max-file-size",
+   "8",
+   "--confidence",
+   "medium",
+   "--validation-filter",
+   "all",
+   "--no-rule-cache",
+   "--jobs",
+   "2",
+   "--git-repo-timeout",
+   "600",
+   "--validation-rps",
+   "1",
+   "--validation-timeout",
+   "10",
+   "--validation-retries",
+   "0",
+   "--tls-mode",
+   "strict",
+   "--blast-radius"
+  ],
+  "kingfisher_version": "2.20.0",
+  "update_check_status": "disabled",
+  "summary": {
+   "findings": 25,
+   "active_findings": 0,
+   "inactive_findings": 0,
+   "locally_derived_findings": 0,
+   "invalid_material_findings": 0,
+   "unknown_validation_findings": 25,
+   "access_map_identities": 0,
+   "rules_applied": 502,
+   "confidence_level": "medium",
+   "custom_rules_used": false,
+   "successful_validations": 0,
+   "failed_validations": 0,
+   "skipped_validations": 0,
+   "blobs_scanned": 30,
+   "bytes_scanned": 378355,
+   "scan_duration_seconds": 9.936294293
+  }
+ }
+}

@@ -3,9 +3,9 @@
   "$id": "https://github.com/hevnsnt/CVEngine/agentapi/sentinel_contract.json",
   "title": "cvENGINE Sentinel result contract",
   "description": "Both halves of the exchange between cvENGINE and a Sentinel. $defs/targets is what the server hands a Sentinel for each task kind (the task's target); $defs/results is what a Sentinel sends to POST /api/v1/sentinel/tasks/{id}/result; $defs/partials is what a streamed kind (bbot_discovery) sends to POST /api/v1/sentinel/tasks/{id}/partial while it runs, before the result that closes it. The server clips and validates every result anyway (agentapi.sentinel_broker.clean_result); this file is what a correct client keeps to, so the server never has to. Bounds are asserted equal to the server's own limits, and every target the server builds is validated against it, by tests/test_sentinel_contract.py. Bump contract_version (and say so in CHANGELOG) for any change a client must follow.",
-  "contract_version": 13,
+  "contract_version": 14,
   "min_supported_contract_version": 1,
-  "kind_since": {"nmap": 1, "naabu": 1, "nuclei_light": 1, "nuclei_targeted": 1, "nuclei_deep": 1, "testssl": 1, "nmap_udp": 1, "wpscan": 1, "discover": 1, "openvas": 1, "waf": 2, "bbot_discovery": 3, "http_probe": 3, "dns_resolve": 3, "bucket_check": 3, "vhost_probe": 3, "subdir_probe": 3, "alive_check": 3, "supplier_check": 3, "secrets_scan": 3, "nmap_full": 3, "nmap_verify": 3, "node2shell": 3, "rdp_shot": 3, "db_probe": 3, "path_probe": 3, "nuclei_validate": 3, "hygiene_check": 3, "dangling_dns_check": 3, "route_probe": 3, "wpscan_thorough": 3, "identity_check": 3, "web_screenshot": 3, "route_probe_signed": 3, "page_read": 3, "ssh_probe": 3, "java_runtime": 6, "version_read": 7, "version_digest": 8, "version_rows": 9},
+  "kind_since": {"nmap": 1, "naabu": 1, "nuclei_light": 1, "nuclei_targeted": 1, "nuclei_deep": 1, "testssl": 1, "nmap_udp": 1, "wpscan": 1, "discover": 1, "openvas": 1, "waf": 2, "bbot_discovery": 3, "http_probe": 3, "dns_resolve": 3, "bucket_check": 3, "vhost_probe": 3, "subdir_probe": 3, "alive_check": 3, "supplier_check": 3, "secrets_scan": 3, "nmap_full": 3, "nmap_verify": 3, "node2shell": 3, "rdp_shot": 3, "db_probe": 3, "path_probe": 3, "nuclei_validate": 3, "hygiene_check": 3, "dangling_dns_check": 3, "route_probe": 3, "wpscan_thorough": 3, "identity_check": 3, "web_screenshot": 3, "route_probe_signed": 3, "page_read": 3, "ssh_probe": 3, "java_runtime": 6, "version_read": 7, "version_digest": 8, "version_rows": 9, "source_scan": 14},
   "external_since": {"nuclei_validate": 4, "path_probe": 3},
   "$defs": {
     "version_request": {
@@ -4091,6 +4091,424 @@
           }
         ]
       },
+      "source_scan": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/envelope"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A connected source read by Kingfisher in one pass (scan --format json, validators and --blast-radius on, no --redact) or, with mode list, the repositories its --list-only names. Findings have the secrets_scan finding shape (no context: the source is not kept) plus a locator. repositories is the report's audit: one row per repository with its scan status and, after a full read, the head it read, which a later git_url task names as history.since_commit.",
+            "properties": {
+              "outcome": true,
+              "error": true,
+              "summary": true,
+              "service_features": true,
+              "mode": {
+                "enum": [
+                  "scan",
+                  "list"
+                ]
+              },
+              "findings": {
+                "type": "array",
+                "maxItems": 500,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "rule_id",
+                    "url",
+                    "secret",
+                    "locator"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "rule_id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9._:/-]{0,119}$"
+                    },
+                    "rule_name": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "description": "the best link Kingfisher gave for the place (the file at its commit, the issue, the object URL), else its own path text (an image and the path inside it, an archive and the path inside it)"
+                    },
+                    "line": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "confidence": {
+                      "enum": [
+                        "",
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "entropy": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "secret": {
+                      "type": "string",
+                      "minLength": 8,
+                      "maxLength": 8192,
+                      "description": "the value itself, over the authenticated channel only: the server fingerprints it, masks it for emails, reports and exports, and stores it encrypted at rest so the team can hand it to the owner of the credential"
+                    },
+                    "validation": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "outcome": {
+                          "enum": [
+                            "verified_active",
+                            "assumed",
+                            "locally_derived",
+                            "invalid_material",
+                            "verified_inactive",
+                            "unavailable",
+                            "skipped",
+                            "not_attempted"
+                          ]
+                        }
+                      },
+                      "description": "Kingfisher's validation.outcome only: its response is never sent"
+                    },
+                    "validation_meta": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "restriction": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "active_google_key": {
+                          "type": "boolean"
+                        },
+                        "gemini_access": {
+                          "type": [
+                            "boolean",
+                            "string"
+                          ],
+                          "maxLength": 60
+                        },
+                        "account_type": {
+                          "type": "string",
+                          "maxLength": 60
+                        }
+                      }
+                    },
+                    "access": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "description": "a credential validated active: Kingfisher's access summary of it (scan --blast-radius on the validating pass): the account and identity it belongs to, how many permissions it holds at each level and up to ten names per level, how many resources it reaches (never their names), the capability risk and the token's scopes. Optional: only a validating pass of a Sentinel that maps sends it.",
+                      "properties": {
+                        "provider": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "account": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "identity": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "access_type": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "counts": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "admin": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "privilege_escalation": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "risky": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "read_only": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "permissions": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "admin": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              }
+                            },
+                            "privilege_escalation": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              }
+                            },
+                            "risky": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              }
+                            },
+                            "read_only": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 120
+                              }
+                            }
+                          }
+                        },
+                        "resources": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "risk": {
+                          "enum": [
+                            "",
+                            "unknown",
+                            "low",
+                            "medium",
+                            "high",
+                            "critical"
+                          ]
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "maxItems": 10,
+                          "items": {
+                            "type": "string",
+                            "maxLength": 120
+                          }
+                        }
+                      }
+                    },
+                    "locator": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false,
+                      "description": "where the value was found, by kind of place: git (repository, commit, path, line), image (image or uploaded archive name, path inside it), object (bucket or container, key), issue (Jira issue key), page (Confluence page id), file (archive and path inside it, or a path). Never a path inside the Sentinel's own temporary directory.",
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "git",
+                            "image",
+                            "object",
+                            "issue",
+                            "page",
+                            "file"
+                          ]
+                        },
+                        "repository": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "commit": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                        },
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "line": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "image": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "archive": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        "bucket": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        "key": {
+                          "type": "string",
+                          "maxLength": 1024
+                        },
+                        "issue": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "page": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "url": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "listed": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "description": "mode list: what the source would read (Kingfisher's --list-only output, one repository or resource URL each; for a kind without --list-only, the inputs the task names)"
+              },
+              "repositories": {
+                "type": "array",
+                "maxItems": 500,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "status"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "status": {
+                      "type": "string",
+                      "pattern": "^[a-z_]{1,20}$"
+                    },
+                    "head": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                    },
+                    "error": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  }
+                }
+              },
+              "stats": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "github",
+                      "gitlab",
+                      "azure_repos",
+                      "bitbucket",
+                      "gitea",
+                      "huggingface",
+                      "docker",
+                      "jira",
+                      "confluence",
+                      "s3",
+                      "gcs",
+                      "azure_blob",
+                      "git_url",
+                      "archive"
+                    ]
+                  },
+                  "blobs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "findings": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  },
+                  "validated": {
+                    "type": "boolean"
+                  },
+                  "kingfisher_version": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "history": {
+                    "enum": [
+                      "full",
+                      "since_commit"
+                    ]
+                  },
+                  "since_commit_missing": {
+                    "type": "boolean"
+                  },
+                  "changelog_read": {
+                    "type": "boolean"
+                  },
+                  "excluded": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "listed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "listed_by": {
+                    "enum": [
+                      "kingfisher",
+                      "task"
+                    ]
+                  }
+                }
+              },
+              "cuts": {
+                "$ref": "#/$defs/cuts"
+              }
+            }
+          }
+        ]
+      },
       "nmap_full": {
         "allOf": [
           {
@@ -7784,6 +8202,330 @@
               "type": "string",
               "pattern": "^[a-z0-9][a-z0-9._:/-]{0,119}$"
             }
+          },
+          "validate_kingfisher": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20
+          },
+          "rules_bundle_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "skip_words": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "skip_regex": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "source_scan": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false,
+        "description": "One connected source for Kingfisher (cvengine_scanner.sources): source.kind picks the subcommand and its fixed argv. credential true: the Sentinel reads the source's credential once through POST /api/v1/sentinel/tasks/{id}/secret, answered {source_credential: {field: value}} (github, gitlab, docker: token; azure_repos: token, or pat and username; bitbucket: token, username; gitea, huggingface: token, username; jira, confluence: token, user; s3: access_key, secret_key, session_token; gcs: service_account (JSON text); azure_blob: one of sas, key (with account) or token; git_url: its provider's fields), keeps it in memory for the run and never returns it; without it the source is read anonymously. upload (archive, or a docker archive): the file is fetched from GET /api/v1/sentinel/tasks/{id}/upload and must match sha256. history.since_commit (git_url only): the head the last scan read; absent, the full history is read. mode list: only the repositories the source would read (--list-only), nothing scanned. validate false: detection only. Limits are held to the Sentinel's ceilings (8 MB a file, 200 repositories, 1800 s a repository, 1000 Jira or Confluence results, a 4096 MB object budget, 14400 s).",
+        "properties": {
+          "source": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "github",
+                  "gitlab",
+                  "azure_repos",
+                  "bitbucket",
+                  "gitea",
+                  "huggingface",
+                  "docker",
+                  "jira",
+                  "confluence",
+                  "s3",
+                  "gcs",
+                  "azure_blob",
+                  "git_url",
+                  "archive"
+                ]
+              },
+              "organization": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "user": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "group": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "workspace": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "project": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "projects": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "models": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "datasets": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "spaces": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "buckets": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "images": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              },
+              "exclude": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "repo_type": {
+                "enum": [
+                  "source",
+                  "fork",
+                  "all",
+                  "owner",
+                  "member"
+                ]
+              },
+              "include_gists": {
+                "type": "boolean"
+              },
+              "include_snippets": {
+                "type": "boolean"
+              },
+              "include_subgroups": {
+                "type": "boolean"
+              },
+              "include_comments": {
+                "type": "boolean"
+              },
+              "include_changelog": {
+                "type": "boolean"
+              },
+              "include_artifacts": {
+                "type": "boolean"
+              },
+              "api_url": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 2000,
+                "pattern": "^https://"
+              },
+              "base_url": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 2000,
+                "pattern": "^https://"
+              },
+              "url": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 2000,
+                "pattern": "^https://"
+              },
+              "container_url": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 2000,
+                "pattern": "^https://"
+              },
+              "jql": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "cql": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "skip_projects": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              },
+              "bucket": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 222
+              },
+              "prefix": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "provider": {
+                "enum": [
+                  "github",
+                  "gitlab",
+                  "azure_repos",
+                  "bitbucket",
+                  "gitea",
+                  "huggingface",
+                  null
+                ]
+              }
+            }
+          },
+          "mode": {
+            "enum": [
+              "scan",
+              "list"
+            ]
+          },
+          "credential": {
+            "type": "boolean"
+          },
+          "upload": {
+            "type": "object",
+            "required": [
+              "sha256"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          "history": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "since_commit": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+              }
+            }
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "max_file_mb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
+              "repo_clone_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "git_repo_timeout": {
+                "type": "integer",
+                "minimum": 60,
+                "maximum": 1800
+              },
+              "max_results": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "object_budget_mb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "timeout_seconds": {
+                "type": "integer",
+                "minimum": 300,
+                "maximum": 14400
+              }
+            }
+          },
+          "validate": {
+            "type": "boolean"
           },
           "validate_kingfisher": {
             "type": [
