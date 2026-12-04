@@ -1272,9 +1272,42 @@ def run_testssl(host, ip, port, starttls=None, timeout=900, register=None):
         raise ToolExitError(f'testssl.sh was killed by the system (status {code})')
     result = testssl_result(parse_testssl_report(report), code)
     items = result['items'][:300]
-    return {'items': [{'id': str(i.get('id') or ''), 'severity': str(i.get('severity') or ''),
-                       'finding': str(i.get('finding') or ''), 'cve': str(i.get('cve') or '')} for i in items],
-            'handshake': result['handshake'], 'returncode': code}
+    out = {'items': [{'id': str(i.get('id') or ''), 'severity': str(i.get('severity') or ''),
+                      'finding': str(i.get('finding') or ''), 'cve': str(i.get('cve') or '')} for i in items],
+           'handshake': result['handshake'], 'returncode': code}
+    if result['handshake']:  # a listener testssl.sh could not talk to is not asked again
+        out['key_exchange'] = run_key_exchange(host, ip, port, starttls, register=register)
+    return out
+
+
+def run_key_exchange(host, ip, port, starttls=None, register=None):
+    """The key exchange group ``host:port`` at the vetted ``ip`` selects when a client offers the post-quantum hybrid group first, as current browsers
+    do (``cvengine_scanner.probes.key_exchange``): ONE ordinary TLS handshake with the image's OpenSSL, through the same proxy testssl.sh used, and
+    nothing after it. Never raises: a run that could not be made or did not complete is ``{'offered', 'error'}``, which the server reads as not
+    measured, never as classical."""
+    from cvengine_scanner.probes import key_exchange
+    try:
+        proxy = _proxy_args('testssl', [host])  # the testssl.sh proxy decision: ['--proxy', 'host:port'] or [] for a direct run
+        argv = key_exchange.argv(host, ip, _validate_port(port), starttls or None, proxy=proxy[1] if len(proxy) == 2 else None)
+    except (TargetError, key_exchange.ArgvError) as exc:
+        return {'offered': list(key_exchange.OFFERED), 'error': str(exc)[:key_exchange.ERROR_LEN]}
+    env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LC_ALL': 'C', 'HOME': tempfile.gettempdir()}
+    try:
+        proc = _start(argv, register, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except (OSError, ValueError) as exc:
+        return {'offered': list(key_exchange.OFFERED), 'error': f'openssl could not start: {exc}'[:key_exchange.ERROR_LEN]}
+    out = bytearray()
+    reader = threading.Thread(target=_drain, args=(proc.stdout, out, key_exchange.MAX_OUTPUT, lambda: _kill_group(proc)), daemon=True)
+    reader.start()
+    try:
+        proc.wait(timeout=key_exchange.TIMEOUT)
+    except subprocess.TimeoutExpired:
+        _kill_group(proc)
+        proc.wait()
+        _join(proc, [reader])
+        return {'offered': list(key_exchange.OFFERED), 'error': f'no handshake within {key_exchange.TIMEOUT} seconds'}
+    _join(proc, [reader])
+    return key_exchange.parse(out.decode('utf-8', errors='replace'), proc.returncode)
 
 
 # --- nmap -sU: raw XML returned as-is; the server reads it with cvengine_scanner.nmap.parse_xml -------------------------
