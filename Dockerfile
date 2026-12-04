@@ -50,7 +50,7 @@ ARG FINGERPRINTX_SRC_SHA256=90cf8b96f3d1ad0f525486d10bc83588144b3eed62ef2b431629
 ARG GO_DEPENDENCY_FLOOR="golang.org/x/net@v0.63.0 golang.org/x/crypto@v0.59.0 golang.org/x/text@v0.44.0 golang.org/x/mod@v0.43.0 google.golang.org/grpc@v1.83.2 github.com/getkin/kin-openapi@v0.149.0 github.com/go-git/go-git/v5@v5.19.3 github.com/go-jose/go-jose/v4@v4.1.9 github.com/jackc/pgx/v5@v5.13.0"
 # bbot's own virtual environment is built in a stage of its own: one of its dependencies (yara-python) compiles from source on this Python, and
 # the compiler and the headers it needs stay in this stage. The final image copies the finished venv to the same path, on the same base image.
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS bbot-builder
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS bbot-builder
 ARG BBOT_VERSION
 ARG TZDATA_VERSION
 ARG BLASTDNS_VERSION
@@ -70,7 +70,7 @@ RUN python3 -m venv /opt/bbot-venv && \
 # The Go tools, built in a stage that is thrown away: the Go toolchain, its module and build caches and the C compiler stay here, and only the binaries
 # (and the licences that ship with them) are copied into the image. nuclei and naabu are built with cgo as their releases are (same base image, so the
 # same glibc); the others are static. docker/gotools/build.sh checks each source tarball and raises the dependencies under GO_DEPENDENCY_FLOOR.
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS gotools
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS gotools
 ARG GOVERSION
 ARG GO_SHA256_AMD64
 ARG GO_SHA256_ARM64
@@ -119,7 +119,7 @@ RUN set -e; mkdir -p /out; GH=https://github.com; \
 # extension, on arm64) are built here, in a stage that is thrown away: the same toolchain the server repository's web/Dockerfile builds them with
 # (build-essential, python3-dev, rustc, cargo), on the same base image, so the wheels match the image's Python. Only the wheels are copied into the
 # image below, which installs them with --no-index: no Python headers or Rust toolchain ship in it, and nothing is compiled or fetched there.
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS wheels
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS wheels
 ENV DEBIAN_FRONTEND="noninteractive" PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends build-essential ca-certificates cargo python3 python3-dev python3-venv rustc && \
@@ -129,7 +129,7 @@ COPY requirements.txt /tmp/requirements.txt
 RUN /opt/wheelvenv/bin/pip install --no-cache-dir pip==26.3 setuptools==84.2.1 wheel==0.48.0 && \
     /opt/wheelvenv/bin/pip wheel --no-cache-dir -r /tmp/requirements.txt -w /wheels
 
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 ARG NMAPVERSION=7.993
 # nmap: amd64 installs the project's own x86_64 release RPM (its libraries are linked in statically), arm64 builds the
