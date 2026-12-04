@@ -199,8 +199,8 @@ class ContractTests(unittest.TestCase):
         # source and a test's template_path, which an older Sentinel cannot read, and a refused nuclei target named instead of failing the task), 12 since
         # a secret's access summary (an optional field, but an older server's result check refuses it, so it is sent only to a server of 12 or later)
         # (12 also carries the SSH bypass hits, the script origins and the OpenVAS host details), 13 since the evidence items (sensitive items, the tested bucket object),
-        # 14 since the source_scan kind
-        self.assertEqual((doc['contract_version'], doc['min_supported_contract_version']), (14, 1))
+        # 14 since the source_scan kind, 15 since the key exchange handshake of a testssl result (optional: a server of 14 or older drops the field)
+        self.assertEqual((doc['contract_version'], doc['min_supported_contract_version']), (15, 1))
 
 
 if __name__ == '__main__':

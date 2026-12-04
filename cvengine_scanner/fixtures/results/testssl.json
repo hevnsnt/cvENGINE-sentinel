@@ -2,10 +2,92 @@
   "outcome": "done",
   "items": [
     {
+      "id": "SSLv2",
+      "severity": "OK",
+      "finding": "not offered",
+      "cve": ""
+    },
+    {
+      "id": "SSLv3",
+      "severity": "OK",
+      "finding": "not offered",
+      "cve": ""
+    },
+    {
       "id": "TLS1",
-      "severity": "LOW",
+      "severity": "INFO",
+      "finding": "not offered",
+      "cve": ""
+    },
+    {
+      "id": "TLS1_1",
+      "severity": "INFO",
+      "finding": "not offered",
+      "cve": ""
+    },
+    {
+      "id": "TLS1_2",
+      "severity": "OK",
       "finding": "offered",
       "cve": ""
+    },
+    {
+      "id": "TLS1_3",
+      "severity": "OK",
+      "finding": "offered with final",
+      "cve": ""
+    },
+    {
+      "id": "FS",
+      "severity": "OK",
+      "finding": "offered",
+      "cve": ""
+    },
+    {
+      "id": "FS_KEMs",
+      "severity": "OK",
+      "finding": "X25519MLKEM768",
+      "cve": ""
+    },
+    {
+      "id": "FS_ECDHE_curves",
+      "severity": "OK",
+      "finding": "X25519",
+      "cve": ""
+    },
+    {
+      "id": "cert_signatureAlgorithm",
+      "severity": "OK",
+      "finding": "SHA256 with RSA",
+      "cve": ""
+    },
+    {
+      "id": "cert_keySize",
+      "severity": "OK",
+      "finding": "RSA 3072 bits (exponent is 65537)",
+      "cve": ""
     }
-  ]
+  ],
+  "handshake": true,
+  "returncode": 0,
+  "key_exchange": {
+    "offered": [
+      "X25519MLKEM768",
+      "X25519",
+      "secp256r1",
+      "secp384r1"
+    ],
+    "protocol": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "group": "X25519",
+    "hybrid": false,
+    "signature_type": "rsa_pss_rsae_sha256",
+    "lines": [
+      "Protocol version: TLSv1.3",
+      "Ciphersuite: TLS_AES_256_GCM_SHA384",
+      "Hash used: SHA256",
+      "Signature type: rsa_pss_rsae_sha256",
+      "Peer Temp Key: X25519, 253 bits"
+    ]
+  }
 }
