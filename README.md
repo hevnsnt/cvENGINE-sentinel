@@ -413,7 +413,7 @@ the ranges the task carries (`scope.deny_ranges`), in its blacklist, and what it
 
 ### Out-of-band checks
 
-638 templates of nuclei-templates v10.5.3 (541 of them approved under the default policy, 424 CVE checks and 144 tagged
+649 templates of nuclei-templates v10.5.4 (549 of them approved under the default policy, 432 CVE checks and 145 tagged
 `kev` among those) prove blind remote code execution, SSRF,
 XXE and Log4Shell class flaws only by getting the target to call back to an interactsh server. nuclei registers a random
 subdomain there, sends it in its payload, and the finding is raised only when the target's DNS, HTTP, SMTP or LDAP call
@@ -719,7 +719,7 @@ compose file.
   stay fresh without a code update. It runs only when `openvas-gvmd` is running, no task is in flight and no update is
   running.
 - The program images are pinned by version on `ghcr.io/greenbone`, where Greenbone tags every release and keeps the
-  old tags: gvmd 26.43.0, openvas-scanner 23.52.14 (with openvasd and the notus service), pg-gvm 22.6.19,
+  old tags: gvmd 26.45.0, openvas-scanner 23.53.1 (with openvasd and the notus service), pg-gvm 22.6.19,
   pg-gvm-migrator 22.6.19 and redis-server v1.1.2, the same images (by digest) the community registry served as
   `stable` when they were pinned. A run can be reproduced, the version is known, and a new Greenbone release is taken
   on purpose by moving the tags in `docker-compose.yml`. ospd-openvas (22.10.6) and gpg-data have no version tag
@@ -1275,8 +1275,8 @@ to get the corresponding source of every GPL, AGPL and NPSL component, including
 | :- | :- | :- | :- |
 | nmap                                    | 7.993                   | Nmap Public Source License 0.95                                      | `nmap/LICENSE`                                                |
 | nuclei                                  | 3.11.1                  | MIT                                                                  | `nuclei/`, with its Go modules' licenses                      |
-| nuclei-templates                        | v10.5.3                 | MIT                                                                  | `nuclei-templates/`                                           |
-| naabu                                   | 2.7.0                   | MIT                                                                  | `naabu/`, with its Go modules' licenses                       |
+| nuclei-templates                        | v10.5.4                 | MIT                                                                  | `nuclei-templates/`                                           |
+| naabu                                   | 2.8.0                   | MIT                                                                  | `naabu/`, with its Go modules' licenses                       |
 | testssl.sh                              | 3.2.5                   | GPL-2.0                                                              | `testssl.sh/`                                                 |
 | WPScan and its gems                     | 4.2.1                   | WPScan Public Source License (commercial use needs WPScan's commercial license); gems MIT, BSD, Apache-2.0, Ruby | `wpscan/LICENSE`, `ruby-gems/` |
 | wafw00f                                 | 2.4.2                   | BSD-3-Clause                                                         | `python/venv/`                                                |

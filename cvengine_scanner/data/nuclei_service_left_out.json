@@ -1,11 +1,11 @@
 {
- "nuclei_templates": "v10.5.3",
+ "nuclei_templates": "v10.5.4",
  "generated_by": "scripts/generate_service_allowlist.py",
  "templates": {
   "CVE-2004-2687": {
    "path": "network/cves/2004/CVE-2004-2687.yaml",
    "severity": "high",
-   "sha256": "d3105af07e6990c08a67e6445c87bee0a5342b843df6c487190b5b44272abdc8",
+   "sha256": "5b38821fdf9af93d91e90c46cccadc336fc1a517b9d77470a02086b01d190bd0",
    "reasons": [
     "read by a person and refused: executes a command (sh -c id) through distccd"
    ]
@@ -21,17 +21,17 @@
   "CVE-2011-2523": {
    "path": "network/cves/2011/CVE-2011-2523.yaml",
    "severity": "critical",
-   "sha256": "4b5f1aed4ef823855aebdf5468dba58dbd5fa5588afd3bdf2e6cb4163a2156a5",
+   "sha256": "1bc7085b494c83c321c3126e913af7faf570f9abf2be83f9751d9583db1e81ca",
    "reasons": [
     "content rule: the template performs a login or an authentication step (a service run never sends credentials)",
     "decode: plain /variables/cmd: passwd; plain /tcp[0]/inputs[0]/data: user",
-    "exploit class (tags cve, severity critical) and not reviewed as read-only for this file content"
+    "exploit class (tags cve, vkev, severity critical) and not reviewed as read-only for this file content"
    ]
   },
   "CVE-2012-2122": {
    "path": "javascript/cves/2012/CVE-2012-2122.yaml",
    "severity": "medium",
-   "sha256": "bb7e87865944d21be6059fa2470021ffd15c04f7ac201ac555643e4dd828b00b",
+   "sha256": "29ae56356637c22cd414f2f7b953dc3fefbdb7b31a1e00ed455ecd03ccd4da31",
    "reasons": [
     "carries the excluded tag fuzz",
     "calls ExecuteQuery, which is not on the read-only list of library calls",
@@ -43,7 +43,7 @@
   "CVE-2015-3306": {
    "path": "network/cves/2015/CVE-2015-3306.yaml",
    "severity": "critical",
-   "sha256": "2ce26aeb968f209915bf34df5ac8c6032928aa1d3d76e9eae4459abe61e307df",
+   "sha256": "13787c9b408d22896d9bd766eb3f880ee55f3e4701d8826712a16bddd015cae6",
    "reasons": [
     "read by a person and refused: writes files on the target (site cpfr/cpto into the web root)"
    ]
@@ -51,7 +51,7 @@
   "CVE-2015-4852": {
    "path": "network/cves/2015/CVE-2015-4852.yaml",
    "severity": "critical",
-   "sha256": "7343c3a83ce4bd483c3c2df806d35c89d7805d90d938d56698d2d54d8b22144e",
+   "sha256": "6bb5eed3f6fdb2c086f88fa26dbed75d94c0c5db5e3428258a23a8b9f632cfe1",
    "reasons": [
     "exploit class (tags cve, deserialization, kev, oast, rce, vkev, severity critical) and not reviewed as read-only for this file content"
    ]
@@ -59,7 +59,7 @@
   "CVE-2016-0638": {
    "path": "network/cves/2016/CVE-2016-0638.yaml",
    "severity": "critical",
-   "sha256": "ee7cdc99f07d8945a7612fe1b0fea0fdea082e5a3c922dde4e5aaed02ca9c621",
+   "sha256": "f039c91e3d1755086b89ed38563d86acb58beadb741fda31883b93820194ea6f",
    "reasons": [
     "exploit class (tags cve, deserialization, oast, rce, vkev, severity critical) and not reviewed as read-only for this file content"
    ]
@@ -67,7 +67,7 @@
   "CVE-2016-2004": {
    "path": "network/cves/2016/CVE-2016-2004.yaml",
    "severity": "critical",
-   "sha256": "c3f11078bbb17662aeb14f4b22cfd42a1655c280792cef8774e4ebf8c36fd45f",
+   "sha256": "1d5a81e4af7ed21a82f9ff89246125eede1b41c9cce55a36ae5e706227aa82f0",
    "reasons": [
     "read by a person and refused: executes a command (perl -esystem whoami) through HP Data Protector"
    ]
@@ -75,7 +75,7 @@
   "CVE-2016-3510": {
    "path": "network/cves/2016/CVE-2016-3510.yaml",
    "severity": "critical",
-   "sha256": "bae5eae7ac6337a9e8d330a15ee70bddd192938567eafcc79cf6541c6cb01196",
+   "sha256": "22fe321adbde33a3ac1a6391cf7eff877ed80602e39b600509fac90646f6207b",
    "reasons": [
     "read by a person and refused: sends a Java deserialization gadget (runs code on the target) and also connects to port 7001"
    ]
@@ -83,7 +83,7 @@
   "CVE-2016-8706": {
    "path": "javascript/cves/2016/CVE-2016-8706.yaml",
    "severity": "high",
-   "sha256": "98e362cc81d1b86c93507e880f53acb0c14285313b2e0dedb15a7e6f1030dd3d",
+   "sha256": "db99161c4086295e4b47702ff0a03bd5ac6dab0469c924219b74f2b44daafcba",
    "reasons": [
     "read by a person and refused: sends an overflow-sized SASL packet to memcached (an exploit attempt that can crash it)"
    ]
@@ -91,7 +91,7 @@
   "CVE-2017-3881": {
    "path": "network/cves/2017/CVE-2017-3881.yaml",
    "severity": "critical",
-   "sha256": "6b72fc56cbae333fb5ce9b26b6597a1cc596e96d3354a4a633f37ea3d7eebca8",
+   "sha256": "481c85be108c8f82eb9d3ea18ad3f95f7a0e9f0bc549d2ab6ee83faea143c60f",
    "reasons": [
     "read by a person and refused: sends the Cisco telnet overflow payload and connects to port 23"
    ]
@@ -99,7 +99,7 @@
   "CVE-2017-5645": {
    "path": "network/cves/2017/CVE-2017-5645.yaml",
    "severity": "critical",
-   "sha256": "c43b9456f237fa45d64922d3922649a626d30f03d09ee9cac268aea66a583195",
+   "sha256": "7c1ed3ae7836122759686d3ec27eb9f90b34995facefe9ad424c6ad984421784",
    "reasons": [
     "read by a person and refused: sends a Java deserialization gadget (runs code on the target) and connects to port 4712"
    ]
@@ -107,7 +107,7 @@
   "CVE-2018-0171": {
    "path": "javascript/cves/2018/CVE-2018-0171.yaml",
    "severity": "critical",
-   "sha256": "2abcf7b8b1eee2862270e6583c1208453bcae44e88f976534bc6a93c855c1219",
+   "sha256": "9d18601f3ca00c83b95c6e1c5f20e0a3eda800ac1d47eb2f5970386e24a9c0f7",
    "reasons": [
     "sends UDP: a service port is a TCP port, so the datagrams would go to a port nobody named",
     "read by a person and refused: asks the switch to copy its startup configuration to a TFTP server (Smart Install config download) and sends UDP"
@@ -116,7 +116,7 @@
   "CVE-2018-2628": {
    "path": "network/cves/2018/CVE-2018-2628.yaml",
    "severity": "critical",
-   "sha256": "51c7c3b89c1075c99d014d4d27dfefc9b9cb12fab3f5f3fa3e034e4f082f8eb1",
+   "sha256": "b5cd14d410ff66d33dca2bdb8f9fa4649ea40db062e2a5fe5ed6f2513b23d5cd",
    "reasons": [
     "decode: hex /tcp[0]/inputs[2]/data: authenticate",
     "exploit class (tags cve, deserialization, kev, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -125,7 +125,7 @@
   "CVE-2018-2893": {
    "path": "network/cves/2018/CVE-2018-2893.yaml",
    "severity": "critical",
-   "sha256": "7600b945cfff525bcbd54f640fd41e9701fca68c154c8f396fa4df0fa720562d",
+   "sha256": "44da3eb703ac2c9b100988e9905939c8b550bcc0cac93d9604567bc23dd0a1c4",
    "reasons": [
     "decode: hex /tcp[0]/inputs[2]/data: authenticate",
     "exploit class (tags cve, deserialization, rce, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -134,7 +134,7 @@
   "CVE-2018-6882": {
    "path": "http/cves/2018/CVE-2018-6882.yaml",
    "severity": "medium",
-   "sha256": "27ab76dc395b993ecb16c75664255f4db0399c7ff82ce502f2de7048b7e6352e",
+   "sha256": "68689e417094185547c6346b859eb6b165ce25e9b2b583d62d2eb90ade771462",
    "reasons": [
     "carries the excluded tag intrusive",
     "also has a block of another protocol (http), which a service port never receives",
@@ -146,7 +146,7 @@
   "CVE-2018-8011": {
    "path": "javascript/cves/2018/CVE-2018-8011.yaml",
    "severity": "high",
-   "sha256": "018c0b736b3b42fdbf64fbb400b558b196132bb030dab1732878654861fac36a",
+   "sha256": "e56e4dd9c29beac163f757822a2fcb44776a2027aaa27246908fa3cc9c5a95a8",
    "reasons": [
     "carries the excluded tag dos",
     "exploit class (tags cve, vkev, severity high) and not reviewed as read-only for this file content"
@@ -155,7 +155,7 @@
   "CVE-2019-19492": {
    "path": "network/cves/2019/CVE-2019-19492.yaml",
    "severity": "critical",
-   "sha256": "ad19b243faa4fec96f46bd1535f05338284e4890062b0e0e2159a79d3567d308",
+   "sha256": "c1b59426b163c4f9092ec9a9d41e2aa43dd48a185072d75af7a17fc9b4d3a518",
    "reasons": [
     "carries the excluded tag default-login",
     "content rule: the template performs a login or an authentication step (a service run never sends credentials)",
@@ -166,7 +166,7 @@
   "CVE-2019-5544": {
    "path": "network/cves/2019/CVE-2019-5544.yaml",
    "severity": "critical",
-   "sha256": "ab5b14af74ba188b181422fd5a9be535090a8ddf54c73a3a5c925e6ac0b58a2c",
+   "sha256": "c627908f67e428ce14c71f1268922610241bd4e55f46f73b2525750e35218d8c",
    "reasons": [
     "carries the excluded tag dos, intrusive",
     "decode: hex /tcp[0]/inputs[0]/data: default (an account name in a packet)",
@@ -176,7 +176,7 @@
   "CVE-2019-6443": {
    "path": "javascript/cves/2019/CVE-2019-6443.yaml",
    "severity": "critical",
-   "sha256": "12f1786962cf790ff891a6b3db74c0e009d87de9392f76211bb0c16d9131860c",
+   "sha256": "8e04f3f2989bcdffab959e1a3ac12f5fbd25ab78518f0c77bae7bf551d5cd954",
    "reasons": [
     "sends UDP: a service port is a TCP port, so the datagrams would go to a port nobody named",
     "read by a person and refused: sends a crafted NTP control packet that triggers the out-of-bounds read (UDP)"
@@ -185,7 +185,7 @@
   "CVE-2019-9193": {
    "path": "javascript/cves/2019/CVE-2019-9193.yaml",
    "severity": "high",
-   "sha256": "d02dc6f551cd7d2504b62b7db37872dfa9b65423100e5f177f2dbec55e25a5c4",
+   "sha256": "c2df903cd24726da07e539726f12bed8e1585156d4d50101b4f0a469fdfa9bae",
    "reasons": [
     "carries the excluded tag intrusive",
     "uses the javascript library postgres",
@@ -198,7 +198,7 @@
   "CVE-2020-0796": {
    "path": "network/cves/2020/CVE-2020-0796.yaml",
    "severity": "critical",
-   "sha256": "32593b21f04c5fd1c46edb7b2399353363fb26e03a0cdb7311be9630759d1b68",
+   "sha256": "dbcf7d411a0afe86a7ec5faea317d444cffdd29d65e4d8b8643dfb43a6eb3260",
    "reasons": [
     "decode: hex /tcp[0]/inputs[1]/data: ntlmssp",
     "exploit class (tags cve, kev, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -207,7 +207,7 @@
   "CVE-2020-11652": {
    "path": "javascript/cves/2020/CVE-2020-11652.yaml",
    "severity": "medium",
-   "sha256": "a67c1f20cdaa6bb334560f238ead247addc25389d53e8c75cf77df3234193ec9",
+   "sha256": "27a8ebc937db8f35c8c6615e76b5ae4a8d399fd26120df1e121951f108c49889",
    "reasons": [
     "carries the excluded tag intrusive",
     "decode: plain /javascript[0]/code: passwd; hex /javascript[0]/code: auth",
@@ -217,7 +217,7 @@
   "CVE-2020-11981": {
    "path": "network/cves/2020/CVE-2020-11981.yaml",
    "severity": "critical",
-   "sha256": "1a8ddae5e5ea4b517da44397b765472c83130bf067429ed46d8ce598743ee437",
+   "sha256": "0ad45c9e708701e27181bb41a01197134bd3ec64cb8457b5fc3f53189285e7a0",
    "reasons": [
     "carries the excluded tag intrusive",
     "exploit class (tags cve, intrusive, severity critical) and not reviewed as read-only for this file content"
@@ -226,7 +226,7 @@
   "CVE-2020-14644": {
    "path": "javascript/cves/2020/CVE-2020-14644.yaml",
    "severity": "critical",
-   "sha256": "42b74a608e7db0f9ecad5f443c8e3a326284d9bcee3f1844e7ad2c5f140708db",
+   "sha256": "5bbea3368899563760841ba4b95f9b7ba1a1671aa488ec3c3e1516ab47261352",
    "reasons": [
     "read by a person and refused: sends a Java deserialization gadget that runs curl on the target"
    ]
@@ -234,7 +234,7 @@
   "CVE-2020-1938": {
    "path": "network/cves/2020/CVE-2020-1938.yaml",
    "severity": "critical",
-   "sha256": "c479a0e16e6dbfbcfcbcb4fea20c92a867a46c129cec17d1c610cf8794c52bad",
+   "sha256": "8f6b3891954f5c2bdecc523f6c9366fedbc4069f24a1cb24136b33d0eea1f0e2",
    "reasons": [
     "read by a person and refused: reads a file through the Ghostcat AJP flaw (WEB-INF/web.xml) and connects to port 8009"
    ]
@@ -242,7 +242,7 @@
   "CVE-2020-2883": {
    "path": "javascript/cves/2020/CVE-2020-2883.yaml",
    "severity": "critical",
-   "sha256": "f0285241386ba2f3292c86a49185183970b41a030fd469dc0e7faf08183c157f",
+   "sha256": "da3e544e3227ce7be4c56cbabcf4a18c16e18d3816dafe4466d3259eab1a47c0",
    "reasons": [
     "carries the excluded tag intrusive",
     "also has a block of another protocol (http), which a service port never receives",
@@ -253,7 +253,7 @@
   "CVE-2020-4429": {
    "path": "javascript/cves/2020/CVE-2020-4429.yaml",
    "severity": "critical",
-   "sha256": "3a401787bff6893822a2530c0febf189d030fbcf9d8adc290297a37d9689b70d",
+   "sha256": "1d7f3774cac1fd0fa1d3437917c057519ca5931863a63bd211bc95153ef71ef0",
    "reasons": [
     "carries the excluded tag default-login",
     "calls Connect, which is not on the read-only list of library calls",
@@ -265,7 +265,7 @@
   "CVE-2020-4450": {
    "path": "network/cves/2020/CVE-2020-4450.yaml",
    "severity": "critical",
-   "sha256": "5ef361af751f7a11ff4c6f329284f5d4fca232bfccdc3291b56405ffaa06c948",
+   "sha256": "46bea335d5a89158d237652dee71898a5cfff11669a1767eebc562ac3b9d5135",
    "reasons": [
     "sends hex control frames of a binary protocol, which the decode cannot judge, and a person has not read them for this file content (not read)",
     "exploit class (tags cve, deserialization, rce, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -274,7 +274,7 @@
   "CVE-2020-7247": {
    "path": "javascript/cves/2020/CVE-2020-7247.yaml",
    "severity": "critical",
-   "sha256": "a6c0f237d00770d79298eb2661e2866aca5099275cb2dc33b3e527f4b7d33196",
+   "sha256": "9535d60b9f4914e9eb0c0cd8ddf7885c8b93f91a8c079c3c0e3b388761f623f7",
    "reasons": [
     "uses the javascript library smtp",
     "calls Body, From, SMTPMessage, SendMail, To, which is not on the read-only list of library calls",
@@ -285,7 +285,7 @@
   "CVE-2021-2135": {
    "path": "http/cves/2021/CVE-2021-2135.yaml",
    "severity": "critical",
-   "sha256": "28d44b7cc77e2719aceb08ebf78c67cfe14e2e6367bcb46ff1916af99d9538dc",
+   "sha256": "f1e21cfc7a89a802ab33d72880516c8e8ba67ba07b7c8602fb6e97623066812e",
    "reasons": [
     "read by a person and refused: sends a Java deserialization gadget that runs curl on the target"
    ]
@@ -293,7 +293,7 @@
   "CVE-2021-27877": {
    "path": "javascript/cves/2021/CVE-2021-27877.yaml",
    "severity": "high",
-   "sha256": "fb7623cfffdeed4a1e1a8af12673a33153440141127ee2f4d2a0536f5b3f3462",
+   "sha256": "8a45bf3fa2791ba86c5254fb1bd3ed4d000d7c51f5cd1d52dafbd1bc5c4b946a",
    "reasons": [
     "read by a person and refused: an NDMP request to Veritas Backup Exec port 10000; the request type was not confirmed read-only, left out"
    ]
@@ -301,7 +301,7 @@
   "CVE-2021-3122": {
    "path": "network/cves/2021/CVE-2021-3122.yaml",
    "severity": "critical",
-   "sha256": "8f3aa9d43a5fa4c6d82ece223293a1ead5db1d36ed9a71880c11cdec44004dd4",
+   "sha256": "3eb1aa8db1ebfc53e5e89f543387f72e01bb2e673cdcc6904a930be561d1a3d5",
    "reasons": [
     "carries the excluded tag intrusive",
     "exploit class (tags cve, intrusive, rce, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -310,7 +310,7 @@
   "CVE-2021-35394": {
    "path": "javascript/cves/2021/CVE-2021-35394.yaml",
    "severity": "critical",
-   "sha256": "efecd85e668b33b75765cc329aaaa1f021dff2f0f667c73e090a0b6919b6ce81",
+   "sha256": "76c652b688cedb78939c585a67b8010bb8ad12591b23e763b15acdee7fcdbd62",
    "reasons": [
     "sends UDP: a service port is a TCP port, so the datagrams would go to a port nobody named",
     "read by a person and refused: command injection (nslookup) over UDP"
@@ -319,7 +319,7 @@
   "CVE-2021-36754": {
    "path": "javascript/cves/2021/CVE-2021-36754.yaml",
    "severity": "high",
-   "sha256": "5e287b3ca6770747d3baeeaa34a99535f95b3aa0add4a14923962edc5c3e6fe2",
+   "sha256": "5d3960649465419ca4247b8b8257d06060963c4fe096d6564763cb61474a9936",
    "reasons": [
     "carries the excluded tag dos, intrusive",
     "sends UDP: a service port is a TCP port, so the datagrams would go to a port nobody named",
@@ -330,7 +330,7 @@
   "CVE-2021-44521": {
    "path": "network/cves/2021/CVE-2021-44521.yaml",
    "severity": "critical",
-   "sha256": "17eca484e2ae5f25038be2ddb3da163341c08bd6f6179bdf52f376ec8bb5dc19",
+   "sha256": "a62670aaabb0379fe556045b5626899e331a2d7cede756758c4aa500b5f40245",
    "reasons": [
     "decode: hex /tcp[0]/inputs[2]/data: test (an account name in a packet)",
     "exploit class (tags cve, rce, severity critical) and not reviewed as read-only for this file content"
@@ -339,7 +339,7 @@
   "CVE-2022-0543": {
    "path": "network/cves/2022/CVE-2022-0543.yaml",
    "severity": "critical",
-   "sha256": "28dbe4f595bbe1108f7fca1ae05bb264345b1cf367b4d73c15a27383ef501c59",
+   "sha256": "59686209cfc219ae631ac80febdb984e907c3de509717713174b1500498b0c2f",
    "reasons": [
     "decode: plain /tcp[0]/inputs[0]/data: usr",
     "exploit class (tags cve, kev, rce, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -348,7 +348,7 @@
   "CVE-2022-24637": {
    "path": "http/cves/2022/CVE-2022-24637.yaml",
    "severity": "critical",
-   "sha256": "fefd963c634f85110a461d1f108b016dd82b2eab471468200dfedd6fe8f94f9e",
+   "sha256": "c676f8393d8db80d90e24560168f2b8957f9080ad40ea701fc2ac0056026980f",
    "reasons": [
     "carries the excluded tag intrusive",
     "also has a block of another protocol (http), which a service port never receives",
@@ -360,7 +360,7 @@
   "CVE-2022-24706": {
    "path": "network/cves/2022/CVE-2022-24706.yaml",
    "severity": "critical",
-   "sha256": "6c279ac62a8f6b9076d9a64bfec97a59cb51ffb6fb5f5b42b40b25d645c5982e",
+   "sha256": "4848d2609693b8a172b2ee2f6541b1e49932332b70fd46eb41fc970e88db85ab",
    "reasons": [
     "decode: key /variables/cookie; hex /variables/cmd: user; plain /tcp[0]/inputs[2]/data: cookie",
     "exploit class (tags cve, kev, rce, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -369,7 +369,7 @@
   "CVE-2022-31793": {
    "path": "network/cves/2022/CVE-2022-31793.yaml",
    "severity": "high",
-   "sha256": "bb5676b8564bbadb2eb77bb842d613a55e5227a7edf74534fbae5d1911a8026e",
+   "sha256": "aa99b851b840fa129c8b071874654be1f084b678cdc28252ba23ce86d6d18bd5",
    "reasons": [
     "decode: hex /tcp[0]/inputs[0]/data: passwd",
     "exploit class (tags cve, lfi, vkev, severity high) and not reviewed as read-only for this file content"
@@ -378,7 +378,7 @@
   "CVE-2023-21839": {
    "path": "javascript/cves/2023/CVE-2023-21839.yaml",
    "severity": "high",
-   "sha256": "8e9d472b3e2c4b13cffeecf46e149512a953aa7766750942472608778be5b647",
+   "sha256": "6e4a59eefb7217bf1399d61b5d5d2853ebd2d739044c1412bfacf27892bbab9e",
    "reasons": [
     "calls Bytes, Len, which is not on the read-only list of library calls",
     "decode: hex /javascript[0]/code: test (an account name in a packet)",
@@ -388,7 +388,7 @@
   "CVE-2023-33246": {
    "path": "network/cves/2023/CVE-2023-33246.yaml",
    "severity": "critical",
-   "sha256": "a58029ccaf0590e6b2cfd2c75cb71c738c9d8f44e5c901cee4b75c5f3ef72f30",
+   "sha256": "16acd42ab5dae3633aae2a324bbcca212dac516027fbbd6ff191a295530c1c64",
    "reasons": [
     "carries the excluded tag intrusive",
     "exploit class (tags cve, intrusive, kev, oast, rce, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -397,7 +397,7 @@
   "CVE-2023-34039": {
    "path": "javascript/cves/2023/CVE-2023-34039.yaml",
    "severity": "critical",
-   "sha256": "bc56a4105cd4c21ac9f79d93a4e465404ea43e11de2f44ee72b0ce8b3420696f",
+   "sha256": "f1a39ce95c07dbb00e6887ffa43228cbd180aaed6f5f9d45fd54b0c0f5d70d5f",
    "reasons": [
     "carries the excluded tag fuzz",
     "calls ConnectWithKey, which is not on the read-only list of library calls",
@@ -408,7 +408,7 @@
   "CVE-2023-34992": {
    "path": "network/cves/2023/CVE-2023-34992.yaml",
    "severity": "critical",
-   "sha256": "6ba2ff484c87a18b92e3cea511763387d72d464c80074a3cda722c4d2f6f1473",
+   "sha256": "c1487081f31de32376e757029d685882375de7d9974066c044de0ca77ed53dcd",
    "reasons": [
     "read by a person and refused: FortiSIEM command injection (executes curl on the target)"
    ]
@@ -416,7 +416,7 @@
   "CVE-2023-37582": {
    "path": "network/cves/2023/CVE-2023-37582.yaml",
    "severity": "critical",
-   "sha256": "0a864cb66368a2cca83c35b7196b5efeb5e88b682a126b7e04b882e066027d68",
+   "sha256": "33bc934251d46f355b9ef30d47d36b05987dd8317b3d5cf9bb8581219f9c30bf",
    "reasons": [
     "carries the excluded tag intrusive",
     "decode: hex /tcp[0]/inputs[0]/data: test (an account name in a packet)",
@@ -426,7 +426,7 @@
   "CVE-2023-45249": {
    "path": "javascript/cves/2023/CVE-2023-45249.yaml",
    "severity": "critical",
-   "sha256": "26c93f5d7f3d38216f69b04152de1c0b880ef2693791d1586e31c1d496e5b7cb",
+   "sha256": "1229dac0d6e5d52ed380dc0e411ce103f76590a983ea69445f721649d2d8856b",
    "reasons": [
     "carries the excluded tag default-login",
     "uses the javascript library postgres",
@@ -439,7 +439,7 @@
   "CVE-2023-46604": {
    "path": "javascript/cves/2023/CVE-2023-46604.yaml",
    "severity": "critical",
-   "sha256": "639a537b16985cc817c83d92455de0f1841b9c3a586d1cb995450de3d2a95591",
+   "sha256": "f227953481b726cc0599b525ce2a7dd878c04c994e35eb47c69092263dc9fbff",
    "reasons": [
     "read by a person and refused: ActiveMQ deserialization (loads a remote Spring XML and runs it)"
    ]
@@ -447,7 +447,7 @@
   "CVE-2023-48788": {
    "path": "network/cves/2023/CVE-2023-48788.yaml",
    "severity": "critical",
-   "sha256": "bb9c2f0ac750c4a1d02d580d18909cdea3c3855e8f8618b805cb8944e8c41a62",
+   "sha256": "300edca094084e1e83d5bfc6e07ca013385e8ecc2ff9d536ed3155ca3dd6d8e8",
    "reasons": [
     "decode: base64 /tcp[0]/inputs[0]/data: user",
     "exploit class (tags cve, kev, sqli, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -456,7 +456,7 @@
   "CVE-2023-6329": {
    "path": "http/cves/2023/CVE-2023-6329.yaml",
    "severity": "critical",
-   "sha256": "ef1d09905a3f46f67a64b604172c9978975f497c651dd3e3ebc3441b88fc73ae",
+   "sha256": "61633550356d866d0a585050bc29b43dd719a0f549ad8b8c696469696f3d0480",
    "reasons": [
     "carries the excluded tag intrusive",
     "also has a block of another protocol (http), which a service port never receives",
@@ -468,7 +468,7 @@
   "CVE-2024-23108": {
    "path": "network/cves/2024/CVE-2024-23108.yaml",
    "severity": "critical",
-   "sha256": "761a55149ad6684a9976534f44a9cd8484efe7f557338ee7020a6b18fa2b8048",
+   "sha256": "2f083738620abf1821b37f8bce7510f6c9bf798b32dcea392bffa8fabbec6f3f",
    "reasons": [
     "read by a person and refused: FortiSIEM command injection (runs echo id)"
    ]
@@ -476,7 +476,7 @@
   "CVE-2024-23897": {
    "path": "javascript/cves/2024/CVE-2024-23897.yaml",
    "severity": "high",
-   "sha256": "bc7620494a658cfd9e3c229f20c1f8dfd61212553276c8c3f5b41206f5823985",
+   "sha256": "4ef097261abedcf31a9cb398b638516e1805c35701535c84854d0b1619cbf231",
    "reasons": [
     "decode: hex /variables/payload: passwd; plain /javascript[0]/code: session_id",
     "exploit class (tags cve, kev, lfi, rce, vkev, severity high) and not reviewed as read-only for this file content"
@@ -485,7 +485,7 @@
   "CVE-2024-45519": {
    "path": "javascript/cves/2024/CVE-2024-45519.yaml",
    "severity": "critical",
-   "sha256": "448234c85362b69f349d9a8f45891a58c1fdb497327d4edd1751919df6ba1534",
+   "sha256": "145088efc6ce71afce8e9cc43ef00205883dad93c3fa6f79eefaadc5a008cd6d",
    "reasons": [
     "read by a person and refused: Zimbra command injection through an SMTP recipient (executes curl)"
    ]
@@ -493,7 +493,7 @@
   "CVE-2024-47176": {
    "path": "javascript/cves/2024/CVE-2024-47176.yaml",
    "severity": "high",
-   "sha256": "b88642c92e8f2de8bf096a87a25f64b9a2e51e7b9769388fa8e18f827b57d024",
+   "sha256": "155f49438fd098b90469e86484ca219220cb18dc1d8ba77146f8661a984b69b0",
    "reasons": [
     "carries the excluded tag intrusive",
     "sends UDP: a service port is a TCP port, so the datagrams would go to a port nobody named",
@@ -503,7 +503,7 @@
   "CVE-2024-51978": {
    "path": "http/cves/2024/CVE-2024-51978.yaml",
    "severity": "critical",
-   "sha256": "6c8b04257ab7c1d522cd7639b4328f1d492657423d66f5ec5658f5f8f9c06487",
+   "sha256": "99b1909292e55d99c520a304f929d4ef11d96aa000a0864c51e856d289ee60ef",
    "reasons": [
     "carries the excluded tag default-login, intrusive",
     "also has a block of another protocol (http), which a service port never receives",
@@ -513,7 +513,7 @@
   "CVE-2024-54772": {
    "path": "network/cves/2024/CVE-2024-54772.yaml",
    "severity": "medium",
-   "sha256": "8bd768e39c26e6628324f91b50a48bc83727739f64439dea038a1233cd66b89d",
+   "sha256": "69754a0195bf0fd37b635757695c337772e1b1f595593ea435bfe32c3b722375",
    "reasons": [
     "decode: hex /tcp[0]/inputs[0]/data: admin (an account name in a packet)",
     "exploit class (tags cve, severity medium) and not reviewed as read-only for this file content"
@@ -531,7 +531,7 @@
   "CVE-2025-14847": {
    "path": "network/cves/2025/CVE-2025-14847.yaml",
    "severity": "high",
-   "sha256": "b639413e443695e97a326979064cde0573464f6dfddcccb99791a38bff33a11e",
+   "sha256": "a8ec7d07ce19ca309300472df3e846c2b24f8a9614b87bef503bd290b520c0f9",
    "reasons": [
     "decode: hex /tcp[0]/inputs[0]/data: admin (an account name in a packet)",
     "exploit class (tags cve, kev, vkev, severity high) and not reviewed as read-only for this file content"
@@ -550,7 +550,7 @@
   "CVE-2025-25256": {
    "path": "network/cves/2025/CVE-2025-25256.yaml",
    "severity": "critical",
-   "sha256": "dd304267782aff9e571d2c47d73cda1b425eae974bf66a488ba0db8da158afb5",
+   "sha256": "b07db8b7f78162c7c8e3d1be5998217f2de518d8f51689e76aa39d4c758a997d",
    "reasons": [
     "read by a person and refused: FortiSIEM command injection"
    ]
@@ -558,7 +558,7 @@
   "CVE-2025-34469": {
    "path": "javascript/cves/2025/CVE-2025-34469.yaml",
    "severity": "high",
-   "sha256": "042ebb83bba250141a7d2d012862f72a12273a83b813821884b8b58961b96194",
+   "sha256": "d1d54b4f40168199af741072fc9d3360a8aa400e397b7783b9a868f295892427",
    "reasons": [
     "calls Connect, Run, which is not on the read-only list of library calls",
     "content rule: the template performs a login or an authentication step (a service run never sends credentials)",
@@ -613,7 +613,7 @@
   "CVE-2025-53770": {
    "path": "http/cves/2025/CVE-2025-53770.yaml",
    "severity": "critical",
-   "sha256": "b2002b516b354024e12ba2703af052a64482405080cb1c1aff029ef2549dadad",
+   "sha256": "d9cf9a16555236778a334d8fdfbbdf8020076665b55552970ecbcf693dbcc03a",
    "reasons": [
     "also has a block of another protocol (http), which a service port never receives",
     "calls Bytes, which is not on the read-only list of library calls",
@@ -623,7 +623,7 @@
   "CVE-2025-53771": {
    "path": "http/cves/2025/CVE-2025-53771.yaml",
    "severity": "medium",
-   "sha256": "a451d0bf866027e00b9919ad881b020ff0aed267824e521164a88940f18ff951",
+   "sha256": "e09ff20edc88cb3a4591faab1ae5713b29830835b9e95f5597498b6e0ae31555",
    "reasons": [
     "also has a block of another protocol (http), which a service port never receives",
     "calls Bytes, which is not on the read-only list of library calls",
@@ -633,7 +633,7 @@
   "CVE-2025-8286": {
    "path": "network/cves/2025/CVE-2025-8286.yaml",
    "severity": "critical",
-   "sha256": "76bde9dfa762aa26756ad1efd22a9e230b27ac6672de0ef3a4f01c4c6eb0b680",
+   "sha256": "207bff3ddc30f88c6616fce70651a56151977445a8f67fd36cbe749c3331f89d",
    "reasons": [
     "read by a person and refused: sends commands to an unauthenticated device shell (system info)"
    ]
@@ -641,7 +641,7 @@
   "CVE-2026-0257": {
    "path": "javascript/cves/2026/CVE-2026-0257.yaml",
    "severity": "critical",
-   "sha256": "ec9c691b42e1af49bd6384287ceed02e33d4f1b6ae600a49607b77a1982a9c95",
+   "sha256": "5e385de7620d81d2c34be269300591ffad35da6733b134a4af28518cbf609eb4",
    "reasons": [
     "also has a block of another protocol (http), which a service port never receives",
     "content rule: the template sends more requests than a service may receive",
@@ -652,7 +652,7 @@
   "CVE-2026-111497": {
    "path": "http/javascript/cves/2026/CVE-2026-111497.yaml",
    "severity": "critical",
-   "sha256": "95ceb6d40693c0dd3a1ca9936ea3eea2c4bc3b719e2eb3c504a04f8c84af1f24",
+   "sha256": "fbf1a800bf8e80b003c8e94274509f99f9910448f61448fe6ba12217aa197254",
    "reasons": [
     "decode: plain /javascript[0]/code: user",
     "exploit class (tags cve, kev, rce, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -661,7 +661,7 @@
   "CVE-2026-114713": {
    "path": "network/cves/2026/CVE-2026-114713.yaml",
    "severity": "high",
-   "sha256": "b343f6acd297ca25677728be5f943420de80f1923b0034a40041b919510410ca",
+   "sha256": "806bedfda24d36df3c1ad5936a438870b3da9cd13ec21cf687a619652fc3070e",
    "reasons": [
     "exploit class (tags cve, injection, kev, vkev, severity high) and not reviewed as read-only for this file content"
    ]
@@ -669,17 +669,26 @@
   "CVE-2026-116779": {
    "path": "javascript/cves/2026/CVE-2026-116779.yaml",
    "severity": "critical",
-   "sha256": "da636632cb69528ba0fb57fd2d89062f46074cb2c62d57a908a166aba6c5a0a6",
+   "sha256": "5caa476e00f530a4793a7d229dc3a6a174b34afa5856eb702ac26a597d643bb0",
    "reasons": [
     "carries the excluded tag intrusive",
     "decode: plain /javascript[0]/code: user",
     "exploit class (tags cve, intrusive, kev, oast, rce, vkev, severity critical) and not reviewed as read-only for this file content"
    ]
   },
+  "CVE-2026-123903": {
+   "path": "http/cves/2026/CVE-2026-123903.yaml",
+   "severity": "critical",
+   "sha256": "7fb66e316a49f9900060fc498a51c6e9d6496951ae11a5e7463ebb7ca72d7739",
+   "reasons": [
+    "decode: hex /network[0]/inputs[0]/data: administrator (an account name in a packet)",
+    "exploit class (tags cve, severity critical) and not reviewed as read-only for this file content"
+   ]
+  },
   "CVE-2026-127027": {
    "path": "javascript/cves/2026/CVE-2026-127027.yaml",
    "severity": "critical",
-   "sha256": "f06bf0c4fe034381591c584da69c42c9a706ac2d58106ce513be9aae9ee87a24",
+   "sha256": "0c91ea98ff10197e8ca86a50d937384db8397995491fa478afde72da884f411b",
    "reasons": [
     "carries the excluded tag intrusive",
     "also has a block of another protocol (http), which a service port never receives",
@@ -690,7 +699,7 @@
   "CVE-2026-15409": {
    "path": "javascript/cves/2026/CVE-2026-15409.yaml",
    "severity": "critical",
-   "sha256": "25d01b0ed3b475cf1630958293db4b1612931e87d8591ffb209eb3b951c0debd",
+   "sha256": "65d3c5dd5f60ea1003399d01906842c2dc3b533ca69180d3d48487f8edc72a75",
    "reasons": [
     "decode: plain /javascript[0]/code: user",
     "exploit class (tags cve, kev, rce, ssrf, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -699,7 +708,7 @@
   "CVE-2026-16232": {
    "path": "javascript/cves/2026/CVE-2026-16232.yaml",
    "severity": "critical",
-   "sha256": "e4f28402bfc9b923e31becc487a93cda6dbbb825b3e05a68796820d26171dbf2",
+   "sha256": "57264ce6bcb6fa38d3902945025ecddbaa2185579db7848dab6ad45db97017bc",
    "reasons": [
     "read by a person and refused: performs the Check Point SmartConsole authentication handshake (an authentication bypass check) and connects to port 18190"
    ]
@@ -707,7 +716,7 @@
   "CVE-2026-1731": {
    "path": "javascript/cves/2026/CVE-2026-1731.yaml",
    "severity": "critical",
-   "sha256": "badb6e16f4888955ffc6fd09dc75f1f0f2336d5ab1f104cf385d50741c8193f1",
+   "sha256": "dcb0428988568fa6b06b9fff55c5e15a71be8e0cddf7e6ca593a363852f23d77",
    "reasons": [
     "also has a block of another protocol (http), which a service port never receives",
     "calls Len, which is not on the read-only list of library calls",
@@ -718,7 +727,7 @@
   "CVE-2026-23829": {
    "path": "network/cves/2026/CVE-2026-23829.yaml",
    "severity": "medium",
-   "sha256": "656ee0e52ea69aa3da202f715f922fcdfd68dcd92e6119598cad6c5fed861585",
+   "sha256": "d0a6ea073bd3ef6a4977c937f29f4ba82792041b7ea766ee455c93c788e98a48",
    "reasons": [
     "read by a person and refused: sends a mail through Mailpit with an injected header (creates a message)"
    ]
@@ -726,7 +735,7 @@
   "CVE-2026-27886": {
    "path": "javascript/cves/2026/CVE-2026-27886.yaml",
    "severity": "critical",
-   "sha256": "3e5480ba9088f3b07486ee7f74887371c3e7ebb4aa387846f7ce2045221a6443",
+   "sha256": "f3ec337a642189c32d91cbd95884d01323f88b3ebcc174c460b54d6baf8f12c3",
    "reasons": [
     "carries the excluded tag intrusive",
     "also has a block of another protocol (http), which a service port never receives",
@@ -738,7 +747,7 @@
   "CVE-2026-33439": {
    "path": "http/cves/2026/CVE-2026-33439.yaml",
    "severity": "critical",
-   "sha256": "e93aa1fd1cbfea01dc115b7957d30256fe4a1efb6392688574c7b8a8c00ae99d",
+   "sha256": "26f9280d43dbe0d1bbc27f4b814e0bf4165a17d24c6b8e17aa19f6dafa95efde",
    "reasons": [
     "also has a block of another protocol (http), which a service port never receives",
     "exploit class (tags cve, deserialization, oast, rce, severity critical) and not reviewed as read-only for this file content"
@@ -747,7 +756,7 @@
   "CVE-2026-33453": {
    "path": "javascript/cves/2026/CVE-2026-33453.yaml",
    "severity": "critical",
-   "sha256": "e54e1bc6be2cde4092ad985a0da0157ba5174dec784681c95e5c6f3a8f237ba0",
+   "sha256": "c825509d11294a4d7b813e74ee4934f7f2c1fde331538f36d123e1941e4febd2",
    "reasons": [
     "sends UDP: a service port is a TCP port, so the datagrams would go to a port nobody named",
     "read by a person and refused: CoAP request that executes code through Apache Camel"
@@ -756,7 +765,7 @@
   "CVE-2026-34486": {
    "path": "http/cves/2026/CVE-2026-34486.yaml",
    "severity": "critical",
-   "sha256": "95ce0249107633d302edd302ba9d4c5643476881064d0472f4fb21670c724845",
+   "sha256": "53b56cb68602ab87dca2614904c34b4bcd543c7ba6c48169bc536508a38f9161",
    "reasons": [
     "read by a person and refused: Java deserialization gadget (Tomcat Tribes) that makes the target contact an address"
    ]
@@ -764,7 +773,7 @@
   "CVE-2026-39363": {
    "path": "javascript/cves/2026/CVE-2026-39363.yaml",
    "severity": "high",
-   "sha256": "998e67eab0ab07f4008899a562990aaf057cfd7bdbf6a3e0aed82d1874fee03c",
+   "sha256": "7abe39e51309f0e5a96c9de8d671a42172419d7bc8bc14316f5f3126d2b8a64b",
    "reasons": [
     "decode: hex /javascript[0]/code: passwd",
     "exploit class (tags cve, lfi, severity high) and not reviewed as read-only for this file content"
@@ -773,7 +782,7 @@
   "CVE-2026-39987": {
    "path": "javascript/cves/2026/CVE-2026-39987.yaml",
    "severity": "critical",
-   "sha256": "d9945a9d067c0ccf1afaf97d5a50686b1dc0a01cc3fd470252456cf2d3ce41e6",
+   "sha256": "dea71d1dfe04b815aa95160f2de29c3dd362e72f3c982aecbc50d81a446a2c01",
    "reasons": [
     "read by a person and refused: opens the Marimo terminal websocket and sends keystrokes (a shell)"
    ]
@@ -781,7 +790,7 @@
   "CVE-2026-42167": {
    "path": "network/cves/2026/CVE-2026-42167.yaml",
    "severity": "high",
-   "sha256": "614a9c1e91c84178de52ec60ba0441429f5b1c6ae16139ac314b9d57bd18ec8e",
+   "sha256": "34f30322cfd13ac411a8ef6c4be4b5e30f8507a977d1c4e42345f368154c9355",
    "reasons": [
     "content rule: the template performs a login or an authentication step (a service run never sends credentials)",
     "decode: plain /tcp[0]/inputs[0]/data: user; plain /tcp[0]/inputs[1]/data: pass",
@@ -791,7 +800,7 @@
   "CVE-2026-44578": {
    "path": "javascript/cves/2026/CVE-2026-44578.yaml",
    "severity": "high",
-   "sha256": "c74b7d24748f20358d3280d0c600ccc8d2fe26718bd27810bd05ab9d395314e2",
+   "sha256": "0a0d0e7ce5a7eb7c885b8b156f63fe67a64f7e0dc985df534d57f1cff3322768",
    "reasons": [
     "read by a person and refused: SSRF: asks the Next.js app to fetch another address"
    ]
@@ -799,7 +808,7 @@
   "CVE-2026-50751": {
    "path": "http/cves/2026/CVE-2026-50751.yaml",
    "severity": "critical",
-   "sha256": "3cb0f5a7b08769acc6f76bda05aaa6793ff5255c5a5a1887dd850d2652460089",
+   "sha256": "d20259a4950ae9d2ad36571d8fbdb9a933e5b0ab8695a1ec69f428263fd2b63d",
    "reasons": [
     "sends UDP: a service port is a TCP port, so the datagrams would go to a port nobody named",
     "content rule: the template performs a login or an authentication step (a service run never sends credentials)",
@@ -810,7 +819,7 @@
   "CVE-2026-55040": {
    "path": "javascript/cves/2026/CVE-2026-55040.yaml",
    "severity": "critical",
-   "sha256": "12163ca525cad61c404511ef6eab8a8d31fea63e1d6b809223137f9c58ef4acc",
+   "sha256": "d57d9efbe27a16cb019e78bb48296e0fc1f7096642da1eafffd11c3ec83f6812",
    "reasons": [
     "decode: plain /javascript[0]/code: jwt",
     "exploit class (tags cve, kev, vkev, severity critical) and not reviewed as read-only for this file content"
@@ -819,7 +828,7 @@
   "CVE-2026-58644": {
    "path": "http/cves/2026/CVE-2026-58644.yaml",
    "severity": "critical",
-   "sha256": "9c4a62559f72ee6525c5a51d1cbc73357699b776e33235600c5f77599c1a3fc5",
+   "sha256": "6871d45091063b4f3eefea034a6b88b7563dd6cb584c51debedf4e8cf66fe95f",
    "reasons": [
     "also has a block of another protocol (http), which a service port never receives",
     "calls Bytes, which is not on the read-only list of library calls",
@@ -830,7 +839,7 @@
   "CVE-2026-6664": {
    "path": "network/cves/2026/CVE-2026-6664.yaml",
    "severity": "high",
-   "sha256": "582beb9dee2bce54bac4a7843e4fa688ab814bbeede9f0ac8beeee9d4eb92f13",
+   "sha256": "2c1d3322f777814934b1d7e9bedc86468720b8ad1a80d8123bbba981cd686368",
    "reasons": [
     "carries the excluded tag dos",
     "content rule: the template performs a login or an authentication step (a service run never sends credentials)",
@@ -841,7 +850,7 @@
   "CVE-2026-73570": {
    "path": "network/cves/2026/CVE-2026-73570.yaml",
    "severity": "high",
-   "sha256": "acfda61f8998215764c5425b7aa47d51de490930185ad58345e01fefda77adfd",
+   "sha256": "dd32cc608e10039f4b9b033fa71c5282c788dbbcd83fd606ac0c8c5ac326d102",
    "reasons": [
     "also has a block of another protocol (http), which a service port never receives",
     "exploit class (tags cve, kev, oast, rce, vkev, severity high) and not reviewed as read-only for this file content"
@@ -850,10 +859,19 @@
   "CVE-2026-83548": {
    "path": "javascript/cves/2026/CVE-2026-83548.yaml",
    "severity": "critical",
-   "sha256": "5f87dcc41b0bdd66ef1072044a8f906c319c25b3a686a363e07a7a7a512a84e9",
+   "sha256": "1b3ea57248c607fcfcfc57a97774172e32044984ec3aa4c6d12881a6be69c30b",
    "reasons": [
     "decode: plain /javascript[0]/code: authorization; base64 /javascript[0]/code: admin (an account name in a packet)",
     "exploit class (tags cve, kev, rce, ssrf, vkev, severity critical) and not reviewed as read-only for this file content"
+   ]
+  },
+  "CVE-2026-99362": {
+   "path": "network/cves/2026/CVE-2026-99362.yaml",
+   "severity": "critical",
+   "sha256": "e5064848921355fed1db28c5cf334387bacfaa48381f3764858736c83443f02a",
+   "reasons": [
+    "carries the excluded tag intrusive",
+    "exploit class (tags cve, exploit, intrusive, severity critical) and not reviewed as read-only for this file content"
    ]
   },
   "adbhoney-honeypot-cnxn-detect": {
@@ -1577,7 +1595,7 @@
   "mDNS-enum": {
    "path": "javascript/udp/misconfiguration/mdns-enum.yaml",
    "severity": "low",
-   "sha256": "98b972fe5f56a64ed23fa2f0f586b07d35be7bd43be482cbf00d4475a595ecd7",
+   "sha256": "57a214ff0f241d2a09c96b4c79fd92f1533eec22c034c0b123d2766518fe6744",
    "reasons": [
     "sends UDP: a service port is a TCP port, so the datagrams would go to a port nobody named"
    ]
@@ -1980,6 +1998,14 @@
     "content rule: the template carries payloads (guessed values, mostly accounts)",
     "decode: key /tcp[0]/payloads/useraccounts; plain /tcp[0]/payloads/useraccounts[1]: admin (a sent account name); plain /tcp[0]/payloads/useraccounts[2]: root (a sent account name)",
     "exploit class (tags none, severity medium) and not reviewed as read-only for this file content"
+   ]
+  },
+  "snap7-honeypot-default-config": {
+   "path": "network/honeypot/snap7-honeypot-default-config.yaml",
+   "severity": "info",
+   "sha256": "08f3e69ce283e9131c225472b0f53d25ad18c3f5fa0e7b231af3c8750c281d8f",
+   "reasons": [
+    "sends hex control frames of a binary protocol, which the decode cannot judge, and a person has not read them for this file content (not read)"
    ]
   },
   "snmpv1-community-detect-string": {
