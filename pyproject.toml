@@ -12,10 +12,10 @@ description = "Scan flags, output parsers, scope floor, network probes and resul
 dynamic = ["version"]
 requires-python = ">=3.12"
 license = "GPL-3.0-only"
-dependencies = ["xmltodict>=1.0,<2", "PyYAML>=6.0,<7"]  # the Sentinel image and the cvENGINE server both pin xmltodict 1.0.4 and PyYAML in their requirements; PyYAML reads an AI-written check (checks.py)
+dependencies = ["xmltodict>=1.0,<2", "PyYAML>=6.0,<7"]  # the Sentinel image and the cvENGINE server both pin xmltodict 1.0.6 and PyYAML in their requirements; PyYAML reads an AI-written check (checks.py)
 
 [project.optional-dependencies]
-test = ["jsonschema==4.26.0", "dnspython==2.9.2", "cryptography==50.0.2", "PyYAML==6.0.4"]  # jsonschema validates the fixtures against the contract (JSON Schema 2020-12); dnspython and cryptography run the hygiene probes' tests (the library imports them only where a probe needs them: never at run time of anything else)
+test = ["jsonschema==4.26.0", "dnspython==2.9.2", "cryptography==51.0.1", "PyYAML==6.0.4"]  # jsonschema validates the fixtures against the contract (JSON Schema 2020-12); dnspython and cryptography run the hygiene probes' tests (the library imports them only where a probe needs them: never at run time of anything else)
 
 [project.urls]
 Source = "https://github.com/hevnsnt/cvENGINE-sentinel"
