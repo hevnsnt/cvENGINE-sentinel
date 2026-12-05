@@ -1,5 +1,5 @@
 {
- "nuclei_templates": "v10.5.3",
+ "nuclei_templates": "v10.5.4",
  "generated_by": "scripts/generate_service_allowlist.py",
  "reviewed_exceptions": [
   "apache-rocketmq-broker-unauth",
@@ -34,7 +34,7 @@
    ]
   },
   "CVE-2001-1473": {
-   "sha256": "cbedd0c964a86bdd02273b6705e5bbe201de5a9e15930f36d758d35712e1572b",
+   "sha256": "660949428ecb0dbcea02a3fa1e50cc764faf788b267fc91bd4c7f4490dd13670",
    "path": "network/cves/2001/CVE-2001-1473.yaml",
    "severity": "high",
    "classes": [
@@ -42,7 +42,7 @@
    ]
   },
   "CVE-2004-0437": {
-   "sha256": "bbe8d1d932a3cb6e33fd52de34db3c9d64d04e736cf979beb7e2fcf76ea540a9",
+   "sha256": "6453d846029697b6305d2e55ce3cff04d65a9c2a715131128fa409a0bda22c5f",
    "path": "network/cves/2004/CVE-2004-0437.yaml",
    "severity": "medium",
    "classes": [
@@ -50,7 +50,7 @@
    ]
   },
   "CVE-2004-0656": {
-   "sha256": "3f18af2b22b62c5f8518dbe9fe178ff9ccac9ee64a158bf4d7d4d0e5d0af9047",
+   "sha256": "92bb9b95e2a0c42b9d277af7fd0520898f5e74bf9fe99b22f2af574875444eeb",
    "path": "network/cves/2004/CVE-2004-0656.yaml",
    "severity": "medium",
    "classes": [
@@ -58,7 +58,7 @@
    ]
   },
   "CVE-2004-1602": {
-   "sha256": "ff29eb5759c80de4d37b517125dd03fd008140874e98c2d0bdc895921a06ea26",
+   "sha256": "d279e58b2217f035800bae15b0f8bbac0c13024429b0ebf32479397b6c988214",
    "path": "network/cves/2004/CVE-2004-1602.yaml",
    "severity": "medium",
    "classes": [
@@ -66,7 +66,7 @@
    ]
   },
   "CVE-2004-1641": {
-   "sha256": "5c4337eb529cd69aa9fa6b1ccc07524f8c77a00273193fe04a4829a74ad2200c",
+   "sha256": "e20f46db55dd3ce14e1206c4a0cb81b4a452c2b1a851c38b9afc2bccf783d573",
    "path": "network/cves/2004/CVE-2004-1641.yaml",
    "severity": "medium",
    "classes": [
@@ -74,7 +74,7 @@
    ]
   },
   "CVE-2005-0850": {
-   "sha256": "519772f91b1b51bd0440d2ae817947b4fd66de8f9b197831a52838c57d987e3a",
+   "sha256": "e51a65f14ea5a205e00df41ed71c2c2216c61a070b394106d3c2cced3f1ffdda",
    "path": "network/cves/2005/CVE-2005-0850.yaml",
    "severity": "medium",
    "classes": [
@@ -82,7 +82,7 @@
    ]
   },
   "CVE-2005-0851": {
-   "sha256": "6dc0ee6de89aae751b6494bdb7a45eda3850fe5b7252a37372ddee62d936cf8a",
+   "sha256": "24614d4aa6c878f2b296f00dc3b743ed7562b7d8728fd9190e330136a615c750",
    "path": "network/cves/2005/CVE-2005-0851.yaml",
    "severity": "medium",
    "classes": [
@@ -90,7 +90,7 @@
    ]
   },
   "CVE-2006-2173": {
-   "sha256": "aec4f819bc66fec3983fd421a568cbd39ed839e4d715f534569268f0d2b93d3d",
+   "sha256": "dd4b4d08251324f426eef4a7f12019f386871814dfd4d8c52dc0668fef4c3f58",
    "path": "network/cves/2006/CVE-2006-2173.yaml",
    "severity": "medium",
    "classes": [
@@ -98,7 +98,7 @@
    ]
   },
   "CVE-2006-6565": {
-   "sha256": "896ddc18a3c528978e406fadb08d9fc29cde43455277e890044ee65bc49c14fd",
+   "sha256": "b9a679568bac1e981bd87d3c66129aa5ca7447c2ea049717c906365871b42d3b",
    "path": "network/cves/2006/CVE-2006-6565.yaml",
    "severity": "medium",
    "classes": [
@@ -106,7 +106,7 @@
    ]
   },
   "CVE-2008-0702": {
-   "sha256": "51f701af113d7bfe09b0ec835f9507cfebe12f38475780f133e4d532d35f6408",
+   "sha256": "d43396a8fd3cb5ec722973c724089cb04dbb721a954f3af7917e6147c6e0f376",
    "path": "network/cves/2008/CVE-2008-0702.yaml",
    "severity": "critical",
    "classes": [
@@ -114,7 +114,7 @@
    ]
   },
   "CVE-2008-5281": {
-   "sha256": "c29cfd7e8d561996ff85612e98b411c37458cef700878b814a015aa901372b71",
+   "sha256": "5cd334e3deed2f2d4b4ae40b85a576824359edfa5a43e50c1b1eb2c7c072d112",
    "path": "network/cves/2008/CVE-2008-5281.yaml",
    "severity": "critical",
    "classes": [
@@ -122,7 +122,7 @@
    ]
   },
   "CVE-2009-0884": {
-   "sha256": "6db060dd392b063f903f5bd71c9e2196f2cfbf72b7bcc39cd8d87bbd43e5dfda",
+   "sha256": "fdc3a3039cb810168d098e8f4d78ccf48d73d774256c2a2381eab77b29266d99",
    "path": "network/cves/2009/CVE-2009-0884.yaml",
    "severity": "medium",
    "classes": [
@@ -130,7 +130,7 @@
    ]
   },
   "CVE-2010-3867": {
-   "sha256": "b53988d312526f3a6ebd5467f0df087246f6d894725d7e72d76975f55d708a45",
+   "sha256": "f93fd61661478844cebe2259fde1ca3e4bb395fa78c3f8663d16eb894b96bd3c",
    "path": "network/cves/2010/CVE-2010-3867.yaml",
    "severity": "high",
    "classes": [
@@ -138,7 +138,7 @@
    ]
   },
   "CVE-2011-0762": {
-   "sha256": "130bdc9176d59855f360dbff7357c1f162151de3218ec7a45a4809d333adb212",
+   "sha256": "46908f28a5cd21a05ee946b4735d045daec1a8d5912bad3c74f40c9360392e1b",
    "path": "network/cves/2011/CVE-2011-0762.yaml",
    "severity": "medium",
    "classes": [
@@ -146,7 +146,7 @@
    ]
   },
   "CVE-2011-3171": {
-   "sha256": "54c24d598e6f5671c76e5018f6e07669f1897a20e85a90879ffd437c96e6d41f",
+   "sha256": "6264586b06609985fe31bcb0f93cac6119bf378efcf7d83b3ef3ab2a388d4602",
    "path": "network/cves/2011/CVE-2011-3171.yaml",
    "severity": "low",
    "classes": [
@@ -154,7 +154,7 @@
    ]
   },
   "CVE-2014-1841": {
-   "sha256": "ffab0ea35add829cc7e77396aab3addf28cc7be6c9a7d172dcd9a9d33109de3a",
+   "sha256": "647564ed5b9090ec6ce427e4a4ecc4b4728c1e3852678427a5b8e33a50604cd1",
    "path": "network/cves/2014/CVE-2014-1841.yaml",
    "severity": "medium",
    "classes": [
@@ -162,7 +162,7 @@
    ]
   },
   "CVE-2014-1842": {
-   "sha256": "f0de1a95e5c85be926dc2a26e96d84f56bac40f63872675788e49a01b0282c13",
+   "sha256": "a8051d8dd59dab70510661f31327fb925c86fb35044c4ad35196f6b8469e01c2",
    "path": "network/cves/2014/CVE-2014-1842.yaml",
    "severity": "medium",
    "classes": [
@@ -170,7 +170,7 @@
    ]
   },
   "CVE-2014-1843": {
-   "sha256": "7eced8c999ded5bb2ce4585d41f97a56e80f94e738a99f164f6ee0a9d285dac7",
+   "sha256": "996d3348162a4397ba31d3719f0b97c5c92a9ac008e43ca830c7d54d4e8d9775",
    "path": "network/cves/2014/CVE-2014-1843.yaml",
    "severity": "medium",
    "classes": [
@@ -178,7 +178,7 @@
    ]
   },
   "CVE-2015-1419": {
-   "sha256": "92a208d5c2ebf53a8aa154ba49814f072bb8d6dd8ef6e1f03b9dabc068561d1c",
+   "sha256": "3bd5f0a35220c92e3153e5c6e6fa56bb61da9f3bdda16a9ef3fea20740c29bee",
    "path": "network/cves/2015/CVE-2015-1419.yaml",
    "severity": "medium",
    "classes": [
@@ -186,7 +186,7 @@
    ]
   },
   "CVE-2019-18217": {
-   "sha256": "f5957265f1b33b7d4021405515bc6ec0fdb918c64b7102dae09df63226135c02",
+   "sha256": "bfff333fae818e490fb6954245485f1832476c14eca49acbedcc5a70ab03f60e",
    "path": "network/cves/2019/CVE-2019-18217.yaml",
    "severity": "high",
    "classes": [
@@ -194,7 +194,7 @@
    ]
   },
   "CVE-2019-20176": {
-   "sha256": "427aa8dbab80ff675fdf75d582168c19b991ab058c2dfd23681c2d9852e6811f",
+   "sha256": "5807183636cc9562cec4bf8c6205bda2268e75f9bec39649b2ee6700ff1ff581",
    "path": "network/cves/2019/CVE-2019-20176.yaml",
    "severity": "high",
    "classes": [
@@ -202,7 +202,7 @@
    ]
   },
   "CVE-2020-35359": {
-   "sha256": "1718a1543b6c3a32ab30fc49cd290f6d770693b6aec267d9a5a27d11b441801e",
+   "sha256": "c7296254e9c77488fa0797beaa043e4441ed011d0e360068be82580b0300bae2",
    "path": "network/cves/2020/CVE-2020-35359.yaml",
    "severity": "high",
    "classes": [
@@ -210,7 +210,7 @@
    ]
   },
   "CVE-2020-9274": {
-   "sha256": "2fd74fbb1d334cc8ea210dbaaef8d4946647976785bd660b0a2fb540803a6a47",
+   "sha256": "48e6d7f55c42d6cd34e80982978a434b620e9f3e62552105b66adb225d6b435d",
    "path": "network/cves/2020/CVE-2020-9274.yaml",
    "severity": "high",
    "classes": [
@@ -226,7 +226,7 @@
    ]
   },
   "CVE-2021-30047": {
-   "sha256": "c36b4f782c1773bbe4bb65e36e16d17af8e57f1510ed2256f9272f4b6185bc1b",
+   "sha256": "4613c089c6c54be837a0d94532e3b647da62adbeae41076d7ec75d00058cba98",
    "path": "network/cves/2021/CVE-2021-30047.yaml",
    "severity": "high",
    "classes": [
@@ -242,7 +242,7 @@
    ]
   },
   "CVE-2021-40524": {
-   "sha256": "557f343f9e2ff610a21ca54c004f5c63c59f6687a64c63290e07816d53bef211",
+   "sha256": "b448147230b633042d15911ab5c26385dc0659ac29dd6e81fa1613894f5959ea",
    "path": "network/cves/2021/CVE-2021-40524.yaml",
    "severity": "high",
    "classes": [
@@ -250,7 +250,7 @@
    ]
   },
   "CVE-2023-22629": {
-   "sha256": "6fb28a9d1748c2755974f0585fb141d5525a5ba03edf56d302e8897ae0e7d342",
+   "sha256": "4f09c5009650f384c838c1b1e8d502fa402c5c82b6ed75e61782612bef5dfe01",
    "path": "network/cves/2023/CVE-2023-22629.yaml",
    "severity": "high",
    "classes": [
@@ -258,7 +258,7 @@
    ]
   },
   "CVE-2023-48795": {
-   "sha256": "85be7f308643de161bb465c861fb45dc088deb482f746503ca386d209c456964",
+   "sha256": "2f932a232ca2cb04463ee91b7d8b8e6f79aa5e828fc2e807115e4fe8a7f48c57",
    "path": "javascript/cves/2023/CVE-2023-48795.yaml",
    "severity": "medium",
    "classes": [
@@ -266,7 +266,7 @@
    ]
   },
   "CVE-2023-51713": {
-   "sha256": "599e368d023f61e0c2bccae3c9f8663b17b257ef74fcde1830cdd1a9472dc5cc",
+   "sha256": "17fb07bb50891f23d72e3415f64027148db98989c6ba714737cc099e2244c5d5",
    "path": "network/cves/2023/CVE-2023-51713.yaml",
    "severity": "high",
    "classes": [
@@ -274,7 +274,7 @@
    ]
   },
   "CVE-2024-48208": {
-   "sha256": "54179455f3f2553fbc20bb35595c7c658f89a26fdde5d6f9a0e2338fa93e520e",
+   "sha256": "8e05a0266c9c45a37ed027876063d8ba91110a3ec7af3a3c2c29a99c4dc545b7",
    "path": "network/cves/2024/CVE-2024-48208.yaml",
    "severity": "high",
    "classes": [
@@ -282,7 +282,7 @@
    ]
   },
   "CVE-2024-48651": {
-   "sha256": "84007de26331861682ae8746615bc7b3b08d7e9f1215167cd400d098f487bca1",
+   "sha256": "a20a43ed85276957b54736efec5891d264fdd404d76ee3a42c31b4cbd902255e",
    "path": "network/cves/2024/CVE-2024-48651.yaml",
    "severity": "high",
    "classes": [
@@ -290,7 +290,7 @@
    ]
   },
   "CVE-2026-4480": {
-   "sha256": "aa447474ae5356e2f30e8a9c0e2856794a98dc9a4c01be23fc18dff59fd3f802",
+   "sha256": "12dfd8aeacbaae02ce8f5ecce1b3e5b93fde57e72bbf4ad4c561b9f0fd12b7ea",
    "path": "javascript/cves/2026/CVE-2026-4480.yaml",
    "severity": "critical",
    "classes": [
@@ -1274,6 +1274,15 @@
     "unknown"
    ]
   },
+  "k3s-certificate-detect": {
+   "sha256": "e003262b997141dd17287a91cd29bdf6fce080333dba1e0055e726e0ef4b5580",
+   "path": "ssl/k3s-certificate-detect.yaml",
+   "severity": "info",
+   "classes": [
+    "tls",
+    "unknown"
+   ]
+  },
   "kafka-topics-list": {
    "sha256": "55fe34059a57227d25ac7048d4945e9b68e93448381fb1ae5407cca734955f4b",
    "path": "network/enumeration/kafka-topics-list.yaml",
@@ -2211,14 +2220,6 @@
     "smtp"
    ]
   },
-  "snap7-honeypot-default-config": {
-   "sha256": "cae97699687f5bfbffe9e64c9c6c1b4f23f4e56d15bbdffeb5a88be944e9878f",
-   "path": "network/honeypot/snap7-honeypot-default-config.yaml",
-   "severity": "info",
-   "classes": [
-    "unknown"
-   ]
-  },
   "ssh-auth-methods": {
    "sha256": "84995dd72f6bda48cf2fc35861bc4eec229513743c036a9a0199afe0270fdcdb",
    "path": "javascript/detection/ssh-auth-methods.yaml",
@@ -2420,6 +2421,15 @@
    "severity": "info",
    "classes": [
     "ftp"
+   ]
+  },
+  "traefik-default-certificate": {
+   "sha256": "17a8ea24a48bc635675e133dd445c785b94449415f47b42c04a81e8124bca637",
+   "path": "ssl/traefik-default-certificate.yaml",
+   "severity": "info",
+   "classes": [
+    "tls",
+    "unknown"
    ]
   },
   "treck-ftp-detect": {
