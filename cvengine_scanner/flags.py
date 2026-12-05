@@ -25,7 +25,7 @@ NUCLEI_EXCLUDED_TAGS = ('dos',)
 NUCLEI_CREDENTIAL_TAGS = ('default-login', 'bruteforce')
 NUCLEI_EXCLUDE_FLAGS = ['-etags', ','.join((*NUCLEI_EXCLUDED_TAGS, *NUCLEI_CREDENTIAL_TAGS))]
 # No -ni: the out-of-band (OAST) templates run. nuclei registers with an interactsh server and a template that asks the target to call back (blind
-# RCE, SSRF, Log4Shell class: in v10.5.3, 541 templates the default policy approves, 424 of them CVE checks and 144 tagged kev) matches only when that call arrives. Which server
+# RCE, SSRF, Log4Shell class: in v10.5.4, 549 templates the default policy approves, 432 of them CVE checks and 145 tagged kev) matches only when that call arrives. Which server
 # is used is ``nuclei_oast_flags``'s choice, from the Sentinel's own setting.
 _NUCLEI_RUN = ['-jsonl', '-silent', '-duc', '-nc', '-rl', '150', '-c', '40', '-timeout', '10', '-retries', '1']
 # A Sentinel's run. The raw request and response are kept (no -omit-raw): parse_nuclei_jsonl keeps them, clipped and with credentials redacted,
@@ -170,7 +170,7 @@ NUCLEI_DETECTION_DIR = 'network/detection/'
 NUCLEI_DETECTION_SINCE = 10
 NUCLEI_DETECTION_TYPES = ('tcp',)  # every template under network/ is nuclei's raw tcp type
 # the per-port budget the server asks for (a task may only make it gentler: ``nuclei_service_budget``) and how many ports one task carries, so a light task's
-# own time (``TASK_LIMITS['nuclei_light']``: 840 s at least) covers each port's whole budget: 3 x 240 s. The FTP class has the most templates (79 in v10.5.3).
+# own time (``TASK_LIMITS['nuclei_light']``: 840 s at least) covers each port's whole budget: 3 x 240 s. The FTP class has the most templates (79 in v10.5.4).
 NUCLEI_DETECTION_BUDGET = {'pause_ms': 500, 'seconds': 240, 'web_rate': 25}
 NUCLEI_DETECTION_MAX_PORTS = 3
 
