@@ -111,8 +111,17 @@ class TakenBackTests(unittest.TestCase):
             handle.kill()
             proc.wait(timeout=5)
             self.assertEqual(proc.returncode, -signal.SIGKILL)
+            # nothing of its group is left (the sleep it started too). The killed sleep is reaped by init, not by this test, so its
+            # zombie can still answer killpg for a moment after the kill (seen on Python 3.15 runners): wait up to 5 s for it to go.
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                try:
+                    os.killpg(proc.pid, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.05)
             with self.assertRaises(ProcessLookupError):
-                os.killpg(proc.pid, 0)  # nothing of its group is left (the sleep it started too)
+                os.killpg(proc.pid, 0)
         finally:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
