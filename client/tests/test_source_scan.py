@@ -17,6 +17,7 @@ from unittest import mock
 from client import config, daemon, scope, source_scan, tools
 from cvengine_scanner import contract
 from cvengine_scanner import sources as src
+from cvengine_scanner.secrets import KINGFISHER_VERSION
 from cvengine_scanner.tests.test_contract import validator
 
 RECORDED = Path(src.__file__).resolve().parent / 'tests' / 'fixtures' / 'kingfisher_sources'
@@ -29,7 +30,7 @@ FAKE = textwrap.dedent('''\
     plan = json.load(open(os.environ['FAKE_KF_PLAN']))
     argv = sys.argv[1:]
     if argv == ['--version']:
-        print('kingfisher ' + plan.get('version', '2.20.0'))
+        print('kingfisher ' + plan.get('version', '{version}'))
         sys.exit(0)
     keep = {{k: v for k, v in os.environ.items() if k.startswith(('KF_', 'AWS_', 'GCE_', 'GOOGLE_', 'GITHUB_', 'HOME', 'TMPDIR', 'DOCKER_', 'GIT_'))}}
     def value(flag):
@@ -96,7 +97,7 @@ class Fake:
         test.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         self.bin = os.path.join(self.dir, 'kingfisher')
         with open(self.bin, 'w') as handle:
-            handle.write(FAKE.format(python=sys.executable))
+            handle.write(FAKE.format(python=sys.executable, version=KINGFISHER_VERSION))
         os.chmod(self.bin, stat.S_IRWXU)
         self.log = os.path.join(self.dir, 'log.jsonl')
         plan = {'log': self.log, **plan}

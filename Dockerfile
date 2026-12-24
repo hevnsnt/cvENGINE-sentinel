@@ -5,9 +5,9 @@
 # itself is NOT in this image: it runs as the separate Greenbone services in docker-compose.yml, which this daemon
 # talks GMP to over a shared unix socket (client/openvas.py), the same way cvENGINE's own server talks to its sidecar.
 # bbot and the tzdata it needs, the same pins as the server repository's web/Dockerfile. Declared once, before the first stage, and used by two.
-ARG BBOT_VERSION=3.1.0
+ARG BBOT_VERSION=3.1.1
 ARG TZDATA_VERSION=2026.6
-# bbot 3.1's own Rust and module dependencies, pinned to the versions bbot 3.1.0 resolves to (its requirements say blastdns>=2.0.4,<2.1 and blasthttp>=0.10.1,<0.11;
+# bbot 3.1's own Rust and module dependencies, pinned to the versions bbot 3.1.1 resolves to (its requirements say blastdns>=2.0.4,<2.1 and blasthttp>=0.10.1,<0.11;
 # its baddns and badsecrets modules install baddns~=2.5.0 and badsecrets~=1.3.0 at build time), so a rebuild never picks up a newer one the Sentinel has not been through.
 ARG BLASTDNS_VERSION=2.0.4
 ARG BLASTHTTP_VERSION=0.10.1
@@ -15,9 +15,9 @@ ARG BADDNS_VERSION=2.5.0
 ARG BADSECRETS_VERSION=1.3.0
 # The Go tools (nuclei, naabu, sshamble, and gowitness and trajan for bbot's modules of those names) are built from their release source in the gotools
 # stage below, with the checksum-verified Go toolchain pinned here, and only the binaries reach the image. Each source tarball is pinned by sha256.
-ARG GOVERSION=1.27.4
-ARG GO_SHA256_AMD64=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
-ARG GO_SHA256_ARM64=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+ARG GOVERSION=1.27.5
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
 ARG NUCLEI_VERSION=3.11.1
 ARG NUCLEI_SRC_SHA256=64c6e21eb8cd141d39cbb0241228fb40fd4370dbe39dc9f13e1069c718b711f9
 ARG NAABU_VERSION=2.8.0
@@ -25,8 +25,8 @@ ARG NAABU_SRC_SHA256=8cb095524a70f4d53ec9446aa240725e203b5a295f378952a4ab52a86ad
 # sshamble (BSD-2-Clause, runZero; run as a separate program) reads an SSH service's own handshake for the ssh_probe kind: the banner, host keys,
 # algorithms, offered authentication methods and the badkeys blocklist check. The library's cvengine_scanner/probes/ssh_probe.py SSHAMBLE_VERSION is
 # the same pin (a test holds them together). Only the host key check is ever run.
-ARG SSHAMBLE_VERSION=0.5.1
-ARG SSHAMBLE_SRC_SHA256=7a007d561e5b5d211bf738c2a290fe873c5af5038abb5e81cf123541263d50a8
+ARG SSHAMBLE_VERSION=0.5.2
+ARG SSHAMBLE_SRC_SHA256=b660fc6d38e81b1d7ba4d3b8d897a96c8497685c0c05666c5c2f63926fceb5cd
 # bbot's gowitness module takes the screenshots of a web-screenshots or kitchen-sink task (client/bbot.py reads them), and its trajan module looks for CI/CD
 # misconfigurations under kitchen-sink. bbot would download older release binaries of both (gowitness 3.1.1 and trajan 1.0.0, built with Go 1.25 and
 # carrying critical and high advisories), so the image builds the current releases itself and puts them where bbot looks (~/.bbot/tools) before bbot
@@ -36,10 +36,10 @@ ARG GOWITNESS_SRC_SHA256=8c63b547bcafcae2b93246a598fb06124d8794cb8d5d3719c5cfc79
 ARG TRAJAN_VERSION=1.0.2
 ARG TRAJAN_SRC_SHA256=d2fd0fc58bc9a73c5854014582d53f3cf7711086aef45b7c69058f52f6d402c7
 # trufflehog for bbot's module of that name: it checks for secrets in the pages discovery fetches and in the code repositories, container images and
-# API collections discovery downloads (git_clone, gitdumper, docker_pull, postman_download), and confirms each one against its issuer. bbot would
-# download its own default release (3.99.8) unchecked, so the image builds the pinned release from source and bbot's install leaves it alone.
-ARG TRUFFLEHOG_VERSION=3.100.1
-ARG TRUFFLEHOG_SRC_SHA256=a993cf42408e6cb44b2931d7b170516ed7a9b58e1b4ab9269784ac7ae0940278
+# API collections discovery downloads (git_clone, docker_pull, postman_download), and confirms each one against its issuer. bbot would
+# download its own default release (3.100.1) unchecked, so the image builds the pinned release from source and bbot's install leaves it alone.
+ARG TRUFFLEHOG_VERSION=3.101.0
+ARG TRUFFLEHOG_SRC_SHA256=385e2aeebe2200d6f5fa4b9a4a04361dc6d7b97c96a3c33461479da142f4f6c1
 # fingerprintx for bbot's module of that name: it names the service on an open port that is not a web port (RDP, SSH, databases, ...). bbot would
 # download an older release (1.1.4); the image builds the current one from source.
 ARG FINGERPRINTX_VERSION=1.1.19
@@ -47,7 +47,7 @@ ARG FINGERPRINTX_SRC_SHA256=90cf8b96f3d1ad0f525486d10bc83588144b3eed62ef2b431629
 # The lowest version of each listed Go module a tool may be built with: a release that still requires an older one (each of these had a high or critical
 # advisory fixed at or below the floor when it was set) is raised to the floor before it is built; a tool that does not use the module is left alone.
 # Raise a floor when an advisory names a newer fixed version; drop it once every tool's own go.mod is above it.
-ARG GO_DEPENDENCY_FLOOR="golang.org/x/net@v0.63.0 golang.org/x/crypto@v0.59.0 golang.org/x/text@v0.44.0 golang.org/x/mod@v0.43.0 google.golang.org/grpc@v1.83.2 github.com/getkin/kin-openapi@v0.149.0 github.com/go-git/go-git/v5@v5.19.3 github.com/go-jose/go-jose/v4@v4.1.9 github.com/jackc/pgx/v5@v5.13.0"
+ARG GO_DEPENDENCY_FLOOR="golang.org/x/net@v0.64.0 golang.org/x/crypto@v0.59.0 golang.org/x/text@v0.44.0 golang.org/x/mod@v0.43.0 google.golang.org/grpc@v1.83.2 github.com/getkin/kin-openapi@v0.149.0 github.com/go-git/go-git/v5@v5.19.3 github.com/go-jose/go-jose/v4@v4.1.9 github.com/jackc/pgx/v5@v5.13.0"
 # bbot's own virtual environment is built in a stage of its own: one of its dependencies (yara-python) compiles from source on this Python, and
 # the compiler and the headers it needs stay in this stage. The final image copies the finished venv to the same path, on the same base image.
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS bbot-builder
@@ -63,7 +63,7 @@ RUN apt-get update -y && \
     rm -rf /var/lib/apt/lists/*
 # The build tools are the same pins as the client's venv below; yara-python and the other source packages build with them.
 RUN python3 -m venv /opt/bbot-venv && \
-    /opt/bbot-venv/bin/pip install --no-cache-dir pip==26.3 setuptools==84.2.1 wheel==0.48.0 && \
+    /opt/bbot-venv/bin/pip install --no-cache-dir pip==26.3.1 setuptools==84.2.1 wheel==0.48.0 && \
     /opt/bbot-venv/bin/pip install --no-cache-dir bbot==${BBOT_VERSION} tzdata==${TZDATA_VERSION} blastdns==${BLASTDNS_VERSION} blasthttp==${BLASTHTTP_VERSION} baddns==${BADDNS_VERSION} badsecrets==${BADSECRETS_VERSION} && \
     /opt/bbot-venv/bin/bbot --version
 
@@ -126,7 +126,7 @@ RUN apt-get update -y && \
     rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv /opt/wheelvenv
 COPY requirements.txt /tmp/requirements.txt
-RUN /opt/wheelvenv/bin/pip install --no-cache-dir pip==26.3 setuptools==84.2.1 wheel==0.48.0 && \
+RUN /opt/wheelvenv/bin/pip install --no-cache-dir pip==26.3.1 setuptools==84.2.1 wheel==0.48.0 && \
     /opt/wheelvenv/bin/pip wheel --no-cache-dir -r /tmp/requirements.txt -w /wheels
 
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
@@ -152,9 +152,9 @@ ARG TESTSSL_SHA256=23bb53d50ae093b89631e9fff547c087f632bf35f7a3d7dc78dd4ffff56cd
 # Kingfisher (Apache-2.0, MongoDB; run as a separate program) finds secrets in the pages and scripts of the secrets_scan kind. The release tarball per
 # architecture, pinned by sha256 (its build attestation is verified in CI, .github/workflows/tests.yml); never the PyPI kingfisher-bin. The library's
 # cvengine_scanner/secrets.py KINGFISHER_VERSION is the same pin (a test holds them together), and so is the server's validation allow-list.
-ARG KINGFISHER_VERSION=2.20.0
-ARG KINGFISHER_SHA256_AMD64=825a5e89cdf6c0d52e85bf029061f76ad6ba7cc6e55406c6eb9f68572ee6b774
-ARG KINGFISHER_SHA256_ARM64=245c34ee00caf24bffe9fed54a23bcb617fe95a0755ff881ef7d2c869f9d4ad7
+ARG KINGFISHER_VERSION=2.25.0
+ARG KINGFISHER_SHA256_AMD64=b228b9c0a16a0e41ea8fb55fc9fe07fe45424508fa350a2833226a971988c9aa
+ARG KINGFISHER_SHA256_ARM64=eda0b5d1b40bd5e71c236bea51f070c25fd05dbd1fb7f3e5916428fab0fec95a
 ARG NUCLEI_TEMPLATES_VERSION=v10.5.4
 ARG NUCLEI_TEMPLATES_SHA256=403b5f3f23386ff59f044f374206125f75d8f777af844c53af12e498a8dc88e2
 
@@ -294,7 +294,7 @@ COPY requirements.txt /opt/sentinel/requirements.txt
 # library below without build isolation, so the build tools are these pins and nothing fetched at build time.
 # The client's own packages come from the wheels built in the first stage, and only from there (--no-index).
 COPY --from=wheels /wheels /tmp/wheels
-RUN pip install --no-cache-dir pip==26.3 setuptools==84.2.1 wheel==0.48.0 setuptools-scm==10.3.4 packaging==26.4 && \
+RUN pip install --no-cache-dir pip==26.3.1 setuptools==84.2.1 wheel==0.48.0 setuptools-scm==10.3.4 packaging==26.4 && \
     pip install --no-cache-dir --no-index --find-links /tmp/wheels -r /opt/sentinel/requirements.txt && \
     rm -rf /tmp/wheels
 
@@ -302,7 +302,7 @@ RUN pip install --no-cache-dir pip==26.3 setuptools==84.2.1 wheel==0.48.0 setupt
 RUN pip install --no-cache-dir wafw00f==${WAFW00F_VERSION} PySocks==${PYSOCKS_VERSION} && wafw00f --version | grep "v${WAFW00F_VERSION}" >/dev/null
 
 # Web screenshots (kind web_screenshot, client/shot.py): Playwright's own headless Chromium, installed with the operating system libraries it needs on this
-# release (Playwright 1.65 knows Ubuntu 26.04 on amd64 and arm64). The browser is fixed by the Playwright pin in requirements.txt: PLAYWRIGHT_CHROMIUM_VERSION
+# release (Playwright 1.66 knows Ubuntu 26.04 on amd64 and arm64). The browser is fixed by the Playwright pin in requirements.txt: PLAYWRIGHT_CHROMIUM_VERSION
 # is the build that release drives, and the build fails if it launches anything else, so a Playwright bump that moves the browser is read before it ships.
 # Only the headless shell is installed (what a screenshot needs, about 100 MB smaller than the full browser), and without Playwright's ffmpeg (it records
 # video; a screenshot never does). Playwright fetches its own pinned revision from its CDN: there is no checksum of the download to pin here, and the version
@@ -311,7 +311,7 @@ RUN pip install --no-cache-dir wafw00f==${WAFW00F_VERSION} PySocks==${PYSOCKS_VE
 # default seccomp profile, which refuses the user namespaces the sandbox needs (so this check launches without it). The running container has Playwright's
 # seccomp profile (docker-compose.yml, vendored in config/seccomp) and proves the sandbox engages at every start (client/daemon.py) and before every task
 # (client/shot_child.py); a browser that cannot prove it takes no picture. A Playwright bump that moves the browser means rebuilding the image.
-ARG PLAYWRIGHT_CHROMIUM_VERSION=159.0.8154.6
+ARG PLAYWRIGHT_CHROMIUM_VERSION=161.0.8219.4
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 RUN set -e; playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/* /opt/pw-browsers/ffmpeg-* \
@@ -381,8 +381,8 @@ RUN HOME=/home/sentinel bbot -t example.com -p kitchen-sink -em trajan truffleho
     rm -f /home/sentinel/.bbot/tools/chrome-linux/chrome_sandbox && \
     /home/sentinel/.bbot/tools/chrome-linux/chrome --version | grep -F "${PLAYWRIGHT_CHROMIUM_VERSION}" && \
     test ! -e /home/sentinel/.bbot/tools/jadx
-# git stays in the image: bbot's git_clone and gitdumper modules clone the code repositories discovery finds (the organization's public repositories,
-# an exposed .git on one of its sites) so trufflehog can check their whole history for secrets, and neither works without it. bbot installed it
+# git stays in the image: bbot's git_clone module clones the code repositories discovery finds (the organization's public repositories) so trufflehog
+# can check their whole history for secrets, and it does not work without git. bbot installed it
 # as a core dependency above and records that in its cache (~/.bbot/cache), so a start as the run-time user, as the client makes it (--no-deps),
 # must neither try to install anything nor fail. The client's own command is checked the same way after the client is copied in, below.
 RUN command -v git && \

@@ -3,7 +3,7 @@ archive) read and scanned for secrets in one Kingfisher pass. Pure: nothing here
 (``client.source_scan`` does).
 
 * **One fixed argv builder per kind** (``scan_argv``). Each kind maps to one ``kingfisher scan`` subcommand (``SUBCOMMAND``) and uses only flags that
-  subcommand's ``--help`` documents in Kingfisher 2.20.0 (``documented_flags``; a test holds every built argv to it, and the CI job holds it to the real
+  subcommand's ``--help`` documents in Kingfisher 2.25.0 (``documented_flags``; a test holds every built argv to it, and the CI job holds it to the real
   binary). Every value comes from the task target, is checked here (no leading ``-``, no control characters, bounded) and is passed as its own argv
   element, never through a shell.
 * **One pass.** ``--format json --no-update-check --no-dedup``, Kingfisher's validators on (no ``--no-validate``) paced like the ``secrets_scan``
@@ -54,17 +54,17 @@ MAX_EXCLUSIONS = 2000  # names a capped run may exclude past the clone limit
 GITHUB_RETRY_WAIT = '300'  # KF_GITHUB_MAX_RETRY_WAIT_SECS: GitHub pacing, five minutes at most per request
 COMMIT = re.compile(r'^[0-9a-f]{40}(?:[0-9a-f]{24})?$')
 
-# The flags Kingfisher 2.20.0 documents (``kingfisher scan [<subcommand>] --help`` of the linux x64 release binary): the set every subcommand shares,
+# The flags Kingfisher 2.25.0 documents (``kingfisher scan [<subcommand>] --help`` of the linux x64 release binary): the set every subcommand shares,
 # then each subcommand's own. ``scan_argv`` uses nothing outside ``documented_flags(kind)``; client/tests/test_source_kingfisher.py checks the real
 # binary's help in CI.
 COMMON_FLAGS = frozenset((
     '--alert-detail', '--alert-dry-run', '--alert-finding-filter', '--alert-format', '--alert-include-secret', '--alert-min-confidence', '--alert-on',
     '--alert-prevent-empty', '--alert-report-url', '--alert-webhook', '--allow-internal-ips', '--audit-log', '--aws-region', '--baseline-file',
     '--blast-radius', '--confidence', '--config', '--disk-offload', '--enable-internal-ips-for', '--enable-rule-internal-ips', '--endpoint',
-    '--endpoint-config', '--exclude-rule', '--extraction-depth', '--fallbacks', '--file-extension', '--format', '--full-validation-response',
+    '--endpoint-config', '--exclude-rule', '--exclude-vendor', '--extraction-depth', '--fallbacks', '--file-extension', '--format', '--full-validation-response',
     '--gcp-project', '--git-repo-timeout', '--help', '--ignore-comment', '--include-hidden-findings', '--jobs', '--load-builtins', '--manage-baseline',
-    '--max-file-size', '--max-validation-response-length', '--min-entropy', '--no-base64', '--no-binary', '--no-dedup', '--no-extract-archives',
-    '--no-ignore', '--no-ignore-if-contains', '--no-limits', '--no-rule-cache', '--no-timeouts', '--no-update-check', '--no-validate', '--only-valid',
+    '--max-file-size', '--max-validation-response-length', '--min-entropy', '--modified-after', '--no-base64', '--no-binary', '--no-dedup', '--no-extract-archives',
+    '--no-ignore', '--no-ignore-if-contains', '--no-limits', '--no-rule-cache', '--no-safe-list', '--no-timeouts', '--no-update-check', '--no-validate', '--only-valid',
     '--output', '--path-prefix', '--preview', '--prune-rule-cache', '--quiet', '--redact', '--rule', '--rule-cache-dir', '--rule-cache-max-age',
     '--rule-cache-max-entries', '--rule-stats', '--rules-path', '--self-update', '--skip-aws-account', '--skip-aws-account-file',
     '--skip-file-extension', '--skip-path-prefix', '--skip-regex', '--skip-word', '--tls-mode', '--turbo', '--user-agent-suffix', '--validation-filter',
@@ -87,8 +87,10 @@ OWN_FLAGS = {
     'huggingface': frozenset(('--huggingface-bucket', '--huggingface-dataset', '--huggingface-exclude', '--huggingface-model',
                               '--huggingface-organization', '--huggingface-space', '--huggingface-user', '--list-only', '--object-cache-dir')),
     'docker': frozenset(('--archive', '--exclude')),
-    'jira': frozenset(('--all', '--exclude', '--include-changelog', '--include-comments', '--jql', '--max-results', '--skip-project', '--url')),
-    'confluence': frozenset(('--all', '--cql', '--exclude', '--max-results', '--url')),
+    'jira': frozenset(('--all', '--exclude', '--include-attachments', '--include-changelog', '--include-comments', '--include-project-properties',
+                       '--jql', '--max-issue-number', '--max-results', '--skip-project', '--url', '--walk-project')),
+    'confluence': frozenset(('--all', '--cql', '--exclude', '--include-attachments', '--include-databases', '--include-versions', '--max-results',
+                             '--space', '--status', '--url')),
     's3': frozenset(('--exclude', '--object-cache-dir', '--prefix', '--profile', '--role-arn')),
     'gcs': frozenset(('--exclude', '--object-cache-dir', '--prefix', '--service-account')),
     'azure-blob': frozenset(('--exclude', '--object-cache-dir')),
@@ -155,7 +157,7 @@ _QUERY = re.compile(r'^[^\x00-\x08\x0b-\x1f\x7f]{1,2000}$')
 
 
 def documented_flags(kind):
-    """Every flag Kingfisher 2.20.0's help documents for the subcommand ``kind`` runs."""
+    """Every flag Kingfisher 2.25.0's help documents for the subcommand ``kind`` runs."""
     return COMMON_FLAGS | OWN_FLAGS[SUBCOMMAND[kind]]
 
 

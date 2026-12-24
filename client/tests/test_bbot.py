@@ -118,6 +118,15 @@ class CommandTests(unittest.TestCase):
             with self.assertRaises(bbot.RunError, msg=bad):
                 bbot.build_command({**TARGET, 'domain': bad}, '/o', '/b')
 
+    def test_a_module_bbot_no_longer_has_is_never_named(self):
+        """Every server up to 1.5.4.2 names gitdumper in the default discovery; bbot 3.1.1 removed it and refuses to start on a name it does not know."""
+        task = {**TARGET, 'trufflehog': True, 'modules': ['dnsbrute', 'trufflehog', 'git_clone', 'gitdumper', 'docker_pull', 'dockerhub'],
+                'exclude_modules': ['gitdumper', 'ipneighbor']}
+        cmd = bbot.build_command(task, '/o', '/b')
+        self.assertNotIn('gitdumper', cmd)
+        named = cmd[cmd.index('-m') + 1:cmd.index('-em')]
+        self.assertEqual(named, ['dnsbrute', 'trufflehog', 'git_clone', 'docker_pull', 'dockerhub'])
+        self.assertIn('ipneighbor', self.excluded(cmd))
 
     def config_of(self, cmd):
         """The ``-c key=value ...`` options of a command as a dict."""
