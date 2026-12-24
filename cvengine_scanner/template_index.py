@@ -9,7 +9,8 @@ the index recorded therefore runs nothing that differs, never something unjudged
 The index (``data/nuclei_template_index.json``) is made by ``scripts/generate_template_index.py`` from the release the Sentinel image pins
 (``nuclei_templates``, the Dockerfile's ``NUCLEI_TEMPLATES_VERSION``), with this library's own rules: ``checks.readonly_problem`` (read-only and
 destination-bound), ``checks.credential_problem`` (a credential of its own) and the credential tags (``flags.NUCLEI_CREDENTIAL_TAGS``). The release gate
-(``scripts/check_tool_versions.py``) fails when the pinned release moves and the index is not made again.
+(``scripts/check_tool_versions.py``) fails when the pinned release moves and the index is not made again. It also records the approved templates of the
+supplement (``data/nuclei_supplement.json``): single upstream templates added between releases.
 
 Each template entry: ``sha256`` of the file, ``id``, ``tags`` (from ``info.tags``), ``vendor`` and ``product``
 (``info.metadata``), ``cpe`` (``part:vendor:product`` of ``info.classification.cpe``) and the verdicts, each the number of a reason in ``reasons`` or
