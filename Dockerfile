@@ -227,6 +227,8 @@ RUN curl -fsSLo /tmp/nuclei-templates.tgz "https://github.com/projectdiscovery/n
     && tar -xzf /tmp/nuclei-templates.tgz -C /home/sentinel/nuclei-templates --strip-components=1 \
     && rm /tmp/nuclei-templates.tgz \
     && chown -R sentinel:sentinel /home/sentinel
+# The approved templates of the supplement: single upstream templates added between releases (docs/template-supplement.md). Never a path the release has.
+COPY --chown=sentinel:sentinel docker/nuclei-supplement/approved/ /home/sentinel/nuclei-templates/
 # The release of those baked templates, reported with every nuclei run that uses them (client.tools.IMAGE_TEMPLATES_VERSION).
 ENV CVENGINE_NUCLEI_TEMPLATES_VERSION=${NUCLEI_TEMPLATES_VERSION}
 

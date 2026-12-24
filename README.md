@@ -1109,6 +1109,8 @@ import. The server keeps no copy of its own. It holds:
   classes and any port the template names for itself), `nuclei_service_left_out.json` (every candidate left out and why) and `nuclei_service_review.json`
   (the templates a person read). `scripts/generate_service_allowlist.py --templates DIR --check` regenerates both and fails when they differ from the shipped
   files; a new nuclei-templates release is regenerated and reviewed before it ships;
+- `data/nuclei_supplement.json`, the single upstream templates added between two releases, each with its commit, sha256 and review
+  ([docs/template-supplement.md](docs/template-supplement.md)); only an approved one is in the image and the template index;
 - `parsers.py` and `nmap.py`, the readers of tool output (nmap XML and its service inventory, naabu, nuclei JSON lines,
   testssl.sh, wafw00f);
 - `fingerprint.py`, `cms.py`, `versions.py` and `soft404.py`, the pure readers of a web response (technologies and their

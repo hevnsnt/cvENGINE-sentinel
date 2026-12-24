@@ -16,6 +16,9 @@ The verdicts are the server's rule for an installed template, rule for rule (``c
 14,265 files of v10.5.2. The files' hashes are cross-checked with the service-port allowlist, made from the same release: a template both record must have
 one sha256, so the two never describe different releases.
 
+The approved templates of the supplement (``scripts/template_supplement.py``: single upstream templates added between releases) are recorded too, judged
+by the same rules. A supplement template the release already has stops the run: the release's own file takes over, so it leaves the supplement.
+
 --write writes the index; --check makes it again and exits 1 when it differs from the shipped file. Needs PyYAML (a development tool: a Sentinel run never
 imports it).
 """
@@ -29,7 +32,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'scripts'))
 
+import template_supplement  # noqa: E402
 import yaml  # noqa: E402
 
 from cvengine_scanner import checks, flags, nuclei_allowlist, template_index  # noqa: E402
@@ -126,12 +131,29 @@ def entry_for(raw, reasons):
     return entry
 
 
-def build(directory, release):
+def add_supplement(templates, reasons, supplement):
+    for listed, raw in supplement:
+        path = listed['path']
+        if path in templates:
+            raise SystemExit(f'{path}: this release has it, so take it out of the template supplement (docs/template-supplement.md)')
+        entry = entry_for(raw, reasons)
+        if entry is None or 'refuse' in entry:
+            raise SystemExit(f'{path}: not a template that can run')
+        index = {'reasons': reasons}
+        runs_under = next((name for name, read_only in (('readonly', True), ('all', False))
+                           if not template_index.policy_problem(entry, read_only, False, index)), 'no policy without credentials')
+        if runs_under != listed['runs_under']:
+            raise SystemExit(f'{path}: the supplement says it runs under {listed["runs_under"]}, the rules say {runs_under}')
+        templates[path] = entry
+
+
+def build(directory, release, supplement=()):
     reasons, templates = [], {}
     for path, raw in files_in(directory):
         entry = entry_for(raw, reasons)
         if entry is not None:
             templates[path] = entry
+    add_supplement(templates, reasons, supplement)
     allowlist = nuclei_allowlist.load_allowlist()
     by_id = {}
     for path, entry in templates.items():
@@ -167,7 +189,7 @@ def main(argv=None):
     parser.add_argument('--write', action='store_true')
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
-    index = build(args.templates, args.release or release_from_dockerfile())
+    index = build(args.templates, args.release or release_from_dockerfile(), template_supplement.approved())
     print(summary(index))
     if args.write:
         template_index.INDEX_FILE.write_text(dump(index), encoding='utf-8')
