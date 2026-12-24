@@ -341,7 +341,7 @@ class PinTests(unittest.TestCase):
         self.assertIn('-p kitchen-sink -em trajan trufflehog jadx --force --dry-run', dockerfile)
         self.assertIn('scripts/ci_bbot_start.py', dockerfile)
         self.assertIn('--no-deps', dockerfile)
-        self.assertNotIn('apt-get purge -y git', dockerfile)  # git_clone and gitdumper need it
+        self.assertNotIn('apt-get purge -y git', dockerfile)  # git_clone needs it
 
     def test_ci_starts_bbot_in_the_built_image_as_the_unprivileged_user(self):
         workflow = text('.github', 'workflows', 'image.yml')

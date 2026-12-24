@@ -1,6 +1,6 @@
 # Kingfisher 2.20.0 output for the `source_scan` kind
 
-Each `<name>.json` is the JSON report the pinned Kingfisher release (2.20.0, linux x64) wrote for one run of the Sentinel's own argv builder
+Each `<name>.json` is the JSON report Kingfisher 2.20.0 (linux x64) wrote for one run of the Sentinel's own argv builder
 (`cvengine_scanner.sources.scan_argv`, validators and `--blast-radius` on), and each `<name>.list.txt` is what a `--list-only` run printed.
 Before they were committed, every secret value (each finding's `snippet` and its dependent captures) was replaced by a `FIXTURE-VALUE-nnn`
 placeholder wherever it appeared, local paths by `/tmp/cvengine-source-fixture` or `/tmp/kingfisher`, and commit author names and email

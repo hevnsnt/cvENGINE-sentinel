@@ -98,12 +98,16 @@ _HELD_OUT = ('nowafpls', 'js_unpacker', 'jadx')
 #  - waf_bypass: an origin server that answers for a site behind Cloudflare or Imperva, reachable around the WAF. Held to the scope: it only tries
 #    addresses that in-scope names resolve to (never the neighbours of those addresses, which nobody showed are the customer's), and bbot's
 #    blacklist keeps every denied range out of the candidates;
-#  - trufflehog and what feeds it: git_clone, gitdumper, docker_pull and dockerhub download the code repositories and container images
+#  - trufflehog and what feeds it: git_clone, docker_pull and dockerhub download the code repositories and container images
 #    discovery finds, and trufflehog checks them (and every page fetched) for secrets. It still runs only when the task allows it (``trufflehog``)
 #    and never for a bug bounty project;
 #  - fingerprintx: names the service on an open port that is not a web port.
-_EXTRA_MODULES = ('dnsbrute', 'waf_bypass', 'trufflehog', 'git', 'git_clone', 'gitdumper', 'docker_pull', 'dockerhub', 'github_org', 'postman',
+_EXTRA_MODULES = ('dnsbrute', 'waf_bypass', 'trufflehog', 'git', 'git_clone', 'docker_pull', 'dockerhub', 'github_org', 'postman',
                   'postman_download', 'fingerprintx', 'baddns_zone')
+# Modules bbot no longer has. bbot stops with an error on a name it does not know, in -m and in -em alike, and every cvENGINE server up to 1.5.4.2 names
+# gitdumper in the default discovery, so a removed name is left out of the command. bbot 3.1.1 took gitdumper out for security reasons; its git module
+# still reports an exposed .git directory, but discovery no longer downloads one, so trufflehog does not read what is in it.
+_REMOVED_MODULES = ('gitdumper',)
 # Keyed modules no preset turns on (or only deep's does): a project that stored a key for one gets it in every mode, so a customer who adds a key
 # gets the module. Each is added only when the run was handed that module's key (``read_keys``), and never when the task excludes it.
 _KEY_ADDS_MODULE = ('dehashed', 'credshed', 'censys_ip', 'shodan_enterprise', 'github_usersearch', 'github_workflows', 'ip2location', 'ipstack',
@@ -671,7 +675,7 @@ def build_command(target, out_dir, blacklist_file, keys_file=None, keys=None):
         raise RunError('the task target is not a host name')
     presets = [p for p in target.get('presets') or [] if p in _PRESETS] or ['subdomain-enum']
     flags = [f for f in target.get('require_flags') or [] if f in _FLAGS]
-    exclude = [m for m in target.get('exclude_modules') or [] if isinstance(m, str) and _EXCLUDE.match(m)]
+    exclude = [m for m in target.get('exclude_modules') or [] if isinstance(m, str) and _EXCLUDE.match(m) and m not in _REMOVED_MODULES]
     scope = target.get('scope') if isinstance(target.get('scope'), dict) else {}
     if (scope.get('bounty') is True or target.get('trufflehog') is not True) and 'trufflehog' not in exclude:
         exclude.append('trufflehog')  # it verifies a found secret against its issuer: never for a bug bounty project, never unless allowed

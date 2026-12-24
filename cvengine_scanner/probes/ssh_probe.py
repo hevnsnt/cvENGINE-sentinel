@@ -23,7 +23,7 @@ import base64
 import json
 import re
 
-SSHAMBLE_VERSION = '0.5.1'  # the release the Dockerfile pins (a test holds them together)
+SSHAMBLE_VERSION = '0.5.2'  # the release the Dockerfile pins (a test holds them together)
 CHECK_HIT_ID = 'badkeys-blocklist'
 BYPASS_HIT_ID = 'auth-bypass'  # the contract's check name of a pre-authentication bypass hit
 BYPASS_CLEAR_ID = 'ssh_auth_bypass_clear'  # the verified observation that every bypass check ran and none opened a session

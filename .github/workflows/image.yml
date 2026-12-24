@@ -245,7 +245,7 @@ jobs:
         run: |
           docker run --rm --entrypoint sh cvengine-sentinel-local:ci -c '
             bad=""
-            command -v git >/dev/null 2>&1 || bad="$bad (git is missing: git_clone and gitdumper need it)"
+            command -v git >/dev/null 2>&1 || bad="$bad (git is missing: git_clone needs it)"
             for tool in go gvmd openvas ospd-openvas docker; do command -v "$tool" >/dev/null 2>&1 && bad="$bad $tool"; done
             [ -e /usr/local/go ] && bad="$bad /usr/local/go"
             [ -e /root/go ] && bad="$bad /root/go"
