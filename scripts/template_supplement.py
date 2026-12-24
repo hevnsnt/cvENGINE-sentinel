@@ -4,12 +4,13 @@
   python3 scripts/template_supplement.py [--upstream]
 
 ``cvengine_scanner/data/nuclei_supplement.json`` names each template with the upstream commit it was taken from, the sha256 a person reviewed and the
-decision. The file itself is kept unchanged under ``docker/nuclei-supplement/approved/`` (copied into the image over the pinned release and recorded in
+decision. An edited file also has ``edits`` (what changed) and ``upstream_sha256``. The file itself is kept under ``docker/nuclei-supplement/approved/`` (copied into the image over the pinned release and recorded in
 the template index) or ``docker/nuclei-supplement/held/`` (in neither, so it never runs). docs/template-supplement.md has the procedure.
 
---upstream also downloads each file at its pinned commit and compares the bytes. Exits 1 when anything differs.
+--upstream also downloads each file at its pinned commit and compares it: the bytes, or for an edited file the sha256 of the original, with a diff to read. Exits 1 when anything differs.
 """
 import argparse
+import difflib
 import hashlib
 import json
 import re
@@ -27,11 +28,16 @@ REPOSITORY = 'projectdiscovery/nuclei-templates'
 # http only: a template for another protocol also needs the service-port allowlist, which is reviewed for a whole release
 _PATH = re.compile(r'^http/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_-][A-Za-z0-9_.-]*\.yaml$')
 _COMMIT = re.compile(r'^[0-9a-f]{40}$')
+_SHA256 = re.compile(r'^[0-9a-f]{64}$')
 _DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 
 class SupplementError(ValueError):
     pass
+
+
+def is_edited(entry):
+    return bool(str(entry.get('edits') or '').strip())
 
 
 def load(root=ROOT):
@@ -50,6 +56,8 @@ def load(root=ROOT):
             raise SupplementError(f'{path}: decision must be approved or held, and runs_under readonly or all')
         if not _DAY.match(str(entry.get('reviewed'))) or not str(entry.get('review') or '').strip():
             raise SupplementError(f'{path}: no dated review')
+        if ('edits' in entry or 'upstream_sha256' in entry) and not (is_edited(entry) and _SHA256.match(str(entry.get('upstream_sha256')))):
+            raise SupplementError(f'{path}: an edited file needs both edits and upstream_sha256')
         file = Path(root) / FILES / entry['decision'] / path
         if file.is_symlink() or not file.is_file():
             raise SupplementError(f'{path}: not under {FILES}/{entry["decision"]}')
@@ -73,7 +81,12 @@ def approved(root=ROOT):
 
 def upstream_problem(entry, raw):
     with urllib.request.urlopen(RAW.format(REPOSITORY, entry['commit'], entry['path']), timeout=30) as answer:  # noqa: S310 - a fixed https host
-        return '' if answer.read() == raw else f'{entry["path"]}: differs from upstream at {entry["commit"]}'
+        original = answer.read()
+    if hashlib.sha256(original).hexdigest() != entry.get('upstream_sha256', entry['sha256']):
+        return f'{entry["path"]}: differs from upstream at {entry["commit"]}'
+    if is_edited(entry):
+        print(''.join(difflib.unified_diff(original.decode().splitlines(True), raw.decode().splitlines(True), 'upstream', 'ours')))
+    return ''
 
 
 def main(argv=None):
@@ -89,7 +102,7 @@ def main(argv=None):
         print(problem, file=sys.stderr)
     if not problems:
         for entry, _raw in entries:
-            print(f'{entry["decision"]}: {entry["path"]} at {entry["commit"][:12]} (runs under: {entry["runs_under"]})')
+            print(f'{entry["decision"]}: {entry["path"]} at {entry["commit"][:12]} (runs under: {entry["runs_under"]}{", edited" if is_edited(entry) else ""})')
     return 1 if problems else 0
 
 

@@ -4,12 +4,14 @@
   {
    "path": "http/cves/2026/CVE-2026-142383.yaml",
    "commit": "dff92099feea247fd78781e64f323ea04b795416",
-   "sha256": "c684c37c4c97a3e6838bc907e01bcff4f0e169d89336736163431db184cdc474",
+   "upstream_sha256": "c684c37c4c97a3e6838bc907e01bcff4f0e169d89336736163431db184cdc474",
+   "sha256": "1ac23b76900124a918c1b0be4577901e7316adf367a00937f11585769f95a7ee",
+   "edits": "The flow key and the upstream signature are removed. The condition of the flow, that the plain request is refused with 401 or 403, is now part of the matcher. The requests are unchanged.",
    "kev_added": "2026-12-16",
-   "decision": "held",
-   "runs_under": "all",
+   "decision": "approved",
+   "runs_under": "readonly",
    "reviewed": "2026-12-24",
-   "review": "Two GET requests, no body, no write. The second is the authentication bypass itself: a path traversal to fwbcgi with a forged CgiInfo header that names the admin account, and it reads the system status as that administrator. It changes nothing on the device, but it uses the exploit. The read-only rule refuses the file for its flow key. Held until the owner decides (docs/template-supplement.md)."
+   "review": "Two GET requests, no body, no write. The second is the authentication bypass itself: a path traversal to fwbcgi with a forged CgiInfo header that names the admin account, and it reads the system status as that administrator. It changes nothing on the device, but it uses the exploit. Both requests go to every host the run selects. The owner approved it for the default policy on 2026-12-24, knowing this (docs/template-supplement.md)."
   }
  ]
 }

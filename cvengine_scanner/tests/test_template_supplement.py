@@ -69,7 +69,7 @@ class LoadTests(unittest.TestCase):
     def test_anything_unreviewed_or_changed_is_refused(self):
         cases = {'changed bytes': {'raw': READ + b'#'}, 'a branch': {'commit': 'main'}, 'no review': {'review': ' '}, 'wrong directory': {'where': 'approved'},
                  'path out of the tree': {'path': 'http/../../x.yaml'}, 'a service template': {'path': 'network/cves/2026/CVE-2026-1.yaml'},
-                 'unknown decision': {'decision': 'maybe'}}
+                 'unknown decision': {'decision': 'maybe'}, 'an edit with no upstream hash': {'edits': 'flow removed'}, 'an upstream hash with no edit': {'upstream_sha256': 'a' * 64}}
         for name, changes in cases.items():
             with self.subTest(name), self.assertRaises(supplement.SupplementError):
                 supplement.load(self.checkout(**changes))
@@ -92,6 +92,15 @@ class IndexTests(unittest.TestCase):
         index = {'reasons': reasons}
         self.assertTrue(ti.policy_problem(templates[FORTIWEB], True, False, index))
         self.assertFalse(ti.policy_problem(templates[FORTIWEB], False, False, index))
+
+    def test_an_edited_template_replaces_the_release_file_only_while_the_default_policy_refuses_that_one(self):
+        listed, reasons = {**self.listed(), 'edits': 'flow removed'}, []
+        refused, accepted = generator.entry_for(FLOW, reasons), generator.entry_for(READ + b'# release', reasons)
+        templates = {FORTIWEB: refused}
+        generator.add_supplement(templates, reasons, [(listed, READ)])
+        self.assertEqual(templates[FORTIWEB]['sha256'], hashlib.sha256(READ).hexdigest())
+        with self.assertRaises(SystemExit):
+            generator.add_supplement({FORTIWEB: accepted}, reasons, [(listed, READ)])
 
     def test_a_template_the_release_has_or_a_wrong_policy_stops_the_run(self):
         for templates, listed, raw in (({FORTIWEB: {}}, self.listed(), READ), ({}, self.listed(), FLOW), ({}, self.listed('all'), READ)):

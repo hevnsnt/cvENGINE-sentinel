@@ -17,7 +17,8 @@ The verdicts are the server's rule for an installed template, rule for rule (``c
 one sha256, so the two never describe different releases.
 
 The approved templates of the supplement (``scripts/template_supplement.py``: single upstream templates added between releases) are recorded too, judged
-by the same rules. A supplement template the release already has stops the run: the release's own file takes over, so it leaves the supplement.
+by the same rules. A supplement template the release already has stops the run: the release's own file takes over, so it leaves the supplement. Only an
+edited one replaces the release's file, and only while the read-only policy refuses the release's file.
 
 --write writes the index; --check makes it again and exits 1 when it differs from the shipped file. Needs PyYAML (a development tool: a Sentinel run never
 imports it).
@@ -134,12 +135,13 @@ def entry_for(raw, reasons):
 def add_supplement(templates, reasons, supplement):
     for listed, raw in supplement:
         path = listed['path']
-        if path in templates:
+        index = {'reasons': reasons}
+        replaces = template_supplement.is_edited(listed) and path in templates and template_index.policy_problem(templates[path], True, False, index)
+        if path in templates and not replaces:
             raise SystemExit(f'{path}: this release has it, so take it out of the template supplement (docs/template-supplement.md)')
         entry = entry_for(raw, reasons)
         if entry is None or 'refuse' in entry:
             raise SystemExit(f'{path}: not a template that can run')
-        index = {'reasons': reasons}
         runs_under = next((name for name, read_only in (('readonly', True), ('all', False))
                            if not template_index.policy_problem(entry, read_only, False, index)), 'no policy without credentials')
         if runs_under != listed['runs_under']:
