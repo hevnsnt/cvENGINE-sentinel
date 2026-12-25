@@ -421,7 +421,7 @@ def scan_argv(binary, kind, source, out_path, limits=None, cache_dir=None, uploa
     argv[argv.index('--max-file-size') + 1] = str(limits['max_file_mb'])
     argv += ['--git-repo-timeout', str(limits['git_repo_timeout'])]
     if validate:
-        argv += _VALIDATE
+        argv += [*_VALIDATE, '--rules-path', str(kf.DETECT_ONLY_FILE)]  # the rules whose validator writes are detected, never validated
     if rules_path:
         argv += ['--rules-path', str(rules_path)]
     for word in kf._words(skip_words, 100, 100):

@@ -177,7 +177,8 @@ class ArgvTests(unittest.TestCase):
 
     def test_custom_rules_and_skips(self):
         words = argv('s3', rules_path=f'{WORK}/custom.yml', skip_words=['EXAMPLE', '-x'], skip_regex=['^test$'])
-        self.assertEqual(flag_value(words, '--rules-path'), f'{WORK}/custom.yml')
+        self.assertEqual([words[i + 1] for i, w in enumerate(words) if w == '--rules-path'], [str(kf.DETECT_ONLY_FILE), f'{WORK}/custom.yml'])
+        self.assertNotIn('--rules-path', argv('s3', validate=False))
         self.assertEqual(flag_value(words, '--skip-word'), 'EXAMPLE')
         self.assertNotIn('-x', words)
         self.assertEqual(flag_value(words, '--skip-regex'), '^test$')

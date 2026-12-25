@@ -1,0 +1,1235 @@
+{
+ "rules": [
+  {
+   "name": "Detected an Amplitude secret key, which may allow unauthorized event ingestion or access to Amplitude API functionality.",
+   "id": "betterleaks.amplitude-secret-key",
+   "pattern": "(?i)\\bamplitude(?:.|[\\n\\r]){0,32}?(?:SECRET|PRIVATE|ACCESS|KEY|TOKEN|AUTHORIZATION)(?:.|[\\n\\r]){0,16}?\\b([a-f0-9]{32})\\b",
+   "references": [
+    "https://github.com/betterleaks/betterleaks/blob/bc75d2b1c15aa90276023ec7fd4c61ef5853af76/config/betterleaks.toml#L624-L655"
+   ],
+   "keywords": [
+    "amplitude"
+   ],
+   "betterleaks_filter": {
+    "kind": "binary",
+    "operator": "||",
+    "left": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "matchesAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "(?i)^(?:true|false|null)$"
+         },
+         {
+          "kind": "string",
+          "value": "^(?i:a+|b+|c+|d+|e+|f+|g+|h+|i+|j+|k+|l+|m+|n+|o+|p+|q+|r+|s+|t+|u+|v+|w+|x+|y+|z+|\\*+|\\.+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:\\d+|{\\d+})$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:[A-Z_]+|[a-z_]+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\${(?:[A-Z_]+|[a-z_]+)}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\{[ \\t]*[\\w ().|]+[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$\\{\\{[ \\t]*(?:(?:env|github|secrets|vars)(?:\\.[A-Za-z]\\w+)+[\\w \"'&./=|]*)[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^%(?:[A-Z_]+|[a-z_]+)%$"
+         },
+         {
+          "kind": "string",
+          "value": "^%[+\\-# 0]?[bcdeEfFgGoOpqstTUvxX]$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\d{0,2}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^@(?:[A-Z_]+|[a-z_]+)@$"
+         },
+         {
+          "kind": "string",
+          "value": "^/Users/(?i)[a-z0-9]+/[\\w .-/]+$"
+         },
+         {
+          "kind": "string",
+          "value": "^/(?:bin|etc|home|opt|tmp|usr|var)/[\\w ./-]+$"
+         }
+        ]
+       }
+      ]
+     },
+     "right": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "containsAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "abcdefghijklmnopqrstuvwxyz"
+         },
+         {
+          "kind": "string",
+          "value": "014df517-39d1-4453-b7b3-9930c563627c"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "right": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "binary",
+      "operator": "<",
+      "left": {
+       "kind": "call",
+       "callee": {
+        "kind": "identifier",
+        "value": "entropy"
+       },
+       "arguments": [
+        {
+         "kind": "member",
+         "node": {
+          "kind": "identifier",
+          "value": "finding"
+         },
+         "property": {
+          "kind": "string",
+          "value": "secret"
+         },
+         "optional": false,
+         "method": false
+        }
+       ]
+      },
+      "right": {
+       "kind": "float",
+       "value": "3.3"
+      }
+     },
+     "right": {
+      "kind": "binary",
+      "operator": ">=",
+      "left": {
+       "kind": "call",
+       "callee": {
+        "kind": "identifier",
+        "value": "tokenRatio"
+       },
+       "arguments": [
+        {
+         "kind": "member",
+         "node": {
+          "kind": "identifier",
+          "value": "finding"
+         },
+         "property": {
+          "kind": "string",
+          "value": "secret"
+         },
+         "optional": false,
+         "method": false
+        }
+       ]
+      },
+      "right": {
+       "kind": "float",
+       "value": "2.5"
+      }
+     }
+    }
+   },
+   "betterleaks_secret_group": 0
+  },
+  {
+   "name": "Detected a Coveralls repository token, which may allow uploading coverage reports or viewing private repository coverage data.",
+   "id": "betterleaks.coveralls-repo-token",
+   "pattern": "(?:(?i:(?:coveralls)(?:[ \\t\\w.-]{0,20})[\\s'\"]{0,3})(?:=|>|:{1,3}=|\\|\\||:|=>|\\?=|,)[\\x60'\"\\s=]{0,5}|(?i:(?:(?:(?:(?m:^)|[^=!\\s\"'\\x60]|[^=!]=)[ \\t]*[\"'\\x60]?\\b(?:new|create|make|init|configure|setup|async)?_?(?:coveralls)[^\\n(){}\\[\\];,]*(?:\\r?\\n[ \\t]*(?:\\.|::)[^\\n(){}\\[\\];,]*)?[({\\[]|(?m:^)[ \\t]*\\[\\[?[^\\]\\n]*?\\b(?:coveralls)[\\w-]*[\"']?(?:\\.(?:(?:client[ _.-]?)?(?:options|config|settings|credentials|auth)|client))?[ \\t]*\\]\\]?[ \\t]*(?:#[^\\n]*)?\\r?\\n)(?:(?:[^\\n()\\]}\"'\\x60]|\"[^\"\\n]*\"|'[^'\\n]*'|\\x60[^\\x60\\n]*\\x60|\\([^()\\n]*\\)|\\{[^{}\\n]*\\}|[^\\n()\\]}\"'\\x60]\\[[^\\[\\]\\n]*\\])*?\\(?\\r?\\n){0,8}?(?:(?:[^\\n()\\]}\"'\\x60]|\"[^\"\\n]*\"|'[^'\\n]*'|\\x60[^\\x60\\n]*\\x60|\\([^()\\n]*\\)|\\{[^{}\\n]*\\}|[^\\n()\\]}\"'\\x60]\\[[^\\[\\]\\n]*\\])*?(?:[^\\w\\n\"'\\x60()\\]}.-]|(?:options|config(?:uration)?|settings|credentials|auth|dict)\\())??(?:(?:self|this|config|options|opts)\\.)?|(?m:^)[ \\t]*[\"']?(?:coveralls)[\\w-]*[\"']?[ \\t]*:[ \\t]*(?:#[^\\n]*)?\\r?\\n(?:[ \\t]+[\"']?(?:(?:client[ _.-]?)?(?:options|config|settings|credentials|auth)|client)[\"']?[ \\t]*:[ \\t]*(?:#[^\\n]*)?\\r?\\n)?(?:(?:[ \\t]+[\"']?[\\w.-]+[\"']?[ \\t]*:[ \\t]+[^\\s#][^\\n]*)?[ \\t]*(?:#[^\\n]*)?\\r?\\n){0,8}?[ \\t]+)[\"'\\x60]?(?:(?:x[ _.-]?)?(?:(?:api|access|auth|client|app|private|secret|consumer)[ _.-]?)*(?:key|token|secret)|secret[ _.-]?value|(?:bearer|oauth2[_.-]?access)[_.-]?token)[\"'\\x60]?[ \\t]*(?:=>|[:=])[ \\t]*(?:\\r?\\n[ \\t]*)?[\"'\\x60]?|\\b(?:name|key)[\"']?[ \\t]*(?:=>|[:=])[ \\t]*[\"']?(?:coveralls)(?:[\\w.-]|:\\w)*[\"']?(?:[ \\t]*,[ \\t]*|[ \\t]*\\r?\\n[ \\t]*|[ \\t]+)[\"']?value[\"']?[ \\t]*(?:=>|[:=])[ \\t]*[\"']?))([A-Za-z0-9]{33})(?:\\\\?['\"\\x60]|[\\s;)]|\\\\[nr]|$)",
+   "references": [
+    "https://github.com/betterleaks/betterleaks/blob/bc75d2b1c15aa90276023ec7fd4c61ef5853af76/config/betterleaks.toml#L2688-L2706"
+   ],
+   "keywords": [
+    "coveralls"
+   ],
+   "betterleaks_filter": {
+    "kind": "binary",
+    "operator": "||",
+    "left": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "matchesAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "(?i)^(?:true|false|null)$"
+         },
+         {
+          "kind": "string",
+          "value": "^(?i:a+|b+|c+|d+|e+|f+|g+|h+|i+|j+|k+|l+|m+|n+|o+|p+|q+|r+|s+|t+|u+|v+|w+|x+|y+|z+|\\*+|\\.+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:\\d+|{\\d+})$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:[A-Z_]+|[a-z_]+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\${(?:[A-Z_]+|[a-z_]+)}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\{[ \\t]*[\\w ().|]+[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$\\{\\{[ \\t]*(?:(?:env|github|secrets|vars)(?:\\.[A-Za-z]\\w+)+[\\w \"'&./=|]*)[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^%(?:[A-Z_]+|[a-z_]+)%$"
+         },
+         {
+          "kind": "string",
+          "value": "^%[+\\-# 0]?[bcdeEfFgGoOpqstTUvxX]$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\d{0,2}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^@(?:[A-Z_]+|[a-z_]+)@$"
+         },
+         {
+          "kind": "string",
+          "value": "^/Users/(?i)[a-z0-9]+/[\\w .-/]+$"
+         },
+         {
+          "kind": "string",
+          "value": "^/(?:bin|etc|home|opt|tmp|usr|var)/[\\w ./-]+$"
+         }
+        ]
+       }
+      ]
+     },
+     "right": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "containsAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "abcdefghijklmnopqrstuvwxyz"
+         },
+         {
+          "kind": "string",
+          "value": "014df517-39d1-4453-b7b3-9930c563627c"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "right": {
+     "kind": "binary",
+     "operator": "<=",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "entropy"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       }
+      ]
+     },
+     "right": {
+      "kind": "float",
+      "value": "3.5"
+     }
+    }
+   },
+   "betterleaks_secret_group": 0
+  },
+  {
+   "name": "Detected a Coveralls repository token, which may allow uploading coverage reports or viewing private repository coverage data.",
+   "id": "betterleaks.coveralls-repo-token-coveralls-yml",
+   "pattern": "\\b(?i:(?:repo_token)(?:[ \\t\\w.-]{0,20})[\\s'\"]{0,3})(?:=|>|:{1,3}=|\\|\\||:|=>|\\?=|,)[\\x60'\"\\s=]{0,5}([A-Za-z0-9]{33})(?:\\\\?['\"\\x60]|[\\s;)]|\\\\[nr]|$)",
+   "references": [
+    "https://github.com/betterleaks/betterleaks/blob/bc75d2b1c15aa90276023ec7fd4c61ef5853af76/config/betterleaks.toml#L2707-L2726"
+   ],
+   "keywords": [
+    "repo_token"
+   ],
+   "path": "(?i)(?:^|/|!)\\.coveralls\\.yml$",
+   "betterleaks_filter": {
+    "kind": "binary",
+    "operator": "||",
+    "left": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "matchesAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "(?i)^(?:true|false|null)$"
+         },
+         {
+          "kind": "string",
+          "value": "^(?i:a+|b+|c+|d+|e+|f+|g+|h+|i+|j+|k+|l+|m+|n+|o+|p+|q+|r+|s+|t+|u+|v+|w+|x+|y+|z+|\\*+|\\.+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:\\d+|{\\d+})$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:[A-Z_]+|[a-z_]+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\${(?:[A-Z_]+|[a-z_]+)}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\{[ \\t]*[\\w ().|]+[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$\\{\\{[ \\t]*(?:(?:env|github|secrets|vars)(?:\\.[A-Za-z]\\w+)+[\\w \"'&./=|]*)[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^%(?:[A-Z_]+|[a-z_]+)%$"
+         },
+         {
+          "kind": "string",
+          "value": "^%[+\\-# 0]?[bcdeEfFgGoOpqstTUvxX]$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\d{0,2}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^@(?:[A-Z_]+|[a-z_]+)@$"
+         },
+         {
+          "kind": "string",
+          "value": "^/Users/(?i)[a-z0-9]+/[\\w .-/]+$"
+         },
+         {
+          "kind": "string",
+          "value": "^/(?:bin|etc|home|opt|tmp|usr|var)/[\\w ./-]+$"
+         }
+        ]
+       }
+      ]
+     },
+     "right": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "containsAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "abcdefghijklmnopqrstuvwxyz"
+         },
+         {
+          "kind": "string",
+          "value": "014df517-39d1-4453-b7b3-9930c563627c"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "right": {
+     "kind": "binary",
+     "operator": "<=",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "entropy"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       }
+      ]
+     },
+     "right": {
+      "kind": "float",
+      "value": "3.5"
+     }
+    }
+   },
+   "betterleaks_secret_group": 0
+  },
+  {
+   "name": "Detected a Cypress record key, which may allow unauthorized recording and cancellation of test runs in Cypress Cloud.",
+   "id": "betterleaks.cypress-record-key",
+   "pattern": "(?i:(?:cypress)(?:[ \\t\\w.-]{0,20})[\\s'\"]{0,3})(?:=|>|:{1,3}=|\\|\\||:|=>|\\?=|,)[\\x60'\"\\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\\\\?['\"\\x60]|[\\s;)]|\\\\[nr]|$)",
+   "references": [
+    "https://github.com/betterleaks/betterleaks/blob/bc75d2b1c15aa90276023ec7fd4c61ef5853af76/config/betterleaks.toml#L2830-L2853"
+   ],
+   "keywords": [
+    "cypress"
+   ],
+   "depends_on_rule": [
+    {
+     "rule_id": "betterleaks.cypress-project-id",
+     "variable": "CYPRESS_PROJECT_ID",
+     "optional": true,
+     "within": "5L"
+    }
+   ],
+   "betterleaks_filter": {
+    "kind": "binary",
+    "operator": "||",
+    "left": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "matchesAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "(?i)^(?:true|false|null)$"
+         },
+         {
+          "kind": "string",
+          "value": "^(?i:a+|b+|c+|d+|e+|f+|g+|h+|i+|j+|k+|l+|m+|n+|o+|p+|q+|r+|s+|t+|u+|v+|w+|x+|y+|z+|\\*+|\\.+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:\\d+|{\\d+})$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:[A-Z_]+|[a-z_]+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\${(?:[A-Z_]+|[a-z_]+)}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\{[ \\t]*[\\w ().|]+[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$\\{\\{[ \\t]*(?:(?:env|github|secrets|vars)(?:\\.[A-Za-z]\\w+)+[\\w \"'&./=|]*)[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^%(?:[A-Z_]+|[a-z_]+)%$"
+         },
+         {
+          "kind": "string",
+          "value": "^%[+\\-# 0]?[bcdeEfFgGoOpqstTUvxX]$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\d{0,2}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^@(?:[A-Z_]+|[a-z_]+)@$"
+         },
+         {
+          "kind": "string",
+          "value": "^/Users/(?i)[a-z0-9]+/[\\w .-/]+$"
+         },
+         {
+          "kind": "string",
+          "value": "^/(?:bin|etc|home|opt|tmp|usr|var)/[\\w ./-]+$"
+         }
+        ]
+       }
+      ]
+     },
+     "right": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "containsAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "abcdefghijklmnopqrstuvwxyz"
+         },
+         {
+          "kind": "string",
+          "value": "014df517-39d1-4453-b7b3-9930c563627c"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "right": {
+     "kind": "binary",
+     "operator": "<=",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "entropy"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       }
+      ]
+     },
+     "right": {
+      "kind": "float",
+      "value": "3.0"
+     }
+    }
+   },
+   "betterleaks_secret_group": 0
+  },
+  {
+   "name": "Proof production full-access API key.",
+   "id": "betterleaks.proof-full-access-api-key",
+   "pattern": "\\b(prf_(?:cli_)?[A-Za-z0-9_-]{20,80})(?:\\\\?['\"\\x60]|[\\s;)]|\\\\[nr]|$)",
+   "references": [
+    "https://github.com/betterleaks/betterleaks/blob/bc75d2b1c15aa90276023ec7fd4c61ef5853af76/config/betterleaks.toml#L9624-L9649"
+   ],
+   "keywords": [
+    "prf_"
+   ],
+   "confidence": "high",
+   "betterleaks_filter": {
+    "kind": "binary",
+    "operator": "||",
+    "left": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "matchesAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "(?i)^(?:true|false|null)$"
+         },
+         {
+          "kind": "string",
+          "value": "^(?i:a+|b+|c+|d+|e+|f+|g+|h+|i+|j+|k+|l+|m+|n+|o+|p+|q+|r+|s+|t+|u+|v+|w+|x+|y+|z+|\\*+|\\.+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:\\d+|{\\d+})$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:[A-Z_]+|[a-z_]+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\${(?:[A-Z_]+|[a-z_]+)}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\{[ \\t]*[\\w ().|]+[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$\\{\\{[ \\t]*(?:(?:env|github|secrets|vars)(?:\\.[A-Za-z]\\w+)+[\\w \"'&./=|]*)[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^%(?:[A-Z_]+|[a-z_]+)%$"
+         },
+         {
+          "kind": "string",
+          "value": "^%[+\\-# 0]?[bcdeEfFgGoOpqstTUvxX]$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\d{0,2}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^@(?:[A-Z_]+|[a-z_]+)@$"
+         },
+         {
+          "kind": "string",
+          "value": "^/Users/(?i)[a-z0-9]+/[\\w .-/]+$"
+         },
+         {
+          "kind": "string",
+          "value": "^/(?:bin|etc|home|opt|tmp|usr|var)/[\\w ./-]+$"
+         }
+        ]
+       }
+      ]
+     },
+     "right": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "containsAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "abcdefghijklmnopqrstuvwxyz"
+         },
+         {
+          "kind": "string",
+          "value": "014df517-39d1-4453-b7b3-9930c563627c"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "right": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "matchesAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "^prf_(?:cli_)?test_"
+         }
+        ]
+       }
+      ]
+     },
+     "right": {
+      "kind": "binary",
+      "operator": "<",
+      "left": {
+       "kind": "call",
+       "callee": {
+        "kind": "identifier",
+        "value": "entropy"
+       },
+       "arguments": [
+        {
+         "kind": "member",
+         "node": {
+          "kind": "identifier",
+          "value": "finding"
+         },
+         "property": {
+          "kind": "string",
+          "value": "secret"
+         },
+         "optional": false,
+         "method": false
+        }
+       ]
+      },
+      "right": {
+       "kind": "float",
+       "value": "3.5"
+      }
+     }
+    }
+   },
+   "betterleaks_secret_group": 0
+  },
+  {
+   "name": "Upstash Blob bucket token, which may grant access to a Blob bucket.",
+   "id": "betterleaks.upstash-blob-token.1",
+   "pattern": "\\b(AgAkADAM[A-Za-z0-9+/_-]{128})(?:\\\\?['\"\\x60]|[\\s;)]|\\\\[nr]|$)",
+   "references": [
+    "https://github.com/betterleaks/betterleaks/blob/bc75d2b1c15aa90276023ec7fd4c61ef5853af76/config/betterleaks.toml#L11969-L11985"
+   ],
+   "keywords": [
+    "agakadam"
+   ],
+   "confidence": "high",
+   "betterleaks_filter": {
+    "kind": "binary",
+    "operator": "||",
+    "left": {
+     "kind": "call",
+     "callee": {
+      "kind": "identifier",
+      "value": "matchesAny"
+     },
+     "arguments": [
+      {
+       "kind": "member",
+       "node": {
+        "kind": "identifier",
+        "value": "finding"
+       },
+       "property": {
+        "kind": "string",
+        "value": "secret"
+       },
+       "optional": false,
+       "method": false
+      },
+      {
+       "kind": "array",
+       "nodes": [
+        {
+         "kind": "string",
+         "value": "(?i)^(?:true|false|null)$"
+        },
+        {
+         "kind": "string",
+         "value": "^(?i:a+|b+|c+|d+|e+|f+|g+|h+|i+|j+|k+|l+|m+|n+|o+|p+|q+|r+|s+|t+|u+|v+|w+|x+|y+|z+|\\*+|\\.+)$"
+        },
+        {
+         "kind": "string",
+         "value": "^\\$(?:\\d+|{\\d+})$"
+        },
+        {
+         "kind": "string",
+         "value": "^\\$(?:[A-Z_]+|[a-z_]+)$"
+        },
+        {
+         "kind": "string",
+         "value": "^\\${(?:[A-Z_]+|[a-z_]+)}$"
+        },
+        {
+         "kind": "string",
+         "value": "^\\{\\{[ \\t]*[\\w ().|]+[ \\t]*}}$"
+        },
+        {
+         "kind": "string",
+         "value": "^\\$\\{\\{[ \\t]*(?:(?:env|github|secrets|vars)(?:\\.[A-Za-z]\\w+)+[\\w \"'&./=|]*)[ \\t]*}}$"
+        },
+        {
+         "kind": "string",
+         "value": "^%(?:[A-Z_]+|[a-z_]+)%$"
+        },
+        {
+         "kind": "string",
+         "value": "^%[+\\-# 0]?[bcdeEfFgGoOpqstTUvxX]$"
+        },
+        {
+         "kind": "string",
+         "value": "^\\{\\d{0,2}}$"
+        },
+        {
+         "kind": "string",
+         "value": "^@(?:[A-Z_]+|[a-z_]+)@$"
+        },
+        {
+         "kind": "string",
+         "value": "^/Users/(?i)[a-z0-9]+/[\\w .-/]+$"
+        },
+        {
+         "kind": "string",
+         "value": "^/(?:bin|etc|home|opt|tmp|usr|var)/[\\w ./-]+$"
+        }
+       ]
+      }
+     ]
+    },
+    "right": {
+     "kind": "call",
+     "callee": {
+      "kind": "identifier",
+      "value": "containsAny"
+     },
+     "arguments": [
+      {
+       "kind": "member",
+       "node": {
+        "kind": "identifier",
+        "value": "finding"
+       },
+       "property": {
+        "kind": "string",
+        "value": "secret"
+       },
+       "optional": false,
+       "method": false
+      },
+      {
+       "kind": "array",
+       "nodes": [
+        {
+         "kind": "string",
+         "value": "abcdefghijklmnopqrstuvwxyz"
+        },
+        {
+         "kind": "string",
+         "value": "014df517-39d1-4453-b7b3-9930c563627c"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "betterleaks_secret_group": 0
+  },
+  {
+   "name": "Detected a Vercel AI Gateway API Key (vck_), which may expose AI model routing and gateway access to unauthorized parties.",
+   "id": "betterleaks.vercel-ai-gateway-key",
+   "pattern": "(?i)\\b(vck_[A-Za-z0-9_-]{56})(?:\\\\?['\"\\x60]|[\\s;)]|\\\\[nr]|$)",
+   "references": [
+    "https://github.com/betterleaks/betterleaks/blob/bc75d2b1c15aa90276023ec7fd4c61ef5853af76/config/betterleaks.toml#L12200-L12223",
+    "https://vercel.com/docs/ai-gateway/authentication-and-byok/api-keys",
+    "https://github.com/vercel/vercel/blob/84878e532142f0ac584953695658b324eb9e5b80/packages/cli/src/util/ai-gateway/api-keys.ts"
+   ],
+   "keywords": [
+    "vck_"
+   ],
+   "confidence": "high",
+   "betterleaks_filter": {
+    "kind": "binary",
+    "operator": "||",
+    "left": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "matchesAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "(?i)^(?:true|false|null)$"
+         },
+         {
+          "kind": "string",
+          "value": "^(?i:a+|b+|c+|d+|e+|f+|g+|h+|i+|j+|k+|l+|m+|n+|o+|p+|q+|r+|s+|t+|u+|v+|w+|x+|y+|z+|\\*+|\\.+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:\\d+|{\\d+})$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$(?:[A-Z_]+|[a-z_]+)$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\${(?:[A-Z_]+|[a-z_]+)}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\{[ \\t]*[\\w ().|]+[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\$\\{\\{[ \\t]*(?:(?:env|github|secrets|vars)(?:\\.[A-Za-z]\\w+)+[\\w \"'&./=|]*)[ \\t]*}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^%(?:[A-Z_]+|[a-z_]+)%$"
+         },
+         {
+          "kind": "string",
+          "value": "^%[+\\-# 0]?[bcdeEfFgGoOpqstTUvxX]$"
+         },
+         {
+          "kind": "string",
+          "value": "^\\{\\d{0,2}}$"
+         },
+         {
+          "kind": "string",
+          "value": "^@(?:[A-Z_]+|[a-z_]+)@$"
+         },
+         {
+          "kind": "string",
+          "value": "^/Users/(?i)[a-z0-9]+/[\\w .-/]+$"
+         },
+         {
+          "kind": "string",
+          "value": "^/(?:bin|etc|home|opt|tmp|usr|var)/[\\w ./-]+$"
+         }
+        ]
+       }
+      ]
+     },
+     "right": {
+      "kind": "call",
+      "callee": {
+       "kind": "identifier",
+       "value": "containsAny"
+      },
+      "arguments": [
+       {
+        "kind": "member",
+        "node": {
+         "kind": "identifier",
+         "value": "finding"
+        },
+        "property": {
+         "kind": "string",
+         "value": "secret"
+        },
+        "optional": false,
+        "method": false
+       },
+       {
+        "kind": "array",
+        "nodes": [
+         {
+          "kind": "string",
+          "value": "abcdefghijklmnopqrstuvwxyz"
+         },
+         {
+          "kind": "string",
+          "value": "014df517-39d1-4453-b7b3-9930c563627c"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "right": {
+     "kind": "binary",
+     "operator": "||",
+     "left": {
+      "kind": "binary",
+      "operator": "<",
+      "left": {
+       "kind": "call",
+       "callee": {
+        "kind": "identifier",
+        "value": "entropy"
+       },
+       "arguments": [
+        {
+         "kind": "member",
+         "node": {
+          "kind": "identifier",
+          "value": "finding"
+         },
+         "property": {
+          "kind": "string",
+          "value": "secret"
+         },
+         "optional": false,
+         "method": false
+        }
+       ]
+      },
+      "right": {
+       "kind": "float",
+       "value": "3.5"
+      }
+     },
+     "right": {
+      "kind": "binary",
+      "operator": ">=",
+      "left": {
+       "kind": "call",
+       "callee": {
+        "kind": "identifier",
+        "value": "tokenRatio"
+       },
+       "arguments": [
+        {
+         "kind": "member",
+         "node": {
+          "kind": "identifier",
+          "value": "finding"
+         },
+         "property": {
+          "kind": "string",
+          "value": "secret"
+         },
+         "optional": false,
+         "method": false
+        }
+       ]
+      },
+      "right": {
+       "kind": "float",
+       "value": "2.5"
+      }
+     }
+    }
+   },
+   "betterleaks_secret_group": 0
+  }
+ ]
+}

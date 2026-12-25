@@ -5,7 +5,7 @@ the contract's result. Pure: nothing here runs Kingfisher, fetches a page or rea
   deduplicates on its own fingerprint).
 * **Detection only** (a task without ``validate``, or a Kingfisher that is neither the version the task names nor this image's pin):
   ``--no-validate``, run with ``NO_EGRESS_ENV`` so any unexpected request fails closed at a dead local proxy.
-* **Validating** (a task with ``validate: true``, on any Sentinel): Kingfisher's own validators on for every rule that has one, one request a
+* **Validating** (a task with ``validate: true``, on any Sentinel): Kingfisher's own validators on for every rule that has one (except ``DETECT_ONLY``), one request a
   second, ten seconds, no retry, strict TLS, no internal addresses, and ``--blast-radius`` so a credential the provider confirmed active comes
   back with its access summary (``access``: the account and identity it belongs to and its permissions by level, see ``access_summary``).
 * ``check_argv`` refuses anything that could change or revoke a credential or update the binary (``revoke``, ``self-update``), that widens the
@@ -18,12 +18,20 @@ value), never resource names from the access map (counts and permission names on
 """
 import json
 import re
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlsplit
 
 from cvengine_scanner import context as masked_context
 
 KINGFISHER_VERSION = '2.25.0'  # the Dockerfile pin (ARG KINGFISHER_VERSION); a test holds the two together
+# Rules whose own validator sends the provider something it could store or bill, so a Sentinel finds the key and never validates it: an analytics event
+# (Amplitude), a build job (Coveralls), a run completion (Cypress), a transaction (Proof), a presign (Upstash Blob) and a paid completion (Vercel AI
+# Gateway). DETECT_ONLY_FILE holds the pinned release's rules without their validation and replaces the built-in ones in every validating pass
+# (scripts/generate_detect_only_rules.py). Read the validators of a new Kingfisher before a bump, and add a rule that writes here.
+DETECT_ONLY = ('betterleaks.amplitude-secret-key', 'betterleaks.coveralls-repo-token', 'betterleaks.coveralls-repo-token-coveralls-yml',
+               'betterleaks.cypress-record-key', 'betterleaks.proof-full-access-api-key', 'betterleaks.upstash-blob-token.1',
+               'betterleaks.vercel-ai-gateway-key')
+DETECT_ONLY_FILE = Path(__file__).with_name('data') / 'kingfisher_detect_only.json'
 WALL_SECONDS = 300
 MAX_REPORT_BYTES = 16 * 1024 * 1024
 MAX_FINDINGS = 500
@@ -81,7 +89,7 @@ def scan_argv(binary, in_dir, out_path, rules_path=None, skip_words=(), skip_reg
     argv = [binary, 'scan', str(in_dir), '--output', str(out_path), *([] if validate else ['--no-validate']), *_BASE]
     if validate:
         argv += ['--validation-rps', '1', '--validation-timeout', '10', '--validation-retries', '0', '--tls-mode', 'strict',
-                 *([BLAST_RADIUS] if access else [])]
+                 *([BLAST_RADIUS] if access else []), '--rules-path', str(DETECT_ONLY_FILE)]
     if rules_path:
         argv += ['--rules-path', str(rules_path)]
     for word in _words(skip_words, 100, 100):
@@ -107,6 +115,8 @@ def check_argv(argv, validating=False):
         raise ArgvError('every run passes --no-update-check')
     if not validating and '--no-validate' not in words:
         raise ArgvError('a detection pass passes --no-validate')
+    if validating and str(DETECT_ONLY_FILE) not in words:
+        raise ArgvError('a validating pass replaces the rules whose validator writes')
     if any(w.split('=')[0] in INTERNAL_OR_CONFIG for w in words):
         raise ArgvError('validators never reach internal addresses or skip certificate checks, and no project config is read')
     return argv

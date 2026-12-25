@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from client import config, daemon, scope, secrets_scan, tools
-from cvengine_scanner import contract, flags
+from cvengine_scanner import contract, flags, sources
 from cvengine_scanner import secrets as kf
 
 NAMES = {'www.example.test': ['93.184.215.14'], 'inside.example.test': ['10.0.0.5']}
@@ -83,6 +83,19 @@ class ArgvTests(unittest.TestCase):
                 with self.assertRaises(kf.ArgvError, msg=extra):
                     kf.check_argv(argv + extra, validating=validating)
             self.assertEqual(kf.check_argv(argv, validating=validating), argv)
+
+    def test_a_validating_pass_never_validates_a_rule_whose_validator_writes(self):
+        rules = json.loads(kf.DETECT_ONLY_FILE.read_text(encoding='utf-8'))['rules']
+        self.assertEqual(sorted(r['id'] for r in rules), sorted(kf.DETECT_ONLY))
+        for rule in rules:
+            self.assertTrue(rule['pattern'], rule['id'])  # still detected
+            self.assertFalse({'validation', 'validate', 'revocation'} & set(rule), rule['id'])
+        argv = kf.scan_argv('kingfisher', 'in', 'out', rules_path='c.yml', validate=True)
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == '--rules-path'], [str(kf.DETECT_ONLY_FILE), 'c.yml'])
+        with self.assertRaises(kf.ArgvError):
+            kf.check_argv([a for a in argv if a != str(kf.DETECT_ONLY_FILE)], validating=True)
+        source = sources.scan_argv('kingfisher', 'git_url', {'url': 'https://github.com/example-org/app.git', 'provider': 'github'}, 'r.json')
+        self.assertIn(str(kf.DETECT_ONLY_FILE), source)
 
     def test_a_validating_pass_validates_paces_and_maps_and_a_detection_pass_does_neither(self):
         argv = kf.scan_argv('kingfisher', 'in', 'out', rules_path='c.yml', validate=True, access=True)

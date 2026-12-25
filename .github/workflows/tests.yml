@@ -130,7 +130,7 @@ jobs:
           CVENGINE_KINGFISHER_REAL: '1'
         run: python -m unittest client.tests.test_source_kingfisher -v
       - name: The detection pass needs no network (a network namespace with no route)
-        run: sudo -E env "PATH=$PATH" CVENGINE_KINGFISHER_REAL=1 CVENGINE_KINGFISHER_BIN="$CVENGINE_KINGFISHER_BIN" unshare --net -- python -m unittest client.tests.test_secrets_kingfisher.DetectionTests -v
+        run: sudo -E env "PATH=$PATH" CVENGINE_KINGFISHER_REAL=1 CVENGINE_KINGFISHER_BIN="$CVENGINE_KINGFISHER_BIN" unshare --net -- python -m unittest client.tests.test_secrets_kingfisher.DetectionTests client.tests.test_secrets_kingfisher.DetectOnlyTests -v
       - name: A newer Kingfisher release (a warning, never a failure)
         env:
           GH_TOKEN: ${{ github.token }}

@@ -71,3 +71,38 @@ class DetectionTests(unittest.TestCase):
         sent = json.dumps([{k: v for k, v in f.items() if k != 'secret'} for f in with_context])  # ``secret`` is the contract's value field
         for whole in (AWS_ID, AWS_SECRET):
             self.assertNotIn(whole, sent)
+
+
+@unittest.skipUnless(REAL, 'runs in the kingfisher CI job, with the pinned binary (CVENGINE_KINGFISHER_REAL=1)')
+class DetectOnlyTests(unittest.TestCase):
+    """The rules whose own validator writes at the provider: a validating pass still finds the key and never tries it. Run with no egress."""
+
+    def outcomes(self, replaced):
+        filler = 'aB3dE5gH7jK9mN2pQ4rS6tU8vW1xY'  # made-up values, put together at run time
+        with tempfile.TemporaryDirectory() as work:
+            inputs = Path(work) / 'in'
+            inputs.mkdir()
+            (inputs / '0.js').write_text(
+                f'const COVERALLS_REPO_TOKEN = "{(filler * 2)[:33]}";\n'
+                'const cypress_record_key = "' + '-'.join(('3f9a1c7e', '5b2d', '4e8f', '9a6c', '1d7e3b5f9c2a')) + '";\nconst CYPRESS_PROJECT_ID = "x4k9q2";\n'
+                f'const blob = "AgAkADAM{(filler * 5)[:128]}";\n'
+                'const AMPLITUDE_SECRET_KEY = "' + '3f9a1c7e5b2d4e8f' + '9a6c1d7e3b5f9c2a' + '";\n'
+                f'const VERCEL_AI_GATEWAY_KEY = "vck_{(filler * 3)[:56]}";\n')
+            (inputs / '.coveralls.yml').write_text(f'repo_token: {(filler[::-1] * 2)[:33]}\n')
+            out = Path(work) / 'out.json'
+            argv = kf.scan_argv(BIN, inputs, out, validate=True)
+            if not replaced:
+                at = argv.index('--rules-path')
+                del argv[at:at + 2]
+            done = subprocess.run(argv, capture_output=True, timeout=kf.WALL_SECONDS, env=kf.env_without_egress(os.environ))
+            self.assertIn(done.returncode, kf.SUCCESS_CODES, done.stderr[-500:])
+            manifest = {name: {'url': f'https://www.example.test/{name}', 'kind': 'script'} for name in ('0.js', '.coveralls.yml')}
+            findings, _ = kf.read_report(out.read_text(), manifest, keep_validation=True)
+        return {f['rule_id']: f['validation']['outcome'] for f in findings if f['rule_id'] in kf.DETECT_ONLY}
+
+    def test_the_key_is_found_and_its_validator_never_runs(self):
+        planted = set(kf.DETECT_ONLY) - {'betterleaks.proof-full-access-api-key'}
+        self.assertEqual(self.outcomes(replaced=True), dict.fromkeys(planted, 'not_attempted'))
+        control = self.outcomes(replaced=False)  # the same pass without the replacement does try them
+        self.assertEqual(set(control), planted)
+        self.assertNotIn('not_attempted', control.values())
