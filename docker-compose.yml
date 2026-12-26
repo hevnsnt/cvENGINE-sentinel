@@ -314,7 +314,11 @@ services:
     profiles: ["openvas"]
     logging: *logging
     restart: always
-    image: "ghcr.io/greenbone/gvmd:26.45.0"
+    image: "ghcr.io/greenbone/gvmd:26.48.0"
+    environment:
+      # Seconds one read from ospd-openvas may block. gvm-libs stops at 32 s, but ospd-openvas can need minutes to answer the request for changed
+      # tests, so on a small machine the daily feed never reached gvmd's database (greenbone/gvmd#3253). gvmd 26.47 and later read this.
+      GVMD_OSP_CONNECTION_TIMEOUT: "${GVMD_OSP_CONNECTION_TIMEOUT:-900}"
     volumes:
       - openvas_gvmd_data_vol:/var/lib/gvm
       - openvas_scap_data_vol:/var/lib/gvm/scap-data/
