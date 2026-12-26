@@ -719,7 +719,7 @@ compose file.
   stay fresh without a code update. It runs only when `openvas-gvmd` is running, no task is in flight and no update is
   running.
 - The program images are pinned by version on `ghcr.io/greenbone`, where Greenbone tags every release and keeps the
-  old tags: gvmd 26.45.0, openvas-scanner 23.53.1 (with openvasd and the notus service), pg-gvm 22.6.19,
+  old tags: gvmd 26.48.0, openvas-scanner 23.53.1 (with openvasd and the notus service), pg-gvm 22.6.19,
   pg-gvm-migrator 22.6.19 and redis-server v1.1.2, the same images (by digest) the community registry served as
   `stable` when they were pinned. A run can be reproduced, the version is known, and a new Greenbone release is taken
   on purpose by moving the tags in `docker-compose.yml`. ospd-openvas (22.10.6) and gpg-data have no version tag

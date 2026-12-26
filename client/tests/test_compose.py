@@ -410,6 +410,15 @@ class GreenboneImageTests(unittest.TestCase):
         for name in ('ospd-openvas', 'gpg-data'):
             self.assertIn(f'registry.community.greenbone.net/community/{name}:stable', community)
 
+    def test_gvmd_waits_long_enough_for_the_scanners_changed_tests(self):
+        """gvm-libs gives up a read from ospd-openvas after 32 s, which kept the daily feed out of gvmd's database (greenbone/gvmd#3253). The
+        setting that raises it exists since gvmd 26.47: an older pin would ignore it."""
+        block = re.search(r'(?ms)^  openvas-gvmd:\n(.*?)(?=^  \S)', text('docker-compose.yml')).group(1)
+        version = re.search(r'ghcr\.io/greenbone/gvmd:([0-9]+)\.([0-9]+)\.[0-9]+', block)
+        self.assertGreaterEqual((int(version.group(1)), int(version.group(2))), (26, 47))
+        timeout = re.search(r'GVMD_OSP_CONNECTION_TIMEOUT: "\$\{GVMD_OSP_CONNECTION_TIMEOUT:-([0-9]+)\}"', block)
+        self.assertGreaterEqual(int(timeout.group(1)), 600)
+
     def test_the_updater_pulls_every_program_service_the_compose_file_runs(self):
         compose, update = text('docker-compose.yml'), text('scripts', 'update.sh')
         listed = re.search(r'(?m)^GREENBONE_PROGRAMS="([^"]+)"$', update).group(1).split()
