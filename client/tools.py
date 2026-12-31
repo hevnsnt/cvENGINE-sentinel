@@ -36,7 +36,7 @@ from cvengine_scanner.flags import (DISCOVER_FLAGS, KERNEL_MARKERS, MAX_DISCOVER
                                     MAX_PATH_TARGETS, MAX_TARGETS, MAX_TEMPLATE_BYTES, MAX_VERIFY_PORTS, NAABU_FLAGS, NMAP_FULL_FLAGS, TASK_LIMITS,
                                     nmap_pass_flags, task_seconds,
                                     NMAP_VERIFY_FLAGS, NSE_SCRIPT_TIMEOUT, NSE_SCRIPTS, NUCLEI_FIXTURE_FLAGS, NUCLEI_FLAGS, NUCLEI_TEMPLATE_FLAGS,
-                                    NUCLEI_VALIDATE_FLAGS, PATH_PROBE_ODD, PATH_PROBE_PLAIN, TESTSSL_FLAGS, UDP_NSE_SCRIPTS, UDP_PORTS, WAFW00F_TIMEOUT,
+                                    NUCLEI_VALIDATE_FLAGS, PATH_PROBE_ODD, PATH_PROBE_PLAIN, TESTSSL_FLAGS, UDP_NSE_SCRIPTS, WAFW00F_TIMEOUT,
                                     WPSCAN_ARGS, WPSCAN_QUICK_TIMEOUT, WPSCAN_THOROUGH_ARGS, host_of, thorough_timeout, udp_nmap_flags, wafw00f_flags, wpscan_active)
 from cvengine_scanner.parsers import (MAX_FINDINGS, MAX_FINDINGS_BYTES, MAX_LIST_ITEMS, Cuts, ToolOutputError, parse_discover_xml,  # noqa: F401
                                       nmap_scanned_total, parse_naabu_output, parse_nmap_xml, parse_nuclei_errors, parse_nuclei_jsonl, parse_port_reasons, parse_testssl_report,
@@ -1318,16 +1318,17 @@ def run_key_exchange(host, ip, port, starttls=None, register=None):
 MAX_NMAP_UDP_REPORT = 512 * 1024  # the contract's bound on nmap_udp's report (agentapi.sentinel_broker.MAX_NMAP_UDP_XML): a larger one stops the run
 
 
-def run_nmap_udp(address, timeout=1500, register=None, snmp_public=False):
+def run_nmap_udp(address, timeout=1500, register=None, snmp_public=False, industrial_scripts=False):
     """Run ``nmap -sU`` against one address with the curated port list and low-rate options of ``cvengine_scanner.flags.udp_nmap_flags`` (the
     server's local sweep builds its flags with the same function), and return its raw XML report text. The contract carries the raw report for
     this kind: the server reads UDP's ``open|filtered`` vocabulary and the NSE script output with ``cvengine_scanner.nmap.parse_xml``. A host
     name stays a name, because the raw report carries it; it was judged by scope with every address it resolved to just before nmap resolves it
     again, so a DNS answer that changes in between is the one gap. A report larger than ``MAX_NMAP_UDP_REPORT`` stops the run (``ToolOutputError``):
     the server would refuse it, and 18 ports of one address are a few KiB, so only a runaway gets there.
-    ``snmp_public`` (contract 16, only the task's own ``True``): the owner of the server allows the community "public", so UDP 161 is asked too."""
+    ``snmp_public`` (contract 16, only the task's own ``True``): the owner of the server allows the community "public", so UDP 161 is asked too.
+    ``industrial_scripts`` (the same): the owner allows requests to industrial and building controllers, so ``flags.INDUSTRIAL_UDP_PORTS`` are asked too."""
     address = validate_targets([address], limit=1)[0]
-    ports = sorted({*UDP_PORTS, flags.SNMP_PORT}) if snmp_public is True else UDP_PORTS
+    ports = flags.udp_ports(snmp_public=snmp_public, industrial=industrial_scripts)
     argv = [NMAP_BIN, *(['-6'] if _is_ipv6(address) else []), *udp_nmap_flags(ports), '-oX', '-', address]
     return {'xml': _run(argv, timeout, register, max_bytes=MAX_NMAP_UDP_REPORT)}
 

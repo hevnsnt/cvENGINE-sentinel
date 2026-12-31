@@ -7538,6 +7538,10 @@
           "snmp_public": {
             "const": true,
             "description": "Optional, contract 16: the owner of the server allows SNMP reads with the community \"public\", a default password (UDP 161). Without it that port is not in the sweep. An older Sentinel ignores the field and always asks."
+          },
+          "industrial_scripts": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows requests to industrial and building controllers (cvengine_scanner.flags.INDUSTRIAL_UDP_PORTS: KNX/IP 3671, Omron FINS 9600, EtherNet/IP 44818, BACnet 47808). Without it those ports are not in the sweep. An older Sentinel ignores the field and always asks."
           }
         }
       },

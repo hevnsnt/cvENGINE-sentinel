@@ -137,14 +137,14 @@ class NmapPassTests(unittest.TestCase):
         with mock.patch('client.tools._run', side_effect=fake_run), mock.patch('client.tools._nmap_follow_up', return_value=[]):
             result = tools.run_nmap([PUBLIC], ports=[80, 515, 9100, 9105])
         fingerprint, print_pass = runs
-        self.assertEqual(fingerprint[fingerprint.index('--exclude-ports') + 1], '102,502,515,1911,1962,2404,5094,9100-9107,20000,44818')
+        self.assertEqual(fingerprint[fingerprint.index('--exclude-ports') + 1], '102,502,515,1911,1962,2404,4911,5094,9100-9107,9600,20000,44818')
         listed = fingerprint[fingerprint.index('-p') + 1]
         self.assertNotIn('9100', listed)
         self.assertNotIn('515', listed.split(','))
         for flag in ('-sV', '--script', '-O', '-sT', '-sC', '--version-all', '--allports'):
             self.assertNotIn(flag, print_pass)
         self.assertIn('-sS', print_pass)
-        self.assertEqual(print_pass[print_pass.index('-p') + 1], '102,502,515,1911,1962,2404,5094,9100-9107,20000,44818')
+        self.assertEqual(print_pass[print_pass.index('-p') + 1], '102,502,515,1911,1962,2404,4911,5094,9100-9107,9600,20000,44818')
         ports = sorted(p['number'] for p in result['hosts'][0]['ports'])
         self.assertEqual(ports, [80, 515, 9100])
 

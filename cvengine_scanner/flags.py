@@ -387,7 +387,8 @@ OT_NSE_SCRIPTS = ('s7-info', 'enip-info', 'fox-info', 'omron-info', 'pcworx-info
 # iec-identify (IEC 104: TESTFR, STARTDT, which can disturb a controller that takes one active master, and a general interrogation), iec61850-mms (MMS
 # Initiate, Identify and two nameplate reads) and hartip-info (a HART-IP session, Read Unique Identifier and Read Long Tag). They run only when the task says
 # ``industrial_scripts`` (contract 16: the owner of the server set CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1). Without them the open port and its service name are still
-# reported, and the device's own identity is not. The same switch decides whether INDUSTRIAL_PORTS get service probes and scripts at all.
+# reported, and the device's own identity is not. The same switch decides whether INDUSTRIAL_PORTS get service probes and scripts at all, and whether
+# INDUSTRIAL_UDP_PORTS are in the UDP sweep.
 # nmap also files iec61850-mms under "version", and -sV runs that whole category by itself, so
 # the image takes it out of the category (Dockerfile): leaving the name out here would not be enough.
 INTRUSIVE_OT_NSE_SCRIPTS = ('modbus-discover', 'iec-identify', 'iec61850-mms', 'hartip-info')
@@ -413,7 +414,7 @@ NSE_FLAGS = ['--script', ','.join(NSE_SCRIPTS), '--script-timeout', '30s']
 # whose service matches. dns-recursion asks UDP 53 to resolve a name it is not authoritative for (one recursive query, nmap's default and safe
 # categories): a server that answers is an open resolver, used for DDoS amplification. bacnet-info (BACnet Read Property of the device object on UDP
 # 47808), knx-gateway-info (a KNX/IP description request on UDP 3671), enip-info and omron-info (as in OT_NSE_SCRIPTS, over UDP) read the identity of
-# a building or industrial controller.
+# a building or industrial controller: those four ports are in the sweep only when the owner of the server allows it (INDUSTRIAL_UDP_PORTS).
 UDP_NSE_SCRIPTS = ('snmp-sysdescr', 'snmp-info', 'ntp-info', 'upnp-info', 'ipmi-version', 'dns-recursion', 'bacnet-info', 'knx-gateway-info',
                    'enip-info', 'omron-info')
 # nmap's own documentation says a version scan "automatically executes the scripts in the version category" (rpcinfo, hnap-info, vmware-version,
@@ -438,8 +439,10 @@ NMAP_HOST_TIMEOUT = '8m'  # nmap gives up on a host after this; the host is then
 #
 # The industrial ports (INDUSTRIAL_PORTS) are read the same way, with a SYN and no byte of data: a fragile controller can hang on the requests of protocols it
 # does not know, which is what -sV sends to a port that did not name itself. The task's ``industrial_scripts`` (contract 16) puts them back into the pass.
-# Siemens S7 and IEC 61850 (102), Modbus (502), Niagara Fox (1911), PC Worx (1962), IEC 60870-5-104 (2404), HART-IP (5094), DNP3 (20000), EtherNet/IP (44818)
-INDUSTRIAL_PORTS = (102, 502, 1911, 1962, 2404, 5094, 20000, 44818)
+# Siemens S7 and IEC 61850 (102), Modbus (502), Niagara Fox (1911, and 4911 over TLS), PC Worx (1962), IEC 60870-5-104 (2404), HART-IP (5094), Omron FINS
+# (9600), DNP3 (20000), EtherNet/IP (44818). 9600 is an ordinary web port on some hosts: such a page is not named or read either. The one list of this
+# repository; the server's copy is cveFeed.safe_tools.INDUSTRIAL_PORTS, and a test there holds the two equal.
+INDUSTRIAL_PORTS = (102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818)
 _FAST_SCAN_FLAGS = ['-sV', '--version-intensity', '7', '-O', '--osscan-limit', '-Pn', '-T4', '--max-retries', '2', '--min-hostgroup', '32',
                     '--defeat-rst-ratelimit', *NSE_FLAGS, '--exclude-ports', printers.nmap_exclude_argument(INDUSTRIAL_PORTS)]
 NMAP_FAST_FLAGS = [*_FAST_SCAN_FLAGS, '--top-ports', str(TOP_PORTS)]  # the top thousand, as the server's own fingerprint pass runs it
@@ -604,13 +607,22 @@ TESTSSL_FLAGS = ['--quiet', '--warnings', 'off', '--color', '0', '--nodns', 'non
 
 # --- nmap -sU: the UDP exposure sweep --------------------------------------------------------------------------------------
 # The curated list: what matters for exposure, not what is common (each is described in the server's docs/PIPELINE.md).
-UDP_PORTS = (53, 67, 68, 69, 111, 123, 137, 500, 514, 623, 1194, 1812, 1813, 1900, 3671, 4500, 5060, 5353, 9600, 11211, 44818, 47808)
+UDP_PORTS = (53, 67, 68, 69, 111, 123, 137, 500, 514, 623, 1194, 1812, 1813, 1900, 4500, 5060, 5353, 11211)
 # SNMP is out of the list: nmap cannot look at UDP 161 without the community "public", which is a default password. Its payload for that port, its service probe
 # (SNMPv1public) and the script snmp-sysdescr all send it. The task's ``snmp_public`` (contract 16: CVENGINE_SNMP_PUBLIC=1 on the server) adds the port.
 SNMP_PORT = 161
+# KNX/IP (3671), Omron FINS (9600), EtherNet/IP (44818) and BACnet (47808) are out of the list too. UDP has no SYN: the only way to see such a port is to send
+# it a request, and a fragile controller can hang on one. The task's ``industrial_scripts`` (contract 16: CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1 on the server) adds
+# them. The server's copy is cveFeed.safe_tools.INDUSTRIAL_UDP_PORTS, and a test there holds the two equal.
+INDUSTRIAL_UDP_PORTS = (3671, 9600, 44818, 47808)
 UDP_VERSION_INTENSITY = '3'  # nmap's default is 7; 3 still tries the probes registered for NTP, SNMP, SSDP and DNS
 UDP_SCRIPT_TIMEOUT = '30s'
 UDP_MAX_RATE = 20  # packets per second
+
+
+def udp_ports(snmp_public=False, industrial=False):
+    """The ports of one UDP sweep: UDP_PORTS, and what the owner of the server allowed (only ``True`` counts): SNMP_PORT, INDUSTRIAL_UDP_PORTS."""
+    return tuple(sorted({*UDP_PORTS, *((SNMP_PORT,) if snmp_public is True else ()), *(INDUSTRIAL_UDP_PORTS if industrial is True else ())}))
 
 
 def udp_nmap_flags(ports=UDP_PORTS, max_rate=UDP_MAX_RATE):

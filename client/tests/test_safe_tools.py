@@ -25,6 +25,9 @@ TASKS = {
 }
 
 
+SWITCHES = (*((kind, field) for kind, (_target, field) in TASKS.items()), ('nmap_udp', 'industrial_scripts'))  # the UDP sweep has two
+
+
 class _Ran(Exception):
     """The tool would start now: the test has its command line."""
 
@@ -81,13 +84,13 @@ class DefaultTests(unittest.TestCase):
         self.assertTrue({'s7-info', 'enip-info', 'fox-info', 'omron-info', 'pcworx-info'} <= set(scripts))
         self.assertIn('-sV', argv)
         named = numbers(option(argv, '-p'))
-        self.assertLessEqual({104, 4911, 9600}, named)
+        self.assertLessEqual({104, 11112}, named)  # DICOM is not an industrial controller
 
     def test_the_industrial_ports_are_read_with_a_syn_and_no_byte_of_data(self):
         """A controller can hang on the requests -sV tries on a port that did not name itself."""
-        industrial = {102, 502, 1911, 1962, 2404, 5094, 20000, 44818}
+        industrial = {102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818}
         self.assertEqual(set(flags.INDUSTRIAL_PORTS), industrial)
-        argv = command('nmap')
+        argv = command('nmap', ports=[22, *industrial])  # also when the task names them
         self.assertFalse(industrial & numbers(option(argv, '-p')))
         self.assertLessEqual(industrial, numbers(option(argv, '--exclude-ports')))
         syn = flags.nmap_syn_only_flags()
@@ -102,11 +105,13 @@ class DefaultTests(unittest.TestCase):
     def test_an_open_industrial_port_is_still_reported(self):
         head = f'<nmaprun><host><status state="up"/><address addr="{ADDRESS}" addrtype="ipv4"/><ports>'
         tail = '</ports></host><runstats><finished exit="success"/><hosts up="1" down="0" total="1"/></runstats></nmaprun>'
-        syn = f'{head}<port protocol="tcp" portid="502"><state state="open"/><service name="mbap" method="table" conf="3"/></port>{tail}'
+        syn = head + ''.join(f'<port protocol="tcp" portid="{number}"><state state="open"/><service name="{name}" method="table" conf="3"/></port>'
+                             for number, name in ((502, 'mbap'), (9600, 'micromuse-ncpw'))) + tail
         with mock.patch('client.tools._run', side_effect=lambda argv, *a, **k: head + tail if '-sV' in argv else syn), \
                 mock.patch('client.tools._nmap_follow_up', return_value=[]), mock.patch('client.scope.own_addresses', return_value=frozenset()):
-            hosts = tools.run_nmap([ADDRESS], ports=[502])['hosts']
-        self.assertEqual([(p['number'], p['service_name'] if 'service_name' in p else p.get('service')) for p in hosts[0]['ports']], [(502, 'mbap')])
+            hosts = tools.run_nmap([ADDRESS], ports=[502, 9600])['hosts']
+        self.assertEqual([(p['number'], p['service_name'] if 'service_name' in p else p.get('service')) for p in hosts[0]['ports']],
+                         [(502, 'mbap'), (9600, 'micromuse-ncpw')])
 
     def test_the_udp_sweep_does_not_ask_with_the_community_public(self):
         """nmap's payload for UDP 161, its service probe and snmp-sysdescr all send it, so the port is out as a whole."""
@@ -114,6 +119,23 @@ class DefaultTests(unittest.TestCase):
         self.assertNotIn('161', ports.removeprefix('U:').split(','))
         self.assertIn('123', ports.split(','))
         self.assertIn('161', option(command('nmap_udp', snmp_public=True), '-p').split(','))
+
+    def test_the_udp_sweep_asks_no_industrial_or_building_controller(self):
+        """UDP has no SYN: to see that such a port is open is to send the controller a request."""
+        industrial = {3671, 9600, 44818, 47808}
+        self.assertEqual(set(flags.INDUSTRIAL_UDP_PORTS), industrial)
+        plain = {53, 67, 68, 69, 111, 123, 137, 500, 514, 623, 1194, 1812, 1813, 1900, 4500, 5060, 5353, 11211}
+
+        def asked(**switches):
+            ports = option(command('nmap_udp', **switches), '-p')
+            self.assertTrue(ports.startswith('U:'))
+            return numbers(ports.removeprefix('U:'))
+        self.assertEqual(asked(), plain)
+        self.assertEqual(asked(industrial_scripts=True), plain | industrial)  # one switch, one thing
+        self.assertEqual(asked(snmp_public=True), plain | {161})
+        self.assertEqual(asked(snmp_public=True, industrial_scripts=True), plain | industrial | {161})
+        scripts = option(command('nmap_udp', industrial_scripts=True), '--script').split(',')
+        self.assertLessEqual({'bacnet-info', 'knx-gateway-info', 'enip-info', 'omron-info'}, set(scripts))
 
     def test_the_image_takes_the_script_out_of_the_category_nmap_runs_by_itself(self):
         """-sV runs nmap's whole "version" category whatever --script says, and iec61850-mms is in it. The Dockerfile's own edit, on nmap 7.993's line."""
@@ -192,9 +214,9 @@ class SwitchTests(unittest.TestCase):
         self.assertLessEqual({'modbus-discover', 'iec-identify', 'iec61850-mms', 'hartip-info'}, set(option(command('nmap', industrial_scripts=True), '--script').split(',')))
 
     def test_nothing_but_true_is_the_switch(self):
-        for kind, (_target, field) in TASKS.items():
+        for kind, field in SWITCHES:
             for word in (False, None, 1, 'true', 'yes', [], {'a': 1}):
-                with self.subTest(kind=kind, word=word):
+                with self.subTest(kind=kind, field=field, word=word):
                     plain, given = command(kind), command(kind, **{field: word})
                     skip = {i for i, a in enumerate(plain) if i and plain[i - 1] in ('-o', '-iL')}  # a temporary file
                     self.assertEqual([a for i, a in enumerate(plain) if i not in skip], [a for i, a in enumerate(given) if i not in skip])
@@ -203,7 +225,7 @@ class SwitchTests(unittest.TestCase):
         from jsonschema import Draft202012Validator
         defs = contract.load()['$defs']
         self.assertEqual(contract.load()['contract_version'], 16)
-        for kind, field in ((*((k, f) for k, (_t, f) in TASKS.items()), ('openvas', 'login_and_write_checks'))):
+        for kind, field in (*SWITCHES, ('openvas', 'login_and_write_checks')):
             good = json.loads((contract.FIXTURES / 'targets' / f'{kind}.json').read_text(encoding='utf-8'))
             check = Draft202012Validator({**defs['targets'][kind], '$defs': defs})
             self.assertTrue(check.is_valid(good), kind)
