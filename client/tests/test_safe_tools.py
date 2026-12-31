@@ -194,7 +194,7 @@ class OldServerTests(unittest.TestCase):
             with self.subTest(version=version, writes=writes), test_openvas.sessions(test_openvas.happy_gmp()), \
                     mock.patch('client.openvas.credentials', return_value=('u', 'p'), create=True), \
                     mock.patch('client.scope.own_addresses', return_value=frozenset()), mock.patch('client.openvas._set_writing_test'):
-                result = openvas.run_openvas({test_openvas.HOST: 'www.example.test'}, login_and_write_checks=writes)
+                result = openvas.run_openvas({test_openvas.HOST: 'www.example.test'}, login_and_write_checks=writes, industrial_scripts=writes)
                 self.assertIs(result['partial'], partial)
                 self.assertEqual(len(result['results']), 1)  # what it found arrives either way
 
@@ -225,7 +225,7 @@ class SwitchTests(unittest.TestCase):
         from jsonschema import Draft202012Validator
         defs = contract.load()['$defs']
         self.assertEqual(contract.load()['contract_version'], 16)
-        for kind, field in (*SWITCHES, ('openvas', 'login_and_write_checks')):
+        for kind, field in (*SWITCHES, ('openvas', 'login_and_write_checks'), ('openvas', 'industrial_scripts')):
             good = json.loads((contract.FIXTURES / 'targets' / f'{kind}.json').read_text(encoding='utf-8'))
             check = Draft202012Validator({**defs['targets'][kind], '$defs': defs})
             self.assertTrue(check.is_valid(good), kind)

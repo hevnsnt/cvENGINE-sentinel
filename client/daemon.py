@@ -1480,7 +1480,8 @@ class Daemon:
         else:  # openvas, the only other kind with a runner
             out = runner(target.get('hosts') or {}, target.get('excluded_families') or [], target.get('max_hours'), register=register,
                          preferences=target.get('preferences'),
-                         **({'login_and_write_checks': True} if target.get('login_and_write_checks') is True else {}))  # contract 16: off unless the task says so
+                         # contract 16: off unless the task says so
+                         **{name: True for name in ('login_and_write_checks', 'industrial_scripts') if target.get(name) is True})
         return {'outcome': 'done', **out}
 
     def _approved_check(self, task_id):

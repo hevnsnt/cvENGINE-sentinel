@@ -84,7 +84,7 @@ class ScriptedGvmd:
         print port."""
         list_id = command.get('port_list_id')
         if list_id:
-            ranges = '1-1024,9100,9200' if list_id == openvas.PORT_LIST[0] else '1-514,516-1024,9200'
+            ranges = '1-1024,9100,9200' if list_id == openvas.PORT_LIST[0] else '1-101,103-501,503-514,516-1024,9200'
             body = ''.join(f'<port_range><start>{r.split("-")[0]}</start><end>{r.split("-")[-1]}</end><type>tcp</type></port_range>'
                            for r in ranges.split(','))
             return (f'<get_port_lists_response status="200" status_text="OK"><port_list id="{list_id}"><port_ranges>{body}</port_ranges>'

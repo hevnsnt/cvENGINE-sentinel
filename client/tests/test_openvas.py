@@ -373,7 +373,7 @@ def port_ranges_xml(ranges):
 
 def port_list_detail(list_id, **kw):
     """gvmd's answer for one port list: the built-in IANA list holds the print ports, the Sentinel's own list does not."""
-    ranges = [(1, 1024), (9100, 9100), (9200, 9200)] if list_id == openvas.PORT_LIST[0] else [(1, 514), (516, 1024), (9200, 9200)]
+    ranges = [(1, 1024), (9100, 9100), (9200, 9200)] if list_id == openvas.PORT_LIST[0] else [(1, 101), (103, 501), (503, 514), (516, 1024), (9200, 9200)]
     return xml(f'<get_port_lists_response><port_list id="{list_id}"><port_ranges>{port_ranges_xml(ranges)}</port_ranges></port_list>'
                '</get_port_lists_response>')
 

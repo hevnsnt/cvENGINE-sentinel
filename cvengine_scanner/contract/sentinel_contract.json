@@ -7644,6 +7644,10 @@
             "const": true,
             "description": "Optional, contract 16: the owner of the server allows the NVT family Default Accounts, which tries the passwords vendors ship, and the test 1.3.6.1.4.1.25623.1.0.10498, which writes a file to a web server. Without it neither runs, whatever excluded_families says. An older Sentinel ignores the field, leaves out only the families the task names, and always runs the test."
           },
+          "industrial_scripts": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows requests to industrial and building controllers. Without it the target's port list has none of cvengine_scanner.flags.INDUSTRIAL_PORTS (TCP) and INDUSTRIAL_UDP_PORTS (UDP). An older Sentinel ignores the field and always scans them."
+          },
           "preferences": {
             "type": "object"
           }

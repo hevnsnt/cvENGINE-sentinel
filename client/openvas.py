@@ -25,7 +25,7 @@ import time
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 
-from cvengine_scanner import printers
+from cvengine_scanner import flags, printers
 
 from . import config, scope
 
@@ -68,6 +68,10 @@ PORT_LIST = ('4a4717fe-57d2-11e1-9a26-406186ea4fc5', 'All IANA assigned TCP and 
 # from the built-in list, found by name after that, and checked each time it is used. (Until 1.5.0 the list was TCP only, under the name
 # "cvengine-sentinel IANA TCP without print ports"; that list is left in gvmd and no longer used.)
 PRINT_SAFE_PORT_LIST = 'cvengine-sentinel IANA TCP and UDP without print ports'
+# The list every target gets unless the task says ``industrial_scripts`` (contract 16: the owner of the server set CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1): the ports of
+# industrial and building controllers (flags.INDUSTRIAL_PORTS and INDUSTRIAL_UDP_PORTS) are cut out too, because the data service detection sends can hang a
+# fragile one. It has a name of its own: a list gvmd already holds is used as it is.
+SAFE_PORT_LIST = 'cvengine-sentinel IANA TCP and UDP without print and industrial ports'
 CONFIG_NAME = 'cvengine-sentinel safe scan'
 ALL_ROWS = 'rows=-1'  # gvmd pages list answers (10 rows by default); a built-in must never fall off the first page
 TASK_PREFERENCES = {'max_checks': '4', 'max_hosts': '1'}  # the defaults (Greenbone's own 4 NVTs at a time); the server's task may set max_checks
@@ -891,16 +895,24 @@ def _port_ranges(answer, protocol='tcp'):
     return out
 
 
-def print_safe_ranges(ranges, udp=()):
-    """``ranges`` (TCP) and ``udp`` with every raw print port cut out of both, as gvmd's port range text (``T:1-514,516-9099,9108-65535,U:53,161``)."""
-    tcp_text, udp_text = _range_text(ranges), _range_text(udp)
+def _never_scanned(industrial):
+    """``(TCP, UDP)``: the ports no target of a task may have. Only ``True`` lets the ones of industrial controllers in."""
+    if industrial is True:
+        return frozenset(printers.PRINT_PORTS), frozenset(printers.PRINT_PORTS)
+    return frozenset(printers.PRINT_PORTS) | {*flags.INDUSTRIAL_PORTS}, frozenset(printers.PRINT_PORTS) | {*flags.INDUSTRIAL_UDP_PORTS}
+
+
+def safe_ranges(ranges, udp=(), industrial=False):
+    """``ranges`` (TCP) and ``udp`` without the ports ``_never_scanned`` names, as gvmd's port range text (``T:1-514,516-9099,9108-65535,U:53,161``)."""
+    no_tcp, no_udp = _never_scanned(industrial)
+    tcp_text, udp_text = _range_text(ranges, no_tcp), _range_text(udp, no_udp)
     if not tcp_text:
         return ''
     return 'T:' + tcp_text + (',U:' + udp_text if udp_text else '')
 
 
-def _range_text(ranges):
-    ports = sorted({p for start, end in ranges for p in range(start, end + 1)} - printers.PRINT_PORTS)
+def _range_text(ranges, without):
+    ports = sorted({p for start, end in ranges for p in range(start, end + 1)} - without)
     parts, start, prev = [], None, None
     for port in ports + [None]:
         if start is None:
@@ -913,16 +925,17 @@ def _range_text(ranges):
     return ','.join(parts)
 
 
-def _has_print_port(ranges):
-    return any(start <= port <= end for start, end in ranges for port in printers.PRINT_PORTS)
+def _names_any(ranges, ports):
+    return any(start <= port <= end for start, end in ranges for port in ports)
 
 
-def ensure_port_list(gmp):
-    """The id of the port list every target of this Sentinel uses (``PRINT_SAFE_PORT_LIST``): found by name, or made from the built-in "All
-    IANA assigned TCP" without the raw print ports. A list that is empty or still names a print port is refused (fail closed): no scan starts
-    rather than one that would reach a printer's print port."""
+def ensure_port_list(gmp, industrial=False):
+    """The id of the port list the target of a task uses (``SAFE_PORT_LIST``, or ``PRINT_SAFE_PORT_LIST`` when the task allows ``industrial`` ports): found by
+    name, or made from the built-in "All IANA assigned TCP and UDP" without the ports that are left out. A list that is empty or still names one of them is
+    refused (fail closed): no scan starts rather than one that would reach a printer's print port or a controller."""
+    wanted = PRINT_SAFE_PORT_LIST if industrial is True else SAFE_PORT_LIST
     lists = gmp.get_port_lists(filter_string=ALL_ROWS)
-    mine = [p for p in lists.findall('port_list') if _text(p, 'name') == PRINT_SAFE_PORT_LIST]
+    mine = [p for p in lists.findall('port_list') if _text(p, 'name') == wanted]
     if mine:
         list_id = mine[0].get('id')
     else:
@@ -930,16 +943,17 @@ def ensure_port_list(gmp):
         if base is None:
             raise OpenvasError('gvmd has no "All IANA assigned TCP and UDP" port list yet (the feed data is not loaded)')
         answer = gmp.get_port_list(base.get('id'))
-        text = print_safe_ranges(_port_ranges(answer), _port_ranges(answer, 'udp'))
+        text = safe_ranges(_port_ranges(answer), _port_ranges(answer, 'udp'), industrial)
         if not text:
             raise OpenvasError('the "All IANA assigned TCP and UDP" port list has no TCP ranges gvmd would show')
-        created = gmp.create_port_list(PRINT_SAFE_PORT_LIST, text, comment='cvENGINE Sentinel: All IANA assigned TCP and UDP without the raw '
-                                       'print ports (515, 9100 to 9107), which printers print from')
+        created = gmp.create_port_list(wanted, text, comment='cvENGINE Sentinel: All IANA assigned TCP and UDP without the raw print ports (515, 9100 to 9107), '
+                                       'which printers print from' + ('' if industrial is True else ', and without the ports of industrial and building controllers'))
         list_id = created.get('id')
     answer = gmp.get_port_list(list_id)
-    ranges = _port_ranges(answer)
-    if not ranges or _has_print_port(ranges) or _has_print_port(_port_ranges(answer, 'udp')):
-        raise OpenvasError(f'the port list "{PRINT_SAFE_PORT_LIST}" is empty or names a raw print port; no scan starts with it')
+    ranges, (no_tcp, no_udp) = _port_ranges(answer), _never_scanned(industrial)
+    if not ranges or _names_any(ranges, no_tcp) or _names_any(_port_ranges(answer, 'udp'), no_udp):
+        raise OpenvasError(f'the port list "{wanted}" is empty or names a port it must not have (a raw print port, or one of an industrial controller); no scan '
+                           'starts with it')
     return list_id
 
 
@@ -1160,7 +1174,7 @@ def _wait_for_task(run, task_id, deadline):
         run.cancelled.wait(POLL_INTERVAL)
 
 
-def _start(run, gmp, addresses, excluded, preferences, writes=False):
+def _start(run, gmp, addresses, excluded, preferences, writes=False, industrial=False):
     """Build the configuration, target and task in one session and start the task. Not retried: none of it is safe to repeat."""
     from gvm.protocols.gmp.requests.v224 import AliveTest
     if not os.path.exists(_ready_marker()) and (syncing := _syncing_feeds(gmp)):
@@ -1169,7 +1183,7 @@ def _start(run, gmp, addresses, excluded, preferences, writes=False):
     scanner = _find(gmp.get_scanners(filter_string=ALL_ROWS), OPENVAS_SCANNER, 'scanner')
     if scanner is None:
         raise OpenvasError('gvmd does not list the OpenVAS scanner yet')
-    port_list_id = ensure_port_list(gmp)
+    port_list_id = ensure_port_list(gmp, industrial)
     name = f'{NAME_PREFIX}{secrets.token_hex(6)}'
     # The server already decided the host is up and in scope; gvmd's default alive test (ICMP and TCP-ACK ping) would call a firewalled host
     # dead and finish "Done" with nothing scanned.
@@ -1218,10 +1232,10 @@ def _empty_error(run):
                         f'{summary.get("hosts", 0)} host(s), {summary.get("results", 0)} result(s){errors})')
 
 
-def _execute(run, addresses, excluded, hours, preferences, writes=False):
+def _execute(run, addresses, excluded, hours, preferences, writes=False, industrial=False):
     deadline = time.monotonic() + hours * 3600
     with session(run.connection_factory) as gmp:
-        _start(run, gmp, addresses, excluded, preferences, writes)
+        _start(run, gmp, addresses, excluded, preferences, writes, industrial)
     ended = None  # why the task ended early, when it did
     try:
         status = _wait_for_task(run, run.task_id, deadline)
@@ -1265,8 +1279,9 @@ def _execute(run, addresses, excluded, hours, preferences, writes=False):
     if stale:  # their CVEs exist and were not sent: an absence of them proves nothing (the server closes nothing for a partial run)
         incomplete.append(f'{stale} result(s) came without their CVE references: gvmd\'s NVT cache is out of date, restart openvas-gvmd on this host '
                           '(docker compose restart openvas-gvmd)')
-    if not writes and config.server_reads_silence_as_gone():
-        incomplete.append('this server is too old to know that the default password tests and the write test were left out: it closes nothing for a partial run')
+    if not (writes and industrial) and config.server_reads_silence_as_gone():
+        incomplete.append('this server is too old to know that the default password tests, the write test or the ports of industrial controllers were left out: '
+                          'it closes nothing for a partial run')
     if incomplete:
         logger.warning('GVM task %s is reported as partial: %s', run.task_id, '; '.join(incomplete))
     out = {'results': results, 'scanned_addresses': sorted(scanned), 'without_cve': no_cve, 'unusable': unusable,
@@ -1280,7 +1295,7 @@ def _execute(run, addresses, excluded, hours, preferences, writes=False):
 
 
 def run_openvas(hosts, excluded_families=None, max_hours_=None, register=None, connection_factory=None, preferences=None,
-                login_and_write_checks=False):
+                login_and_write_checks=False, industrial_scripts=False):
     """Run one GVM task against ``hosts`` (``{ip: hostname}``) and return ``{'results', 'scanned_addresses',
     'without_cve', 'unusable', 'partial'}``, the exact shape ``agentapi.sentinel_broker._clean_openvas_result`` expects. A task that runs past its
     time budget, or that gvmd interrupts, is stopped and what it found so far is returned with ``partial: True`` (the server keeps it and closes
@@ -1302,7 +1317,7 @@ def run_openvas(hosts, excluded_families=None, max_hours_=None, register=None, c
     if register is not None:
         register(run)
     try:
-        return _execute(run, addresses, excluded, hours, preferences, writes)
+        return _execute(run, addresses, excluded, hours, preferences, writes, industrial_scripts is True)
     except OpenvasError as exc:
         if run.cancelled.is_set():  # whatever failed after the kill, the cause is the kill
             raise OpenvasError('the task was stopped') from None
