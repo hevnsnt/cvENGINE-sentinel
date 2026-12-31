@@ -193,6 +193,9 @@ EVIDENCE_SINCE = 13
 OLD_BUCKET_NAMES = 20
 TEMPLATE_INDEX_SOURCE = 'index'
 NUCLEI_REFUSED_PREFIX = 'refused by scope: '
+# ``template_policy.reviewed`` of a nuclei pass: which templates that can change a host were judged harmless, and which ones to leave out
+# (``template_index.reviewed_allows``). The server sends it only to a Sentinel that declared this contract or later.
+REVIEWED_SINCE = 16
 
 
 def nuclei_detection_selection(service):

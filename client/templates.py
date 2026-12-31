@@ -18,6 +18,7 @@ stay inside the target directory, and the number of entries and their total size
 reused by every later task that names the same hash; the newest few are kept.
 """
 import hashlib
+import json
 import logging
 import os
 import re
@@ -62,9 +63,19 @@ def image_templates_dir():
     return os.environ.get('CVENGINE_NUCLEI_TEMPLATES_DIR') or os.path.join(os.path.expanduser('~'), 'nuclei-templates')
 
 
-def index_set_path(read_only, allow_credentials, index=None):
+def _set_name(read_only, allow_credentials, reviewed=None):
+    """The name of a set's policy; a judged set (contract 16) carries the digest of exactly what the task said, so another list is another set."""
     from cvengine_scanner import template_index
-    return os.path.join(bundles_dir(), f'{INDEX_PREFIX}{template_index.digest(index)[:16]}-{template_index.policy_name(read_only, allow_credentials)}')
+    name = template_index.policy_name(read_only, allow_credentials)
+    if reviewed is None:
+        return name
+    said = json.dumps([reviewed['set'], sorted(reviewed['writing']), sorted(reviewed['leave_out'])], separators=(',', ':'))
+    return f'{name}-judged-{hashlib.sha256(said.encode()).hexdigest()[:16]}'
+
+
+def index_set_path(read_only, allow_credentials, index=None, reviewed=None):
+    from cvengine_scanner import template_index
+    return os.path.join(bundles_dir(), f'{INDEX_PREFIX}{template_index.digest(index)[:16]}-{_set_name(read_only, allow_credentials, reviewed)}')
 
 
 def _baked_file(source, relative):
@@ -85,18 +96,26 @@ def _baked_file(source, relative):
     return raw if len(raw) <= template_index.MAX_TEMPLATE_BYTES else None
 
 
-def ensure_index_set(read_only=True, allow_credentials=False, source=None, index=None):
+def ensure_index_set(read_only=True, allow_credentials=False, source=None, index=None, reviewed=None):
     """The directory of the templates the policy approves, from the baked set and the template index (contract 11), built once and reused. Only a file whose
     path the index records with exactly its sha256, and whose verdicts pass the policy, is in it. Raises ``TemplateError`` when the index is missing or empty,
-    or when none of the approved templates is in this image as the index recorded it (the image holds another release than the index describes)."""
+    or when none of the approved templates is in this image as the index recorded it (the image holds another release than the index describes).
+
+    ``reviewed`` (contract 16, ``template_policy.reviewed``): the server's judged set. It says itself which set it starts from (``read_only`` is then only what an
+    older Sentinel would go by), and a template that can do more than read is in the set only when the server names it (``template_index.reviewed_allows``)."""
     from cvengine_scanner import template_index
     index = index or template_index.load()
     if not index['templates'] or not index['sha256']:
         raise TemplateError('this Sentinel has no template index, so it has no approved template set; nothing was run')
     read_only, allow_credentials = read_only is not False, allow_credentials is True  # anything but a plain false is read-only; only a real true allows credentials
+    if reviewed is not None:
+        problem = template_index.reviewed_problem(reviewed)
+        if problem:
+            raise TemplateError(problem)
+        read_only = reviewed['set'] != 'all'
     source = source or image_templates_dir()
-    path = index_set_path(read_only, allow_credentials, index)
-    marker = f'{index["sha256"]}:{template_index.policy_name(read_only, allow_credentials)}'
+    path = index_set_path(read_only, allow_credentials, index, reviewed)
+    marker = f'{index["sha256"]}:{_set_name(read_only, allow_credentials, reviewed)}'
     with _lock:
         if _complete(path, marker):
             _touch(path)
@@ -106,7 +125,7 @@ def ensure_index_set(read_only=True, allow_credentials=False, source=None, index
         root = bundles_dir()
         os.makedirs(root, exist_ok=True)
         scratch = tempfile.mkdtemp(prefix='.unpack-', dir=root)
-        copied = missing = differs = 0
+        copied = missing = differs = held = 0
         try:
             for relative, entry in template_index.approved(read_only, allow_credentials, index).items():
                 raw = _baked_file(source, relative)
@@ -115,6 +134,9 @@ def ensure_index_set(read_only=True, allow_credentials=False, source=None, index
                     continue
                 if hashlib.sha256(raw).hexdigest() != entry.get('sha256'):
                     differs += 1
+                    continue
+                if reviewed is not None and not template_index.reviewed_allows(relative, entry, raw, reviewed, allow_credentials, index):
+                    held += 1
                     continue
                 destination = os.path.join(scratch, *relative.split('/'))
                 os.makedirs(os.path.dirname(destination), mode=0o755, exist_ok=True)
@@ -136,7 +158,8 @@ def ensure_index_set(read_only=True, allow_credentials=False, source=None, index
             if scratch:
                 shutil.rmtree(scratch, ignore_errors=True)
         (logger.warning if missing or differs else logger.info)(
-            'approved template set %s ready: %s template(s); %s missing from the image, %s differing from the index', os.path.basename(path), copied, missing, differs)
+            'approved template set %s ready: %s template(s); %s missing from the image, %s differing from the index, %s held by the server', os.path.basename(path), copied, missing,
+            differs, held)
         _prune(keep={os.path.basename(path)})
     return path
 

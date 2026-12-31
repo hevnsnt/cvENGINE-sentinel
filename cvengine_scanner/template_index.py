@@ -21,12 +21,15 @@ This module has no side effect and needs nothing but the standard library: it re
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent / 'data'
 INDEX_FILE = DATA / 'nuclei_template_index.json'
 MAX_TEMPLATE_BYTES = 200_000  # an installed template larger than this never runs (the server's MAX_INSTALLED_TEMPLATE_BYTES, ``checks.MAX_TEMPLATE_BYTES``)
 VERDICTS = ('refuse', 'ro', 'cred', 'ctag')
+_SHORT_SHA = re.compile(r'[0-9a-f]{16}')  # how a task names a judged template: the start of its sha256
+_RELATIVE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,299}')
 
 _cache = {}
 
@@ -104,6 +107,34 @@ def approved(read_only=True, allow_credentials=False, index=None):
     """``{path: entry}`` of the templates the policy approves, in path order."""
     index = index or load()
     return {path: entry for path, entry in sorted(index['templates'].items()) if not policy_problem(entry, read_only, allow_credentials, index)}
+
+
+REVIEWED_SETS = ('read_only', 'all')
+MAX_REVIEWED = 5000  # entries of one list of ``reviewed``: far more than the server ever names
+
+
+def reviewed_problem(reviewed):
+    """Why ``template_policy.reviewed`` of a task (contract 16) cannot be followed, or ''. It is never followed in part: a list that is not understood could
+    be the one that says what not to run."""
+    if not isinstance(reviewed, dict) or set(reviewed) != {'set', 'writing', 'leave_out'} or reviewed['set'] not in REVIEWED_SETS:
+        return 'the task names its judged templates in a way this Sentinel does not know; nothing was run'
+    for name, shape in (('writing', _SHORT_SHA), ('leave_out', _RELATIVE)):
+        rows = reviewed[name]
+        if not isinstance(rows, list) or len(rows) > MAX_REVIEWED or not all(isinstance(row, str) and shape.fullmatch(row) for row in rows):
+            return f'the task\'s list of judged templates ({name}) is not usable; nothing was run'
+    return ''
+
+
+def reviewed_allows(path, entry, raw, reviewed, allow_credentials=False, index=None):
+    """Whether the installed template ``entry`` (its file's bytes: ``raw``) is in the judged set a task names (contract 16): it passes the policy of the set the
+    task starts from, the task does not leave it out, and it only reads or the task names it among the writing templates somebody judged."""
+    from cvengine_scanner import template_writes
+    index = index or load()
+    if path in reviewed['leave_out'] or policy_problem(entry, reviewed['set'] != 'all', allow_credentials, index):
+        return False
+    if not reason(entry, 'ro', index) or str(entry.get('sha256'))[:16] in reviewed['writing']:
+        return True
+    return not template_writes.writes(raw.decode('utf-8', 'replace'))
 
 
 def policy_name(read_only=True, allow_credentials=False):

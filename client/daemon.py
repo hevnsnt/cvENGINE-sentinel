@@ -1511,13 +1511,14 @@ class Daemon:
     def _approved_templates(self, target):
         """The directory of the approved nuclei templates a task must run on. From contract 11 the task's ``template_policy`` says ``source: "index"``: the
         set is built here from the baked templates and the library's template index under the policy the task names (``templates.ensure_index_set``;
-        read-only unless the policy says plainly it is not, credentials only when the task allows them). For an older server: its verified bundle, or
+        read-only unless the policy says plainly it is not, credentials only when the task allows them; without the templates the server holds, contract 16). For an older server: its verified bundle, or
         ``None`` when the task names no bundle and the server asks for no policy (the templates baked into this image are used). A task under the
         read-only policy that names no bundle, or a set that cannot be built, fetched or verified, is an error: nothing unapproved is ever run in its place."""
         policy = target.get('template_policy') if isinstance(target.get('template_policy'), dict) else {}
         if policy.get('source') == flags.TEMPLATE_INDEX_SOURCE:
             try:
-                return templates.ensure_index_set(policy.get('read_only') is not False, target.get('allow_credential_checks') is True)
+                said = {'reviewed': policy['reviewed'] or {}} if 'reviewed' in policy else {}  # contract 16: the server's judged set, followed whole or not at all
+                return templates.ensure_index_set(policy.get('read_only') is not False, target.get('allow_credential_checks') is True, **said)
             except templates.TemplateError as exc:
                 raise tools.TargetError(str(exc)) from None
         # the server's shape is ``template_policy.bundle_sha256`` (sentinel_dispatch._nuclei_target); the top level is read too
