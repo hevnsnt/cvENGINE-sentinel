@@ -442,7 +442,7 @@ def run_nmap(addresses, timeout=None, register=None, ports=None, industrial_scri
             rows = parsed['hosts']
             cuts.merge(parsed.get('cuts'))  # a host nmap gave up on, a port list or a text cut: said in the result, never silent (contract 5)
             rows = rows + _scanned_without_open_ports(group, rows, nmap_scanned_total(xml))
-            _add_print_ports(rows, flags, path, register)
+            _add_syn_only_ports(rows, flags, path, register, industrial=industrial_scripts is True)
             out.extend(rows)
             readings.extend(service_probes.nse_readings(xml))  # SSH (ssh2-enum-algos) and RDP (rdp-enum-encryption) features: no new traffic
         finally:
@@ -478,24 +478,25 @@ def _nmap_follow_up(hosts, addresses, readings, cuts, left):
 
 
 FOLLOW_UP_MARGIN = 30  # seconds of the task's time the feature probes always leave unused
-PRINT_PORT_SECONDS = 120  # the SYN-only pass over the raw print ports of one group
+PRINT_PORT_SECONDS = 120  # the SYN-only pass over the raw print ports and the industrial ports of one group
 
 
-def _add_print_ports(rows, family_flags, path, register):
-    """Add the open raw print ports (``printers.PRINT_PORTS``) of the hosts in ``rows`` to their port lists, read by a SYN-only nmap pass
-    (``flags.NMAP_PRINT_PORT_FLAGS``: no service probe, no script, no OS probe, so no byte of data reaches them). The fingerprint pass leaves
-    those ports out whole (``--exclude-ports``), so this is how the server still learns a printer's print ports are open. Only hosts the
+def _add_syn_only_ports(rows, family_flags, path, register, industrial=False):
+    """Add the open raw print ports and industrial ports (``flags.syn_only_ports``) of the hosts in ``rows`` to their port lists, read by a SYN-only nmap pass
+    (``flags.nmap_syn_only_flags``: no service probe, no script, no OS probe, so no byte of data reaches them). The fingerprint pass leaves
+    those ports out whole (``--exclude-ports``), so this is how the server still learns they are open. Only hosts the
     fingerprint pass already has a row for are completed: a host it did not cover is not made to look covered. Never fails the pass."""
     if not rows:
         return
+    wanted = flags.syn_only_ports(industrial)
     try:
-        xml = _run([NMAP_BIN, *family_flags, *flags.NMAP_PRINT_PORT_FLAGS, '-oX', '-', '-iL', path], PRINT_PORT_SECONDS, register)
+        xml = _run([NMAP_BIN, *family_flags, *flags.nmap_syn_only_flags(industrial), '-oX', '-', '-iL', path], PRINT_PORT_SECONDS, register)
         found = {_normal_address(h.get('ip')): h.get('ports') or [] for h in parse_nmap_xml(xml)['hosts']}
-    except Exception:  # noqa: BLE001 - the fingerprint pass stands without the print ports
-        logger.warning('the SYN-only pass over the raw print ports failed', exc_info=True)
+    except Exception:  # noqa: BLE001 - the fingerprint pass stands without these ports
+        logger.warning('the SYN-only pass over the raw print and industrial ports failed', exc_info=True)
         return
     for row in rows:
-        extra = [p for p in found.get(_normal_address(row.get('ip')), []) if printers.is_print_port(p.get('number')) and p.get('protocol', 'tcp') == 'tcp']
+        extra = [p for p in found.get(_normal_address(row.get('ip')), []) if p.get('number') in wanted and p.get('protocol', 'tcp') == 'tcp']
         known = {p.get('number') for p in row.get('ports') or []}
         row['ports'] = list(row.get('ports') or []) + [p for p in extra if p.get('number') not in known]
 
@@ -1317,15 +1318,17 @@ def run_key_exchange(host, ip, port, starttls=None, register=None):
 MAX_NMAP_UDP_REPORT = 512 * 1024  # the contract's bound on nmap_udp's report (agentapi.sentinel_broker.MAX_NMAP_UDP_XML): a larger one stops the run
 
 
-def run_nmap_udp(address, timeout=1500, register=None):
+def run_nmap_udp(address, timeout=1500, register=None, snmp_public=False):
     """Run ``nmap -sU`` against one address with the curated port list and low-rate options of ``cvengine_scanner.flags.udp_nmap_flags`` (the
     server's local sweep builds its flags with the same function), and return its raw XML report text. The contract carries the raw report for
     this kind: the server reads UDP's ``open|filtered`` vocabulary and the NSE script output with ``cvengine_scanner.nmap.parse_xml``. A host
     name stays a name, because the raw report carries it; it was judged by scope with every address it resolved to just before nmap resolves it
     again, so a DNS answer that changes in between is the one gap. A report larger than ``MAX_NMAP_UDP_REPORT`` stops the run (``ToolOutputError``):
-    the server would refuse it, and 18 ports of one address are a few KiB, so only a runaway gets there."""
+    the server would refuse it, and 18 ports of one address are a few KiB, so only a runaway gets there.
+    ``snmp_public`` (contract 16, only the task's own ``True``): the owner of the server allows the community "public", so UDP 161 is asked too."""
     address = validate_targets([address], limit=1)[0]
-    argv = [NMAP_BIN, *(['-6'] if _is_ipv6(address) else []), *udp_nmap_flags(), '-oX', '-', address]
+    ports = sorted({*UDP_PORTS, flags.SNMP_PORT}) if snmp_public is True else UDP_PORTS
+    argv = [NMAP_BIN, *(['-6'] if _is_ipv6(address) else []), *udp_nmap_flags(ports), '-oX', '-', address]
     return {'xml': _run(argv, timeout, register, max_bytes=MAX_NMAP_UDP_REPORT)}
 
 
@@ -2387,7 +2390,10 @@ def _ssh_probe_one(address, port, register, badkeys_dir, features=None, login_ch
             return ssh_probe.unverified(address, port, 'the tool output was larger than is read', 'ssh_oversized', badkeys_checked=checked)
         with open(out, 'rb') as handle:
             text = handle.read(ssh_probe.MAX_OUTPUT_BYTES + 1).decode('utf-8', errors='replace')
-        return ssh_probe.parse_host(address, port, text, checked, age, features=features, login_checks=login_checks)
+        row = ssh_probe.parse_host(address, port, text, checked, age, features=features, login_checks=login_checks)
+        if config.server_reads_silence_as_gone():  # it would close a finding of a check that did not run: it hears nothing about the bypass checks
+            row['observations'] = [o for o in row['observations'] if o['id'] != ssh_probe.BYPASS_CLEAR_ID]
+        return row
 
 
 def run_ssh_probe(target, register=None, badkeys_dir=None):

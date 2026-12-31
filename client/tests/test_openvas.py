@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from unittest import mock
 from xml.etree import ElementTree as ET
 
-from client import openvas
+from client import config, openvas
 
 
 def xml(text):
@@ -65,6 +65,8 @@ class OpenvasTestCase(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop('CVENGINE_OPENVAS_KEEP_TASKS', None)
         os.environ.pop('CVENGINE_OPENVAS_MAX_HOURS', None)
+        config.set_server_contract({'contract': {'version': 16, 'min_supported': 1}})  # an older server gets every result as partial (test_safe_tools)
+        self.addCleanup(config.set_server_contract, {})
         for patcher in (mock.patch('client.scope.own_addresses', return_value=frozenset()),
                         mock.patch('client.openvas.STOP_WAIT', 0)):  # a fake task never winds down: do not wait on it
             patcher.start()

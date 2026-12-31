@@ -6987,7 +6987,7 @@
           },
           "industrial_scripts": {
             "const": true,
-            "description": "Optional, contract 16: the owner of the server allows the four nmap scripts that nmap files as intrusive for industrial controllers (cvengine_scanner.flags.INTRUSIVE_OT_NSE_SCRIPTS). Without it they do not run. An older Sentinel ignores the field and always runs them."
+            "description": "Optional, contract 16: the owner of the server allows service probes and scripts on the industrial ports (cvengine_scanner.flags.INDUSTRIAL_PORTS), the four scripts that nmap files as intrusive included (INTRUSIVE_OT_NSE_SCRIPTS). Without it those ports are read with a SYN only and the four do not run. An older Sentinel ignores the field and always runs them."
           },
           "timeout": {
             "type": "integer",
@@ -7534,6 +7534,10 @@
           "address": {
             "type": "string",
             "maxLength": 60
+          },
+          "snmp_public": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows SNMP reads with the community \"public\", a default password (UDP 161). Without it that port is not in the sweep. An older Sentinel ignores the field and always asks."
           }
         }
       },

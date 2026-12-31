@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from client import bbot, daemon, tools
+from client import bbot, config, daemon, tools
 from client.tests.test_daemon import FakeClient
 from cvengine_scanner import contract, flags
 from cvengine_scanner.probes import ssh_probe
@@ -20,6 +20,7 @@ TASKS = {
     'wpscan': ({'url': 'https://www.example.test', 'token': 'tok'}, 'active_checks'),
     'wpscan_thorough': ({'url': 'https://www.example.test', 'token': '', 'timeout_seconds': 7200}, 'active_checks'),
     'nmap': ({'addresses': [ADDRESS], 'ports': [22, 502]}, 'industrial_scripts'),
+    'nmap_udp': ({'address': ADDRESS}, 'snmp_public'),
     'ssh_probe': ({'targets': [{'address': ADDRESS, 'port': 22}], 'scope': SCOPE}, 'login_checks'),
 }
 
@@ -48,6 +49,11 @@ def option(argv, name):
     return argv[argv.index(name) + 1]
 
 
+def numbers(ports):
+    """The ports of an nmap list ("22,8000-8010")."""
+    return {n for part in ports.split(',') for low, _dash, high in [part.partition('-')] for n in range(int(low), int(high or low) + 1)}
+
+
 class DefaultTests(unittest.TestCase):
     def test_wpscan_starts_no_scheduled_job_and_tries_no_password(self):
         """WPScan 4.2.1: the user finders post a password to wp-login.php and the interesting findings request wp-cron.php in every mode but passive."""
@@ -74,8 +80,40 @@ class DefaultTests(unittest.TestCase):
         self.assertFalse({'modbus-discover', 'iec-identify', 'iec61850-mms', 'hartip-info'} & set(scripts))
         self.assertTrue({'s7-info', 'enip-info', 'fox-info', 'omron-info', 'pcworx-info'} <= set(scripts))
         self.assertIn('-sV', argv)
-        named = {int(p) for part in option(argv, '-p').split(',') for p in (part.split('-') if '-' not in part else range(int(part.split('-')[0]), int(part.split('-')[1]) + 1))}
-        self.assertLessEqual({102, 502, 2404, 5094}, named)
+        named = numbers(option(argv, '-p'))
+        self.assertLessEqual({104, 4911, 9600}, named)
+
+    def test_the_industrial_ports_are_read_with_a_syn_and_no_byte_of_data(self):
+        """A controller can hang on the requests -sV tries on a port that did not name itself."""
+        industrial = {102, 502, 1911, 1962, 2404, 5094, 20000, 44818}
+        self.assertEqual(set(flags.INDUSTRIAL_PORTS), industrial)
+        argv = command('nmap')
+        self.assertFalse(industrial & numbers(option(argv, '-p')))
+        self.assertLessEqual(industrial, numbers(option(argv, '--exclude-ports')))
+        syn = flags.nmap_syn_only_flags()
+        self.assertLessEqual(industrial, numbers(option(syn, '-p')))
+        self.assertIn('-sS', syn)
+        self.assertFalse({'-sV', '--script', '-O', '-sC', '-A', '-sT'} & set(syn))
+        allowed = command('nmap', industrial_scripts=True)
+        self.assertLessEqual(industrial, numbers(option(allowed, '-p')))
+        self.assertEqual(option(allowed, '--exclude-ports'), '515,9100-9107')
+        self.assertEqual(option(flags.nmap_syn_only_flags(industrial=True), '-p'), '515,9100-9107')
+
+    def test_an_open_industrial_port_is_still_reported(self):
+        head = f'<nmaprun><host><status state="up"/><address addr="{ADDRESS}" addrtype="ipv4"/><ports>'
+        tail = '</ports></host><runstats><finished exit="success"/><hosts up="1" down="0" total="1"/></runstats></nmaprun>'
+        syn = f'{head}<port protocol="tcp" portid="502"><state state="open"/><service name="mbap" method="table" conf="3"/></port>{tail}'
+        with mock.patch('client.tools._run', side_effect=lambda argv, *a, **k: head + tail if '-sV' in argv else syn), \
+                mock.patch('client.tools._nmap_follow_up', return_value=[]), mock.patch('client.scope.own_addresses', return_value=frozenset()):
+            hosts = tools.run_nmap([ADDRESS], ports=[502])['hosts']
+        self.assertEqual([(p['number'], p['service_name'] if 'service_name' in p else p.get('service')) for p in hosts[0]['ports']], [(502, 'mbap')])
+
+    def test_the_udp_sweep_does_not_ask_with_the_community_public(self):
+        """nmap's payload for UDP 161, its service probe and snmp-sysdescr all send it, so the port is out as a whole."""
+        ports = option(command('nmap_udp'), '-p')
+        self.assertNotIn('161', ports.removeprefix('U:').split(','))
+        self.assertIn('123', ports.split(','))
+        self.assertIn('161', option(command('nmap_udp', snmp_public=True), '-p').split(','))
 
     def test_the_image_takes_the_script_out_of_the_category_nmap_runs_by_itself(self):
         """-sV runs nmap's whole "version" category whatever --script says, and iec61850-mms is in it. The Dockerfile's own edit, on nmap 7.993's line."""
@@ -99,7 +137,53 @@ class DefaultTests(unittest.TestCase):
         self.assertGreater(8 * 65535 * passes / (naabu * 0.85), flags.task_seconds('naabu', 8))  # why it is not lower
 
 
+class OldServerTests(unittest.TestCase):
+    """A server before contract 16 (v1.5.6, v1.5.6.1) reads silence about a check as "gone" and closes the proven finding. It does not know that this client
+    leaves checks out, so it is told nothing it could read that way."""
+
+    def setUp(self):
+        self.addCleanup(config.set_server_contract, {})
+
+    def answers(self, version):
+        config.set_server_contract({'contract': {'version': version, 'min_supported': 1}} if version else {})
+        sample = (ROOT / 'cvengine_scanner' / 'tests' / 'fixtures' / 'ssh_probe_openssh.jsonl').read_text(encoding='utf-8').replace('192.0.2.10', ADDRESS)
+
+        def run(argv, *args, **kwargs):
+            Path(argv[argv.index('-o') + 1]).write_text(sample, encoding='utf-8')
+            return b''
+        with mock.patch('client.tools._run', side_effect=run), mock.patch('client.scope.own_addresses', return_value=frozenset()), \
+                mock.patch('cvengine_scanner.scope.own_addresses', return_value=frozenset()):
+            ssh = tools.run_ssh_probe(TASKS['ssh_probe'][0], badkeys_dir='')['hosts'][0]
+        return ssh, [o['id'] for o in ssh['observations']]
+
+    def test_an_ssh_inspection_says_nothing_about_the_bypass_checks(self):
+        for version in (None, 14, 15):
+            ssh, said = self.answers(version)
+            self.assertNotIn(ssh_probe.BYPASS_CLEAR_ID, said, version)
+            self.assertTrue(ssh['reached'])
+            self.assertIn('ssh_banner', said)  # the inventory facts still arrive
+        self.assertIn(ssh_probe.BYPASS_CLEAR_ID, self.answers(16)[1])
+
+    def test_an_openvas_scan_is_partial_unless_the_left_out_tests_ran(self):
+        from client import openvas
+        from client.tests import test_openvas
+        for version, writes, partial in ((None, False, True), (15, False, True), (16, False, False), (15, True, False)):
+            config.set_server_contract({'contract': {'version': version, 'min_supported': 1}} if version else {})
+            with self.subTest(version=version, writes=writes), test_openvas.sessions(test_openvas.happy_gmp()), \
+                    mock.patch('client.openvas.credentials', return_value=('u', 'p'), create=True), \
+                    mock.patch('client.scope.own_addresses', return_value=frozenset()), mock.patch('client.openvas._set_writing_test'):
+                result = openvas.run_openvas({test_openvas.HOST: 'www.example.test'}, login_and_write_checks=writes)
+                self.assertIs(result['partial'], partial)
+                self.assertEqual(len(result['results']), 1)  # what it found arrives either way
+
+
 class SwitchTests(unittest.TestCase):
+    def test_every_sentinel_says_by_name_that_it_has_the_switches(self):
+        """The contract number alone does not prove it: PR 166 alone says 16 too."""
+        for builtin in (False, True):
+            with mock.patch('client.config.builtin', return_value=builtin):
+                self.assertIn('safe_tools', daemon.info()['features'])
+
     def test_the_switch_in_the_task_brings_each_part_back(self):
         wp = {kind: command(kind, active_checks=True) for kind in ('wpscan', 'wpscan_thorough')}
         for argv in wp.values():

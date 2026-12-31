@@ -41,7 +41,12 @@ BUILTIN_NAME = 'CVEngine Scanner'  # what the install's own scanner is called; t
 # credential (``credential_templates``), out of a nuclei web run whose task does not carry ``allow_credential_checks``. The server hands nuclei web work to a
 # Sentinel that does not say so only while credential checks are allowed.
 CREDENTIAL_FEATURE = 'credential_filter'
-BUILTIN_FEATURES = ('secret_read', 'vantage', CREDENTIAL_FEATURE)
+# ``safe_tools`` (every Sentinel, built-in or not): this client leaves out what logs in, writes, starts something or can crash a service unless the task carries
+# the owner's switch (``active_checks``, ``login_checks``, ``industrial_scripts``, ``login_and_write_checks``, ``snmp_public``). A build can say contract 16 and
+# not have them (PR 166 alone), so the server asks for this name before it hands out WPScan, SSH, OpenVAS or UDP work.
+SAFE_TOOLS_FEATURE = 'safe_tools'
+SAFE_TOOLS_CONTRACT = 16  # an older server reads silence about a check as "gone" (``server_reads_silence_as_gone``)
+BUILTIN_FEATURES = ('secret_read', 'vantage', CREDENTIAL_FEATURE, SAFE_TOOLS_FEATURE)
 # What every other Sentinel reports in ``info.features``: ``bbot_keys`` says this client reads a bbot discovery task's API keys through the single-use
 # secret read, keeps them only in a private file for the run, and masks them in everything it reports. A server sends keys only to a Sentinel that says so
 # (and the owner has not switched it off); an old Sentinel does not say it and never gets them. Optional: a server that does not know it ignores it.
@@ -50,7 +55,7 @@ BUILTIN_FEATURES = ('secret_read', 'vantage', CREDENTIAL_FEATURE)
 # Sentinel that is not its built-in scanner only when it says so AND the sign-in's owner allowed external Sentinels for it. ``signed_in_allowed`` (the
 # operator's own switch, CVENGINE_SENTINEL_SIGNED_IN=0) leaves it out.
 SIGNED_IN_FEATURE = 'secret_read_external'
-EXTERNAL_FEATURES = ('bbot_keys', CREDENTIAL_FEATURE, SIGNED_IN_FEATURE)
+EXTERNAL_FEATURES = ('bbot_keys', CREDENTIAL_FEATURE, SIGNED_IN_FEATURE, SAFE_TOOLS_FEATURE)
 
 logger = logging.getLogger('sentinel.config')
 
@@ -84,6 +89,12 @@ def set_server_contract(reply):
 
 def server_contract():
     return _server_contract
+
+
+def server_reads_silence_as_gone():
+    """Whether the server is too old to know that this client leaves checks out by default (before contract 16). It closes a proven finding when an SSH
+    inspection says no bypass opened a session, or a complete OpenVAS scan does not name it, though nobody looked for it. So it is told neither."""
+    return _server_contract < SAFE_TOOLS_CONTRACT
 
 
 def server_knows(kind):

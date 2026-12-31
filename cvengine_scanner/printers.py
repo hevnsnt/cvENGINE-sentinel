@@ -71,9 +71,9 @@ def _ranges(ports):
     return ','.join(parts)
 
 
-def nmap_exclude_argument():
-    """The value of nmap's ``--exclude-ports``: ``515,9100-9107``."""
-    return _ranges(PRINT_PORTS)
+def nmap_exclude_argument(also=()):
+    """The value of nmap's ``--exclude-ports``: ``515,9100-9107``, and the ports of ``also``."""
+    return _ranges({*PRINT_PORTS, *also})
 
 
 # --- recognising a printer ---------------------------------------------------------------------------------------------------------------

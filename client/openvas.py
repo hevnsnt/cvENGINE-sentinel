@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 
 from cvengine_scanner import printers
 
-from . import scope
+from . import config, scope
 
 logger = logging.getLogger('sentinel.openvas')
 
@@ -1265,6 +1265,8 @@ def _execute(run, addresses, excluded, hours, preferences, writes=False):
     if stale:  # their CVEs exist and were not sent: an absence of them proves nothing (the server closes nothing for a partial run)
         incomplete.append(f'{stale} result(s) came without their CVE references: gvmd\'s NVT cache is out of date, restart openvas-gvmd on this host '
                           '(docker compose restart openvas-gvmd)')
+    if not writes and config.server_reads_silence_as_gone():
+        incomplete.append('this server is too old to know that the default password tests and the write test were left out: it closes nothing for a partial run')
     if incomplete:
         logger.warning('GVM task %s is reported as partial: %s', run.task_id, '; '.join(incomplete))
     out = {'results': results, 'scanned_addresses': sorted(scanned), 'without_cve': no_cve, 'unusable': unusable,

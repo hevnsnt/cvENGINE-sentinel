@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 from xml.etree import ElementTree as ET
 
-from client import openvas
+from client import config, openvas
 
 HOST = '52.151.200.60'
 REPORT = (f'<get_reports_response status="200" status_text="OK"><report id="rep1"><report id="rep1">'
@@ -145,6 +145,8 @@ class GmpTestCase(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop('CVENGINE_OPENVAS_KEEP_TASKS', None)
+        config.set_server_contract({'contract': {'version': 16, 'min_supported': 1}})  # an older server gets every result as partial (test_safe_tools)
+        self.addCleanup(config.set_server_contract, {})
         own = mock.patch('client.scope.own_addresses', return_value=frozenset())
         own.start()
         self.addCleanup(own.stop)

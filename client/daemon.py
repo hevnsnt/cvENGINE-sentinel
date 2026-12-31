@@ -1410,7 +1410,8 @@ class Daemon:
         elif kind == 'testssl':
             out = runner(target.get('host') or '', target.get('ip') or '', target.get('port'), target.get('starttls') or '', register=register)
         elif kind == 'nmap_udp':
-            out = runner(target.get('address') or '', register=register)
+            out = runner(target.get('address') or '', register=register,
+                         **({'snmp_public': True} if target.get('snmp_public') is True else {}))  # contract 16: off unless the task says so
         elif kind == 'wpscan':
             out = runner(target.get('url') or '', target.get('token') or '', register=register,
                          **({'active_checks': True} if target.get('active_checks') is True else {}))  # contract 16: off unless the task says so
