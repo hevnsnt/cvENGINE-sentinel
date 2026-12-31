@@ -127,10 +127,11 @@ def reviewed_problem(reviewed):
 
 def reviewed_allows(path, entry, raw, reviewed, allow_credentials=False, index=None):
     """Whether the installed template ``entry`` (its file's bytes: ``raw``) is in the judged set a task names (contract 16): it passes the policy of the set the
-    task starts from, the task does not leave it out, and it only reads or the task names it among the writing templates somebody judged."""
+    task starts from, the task does not leave it out, and it only reads or the task names it among the writing templates somebody judged. A template is left out by
+    its path or by the first 16 characters of its sha256: another release can keep the same text under another path."""
     from cvengine_scanner import template_writes
     index = index or load()
-    if path in reviewed['leave_out'] or policy_problem(entry, reviewed['set'] != 'all', allow_credentials, index):
+    if path in reviewed['leave_out'] or str(entry.get('sha256'))[:16] in reviewed['leave_out'] or policy_problem(entry, reviewed['set'] != 'all', allow_credentials, index):
         return False
     if not reason(entry, 'ro', index) or str(entry.get('sha256'))[:16] in reviewed['writing']:
         return True

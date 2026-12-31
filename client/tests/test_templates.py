@@ -466,6 +466,8 @@ class IndexSetTests(BundleTestCase):
         self.assertEqual(self.listed(path), ['http/judged.yaml', 'http/loose.yaml', 'http/ok.yaml'])
         other = templates.ensure_index_set(True, False, source=source, index=index, reviewed={**said, 'set': 'read_only'})
         self.assertEqual(self.listed(other), ['http/ok.yaml'])
+        moved = templates.ensure_index_set(True, False, source=source, index=index, reviewed={**said, 'leave_out': [index['templates']['http/wipes.yaml']['sha256'][:16]]})
+        self.assertEqual(self.listed(moved), ['http/judged.yaml', 'http/loose.yaml', 'http/ok.yaml'])  # left out by its text, whatever its path
         shorter = templates.ensure_index_set(True, False, source=source, index=index, reviewed={**said, 'writing': []})  # a verdict taken back is another set, never the old one
         self.assertEqual(self.listed(shorter), ['http/loose.yaml', 'http/ok.yaml'])
         self.assertEqual(len({path, other, shorter, templates.index_set_path(True, False, index)}), 4)

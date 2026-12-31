@@ -54,6 +54,13 @@ class ReviewedTests(unittest.TestCase):
             self.assertFalse(self.allows(entry, GET, leave_out=['http/x.yaml'], writing=[entry['sha256'][:16]]))
         self.assertFalse(self.allows(self.LOOSE, GET, set='read_only'))
 
+    def test_a_template_that_moved_is_left_out_by_its_text(self):
+        for entry in (self.READ, self.LOOSE, self.WRITE):
+            short = entry['sha256'][:16]
+            self.assertFalse(self.allows(entry, GET, leave_out=['http/old/place.yaml', short]))
+            self.assertFalse(self.allows(entry, GET, leave_out=[short], writing=[short]))  # left out wins over named
+        self.assertTrue(self.allows(self.READ, GET, leave_out=['http/old/place.yaml', 'b' * 16]))
+
     def test_naming_a_template_never_lifts_the_rest_of_the_policy(self):
         self.assertFalse(self.allows({**self.WRITE, 'refuse': 2}, GET, credentials=True, writing=['c' * 16]))
         self.assertFalse(self.allows({**self.WRITE, 'cred': 1}, GET, writing=['c' * 16]))
