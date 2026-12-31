@@ -792,7 +792,7 @@ RECORDED_SHAPES = {
     12: '383c3e6a3e5a17b09ebc491c7c9a80bb8bee01b37286b9492b60ad72dd9cb624',  # the access summary, the nuclei kept fields, the bbot extras, the SSH bypass hits, the script origins and the OpenVAS host details
     13: 'ed6ad3911f75936098ebddd4d864ce2655b91dbef975fefd6ec132d29ad273a1',  # 12's shape plus the evidence items (recorded again after merging main: the network tools in 12)
     14: 'c0cfd50ff434a872473f5a5328735abb8e3ed390ea7eec95fc18708d2269d32a',  # 13's shape plus the source_scan kind (its target and result)
-    15: '7118a7d71dd650bfcec3c8e5cfdcf9155a1845fa1725502fe2d76a0ebbdf465a',  # 14's shape plus the optional key_exchange object of a testssl result
+    15: '1496f3f5eb515a8b64c83a77cbd3bd1fa9531761511002fb828dac15872fbd76',  # 14's shape plus the optional key_exchange object of a testssl result and the optional own_port of the web version reads
 }
 
 

@@ -2492,6 +2492,10 @@
                 },
                 "description": "every host a request was sent to"
               },
+              "own_port": {
+                "const": true,
+                "description": "every answer was read from the scheme, host and port asked: a redirect to another port of the name was not followed. Absent from a Sentinel built before."
+              },
               "refused": {
                 "type": "array",
                 "maxItems": 2000,
@@ -6699,6 +6703,10 @@
                 },
                 "description": "every host a request was sent to"
               },
+              "own_port": {
+                "const": true,
+                "description": "every answer was read from the scheme, host and port asked: a redirect to another port of the name was not followed. Absent from a Sentinel built before."
+              },
               "refused": {
                 "type": "array",
                 "maxItems": 2000,
@@ -6782,6 +6790,10 @@
                 },
                 "description": "every host a request was sent to"
               },
+              "own_port": {
+                "const": true,
+                "description": "every answer was read from the scheme, host and port asked: a redirect to another port of the name was not followed. Absent from a Sentinel built before."
+              },
               "refused": {
                 "type": "array",
                 "maxItems": 2000,
@@ -6864,6 +6876,10 @@
                   "maxLength": 260
                 },
                 "description": "every host a request was sent to"
+              },
+              "own_port": {
+                "const": true,
+                "description": "every answer was read from the scheme, host and port asked: a redirect to another port of the name was not followed. Absent from a Sentinel built before."
               },
               "refused": {
                 "type": "array",

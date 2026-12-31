@@ -37,8 +37,10 @@ The rows read is the ``version_rows`` kind (``kind_since`` 9) for the same reaso
 Every answer also carries its status, content type, size and the response headers the request names (never a cookie or an authorization
 header). Every request is a GET (there is no method field: nothing else can be asked), anonymous (no cookie, no credential), through
 ``version_probes.fetch`` (pinned vetted address, every redirect hop asked of the policy and kept inside the host's group, bounded bytes and time,
-an edge challenge never pushed against). One host's requests run one after another, ``REQUEST_GAP`` apart; an answer another host served after a
-redirect is never attributed to the host asked (``version_probes.own_answer``).
+an edge challenge never pushed against). One host's requests run one after another, ``REQUEST_GAP`` apart, each once: a "try later" waits for another day. A redirect is
+followed only inside the asked scheme, host and port: a port that sends everyone to another port of the same name answers with its own redirect, and what
+the other port serves is
+never attributed to it (``version_probes.own_answer``). ``own_port`` in the result says so: cvENGINE cannot tell the port from an older Sentinel's answer.
 """
 import concurrent.futures
 import json
@@ -334,7 +336,7 @@ def answer_of(request, got):
     elif request['read'] == 'rows':
         out['rows'] = page_rows(body, request['fields'])
     elif request['read'] == 'digest':
-        if got.get('redirected_from'):
+        if got.get('redirected_from') or 300 <= out['status'] < 400:
             out['redirected'] = True  # another path's answer (a login page a catch-all sent this one to): its hash is not the asset's
         else:
             head = str(got.get('wire_head') or '')[:2 * 16].lower()
@@ -374,7 +376,7 @@ def run_read(entry, get, sleep=time.sleep, first=True):
 def run_batch(target, probe=None, sleep=time.sleep, clock=time.monotonic, workers=WORKERS, max_seconds=BATCH_SECONDS, kind=KIND):
     """Run a ``version_read`` task, a ``version_digest`` one (``kind``: the digest read allowed) or a ``version_rows`` one (the rows read
     allowed): ``{'reads': [...], 'scope': {...}}``.
-    Returns ``{'reads': [...], 'touched', 'refused'}``. A malformed entry fails the task (the server sent something it should not have); one
+    Returns ``{'reads': [...], 'own_port': True, 'touched', 'refused'}`` (``own_port``: every answer is the asked port's own). A malformed entry fails the task (the server sent something it should not have); one
     host failing never stops the others. ``probe`` replaces ``http.probe_url`` (tests)."""
     if kind not in KIND_READS:
         raise ValueError(f'not a version read kind: {kind}')
@@ -398,7 +400,7 @@ def run_batch(target, probe=None, sleep=time.sleep, clock=time.monotonic, worker
 
     def getter(entry):
         kwargs = {'probe': probe} if probe is not None else {}
-        return lambda url, read: version_probes.fetch(url, policy, allowed=entry['allowed'], sleep=sleep, max_bytes=_max_bytes(read), **kwargs)
+        return lambda url, read: version_probes.fetch(url, policy, allowed=entry['allowed'], sleep=sleep, max_bytes=_max_bytes(read), stay=True, retry=False, **kwargs)
 
     def run_host(host, entries):
         why = policy.host_refusal(host)
@@ -418,4 +420,4 @@ def run_batch(target, probe=None, sleep=time.sleep, clock=time.monotonic, worker
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         for future in [pool.submit(run_host, host, entries) for host, entries in by_host.items()]:
             future.result()
-    return {'reads': [out[e['id']] for e in reads if e['id'] in out], 'touched': policy.touched, 'refused': policy.refused}
+    return {'reads': [out[e['id']] for e in reads if e['id'] in out], 'own_port': True, 'touched': policy.touched, 'refused': policy.refused}
