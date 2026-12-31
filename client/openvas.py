@@ -52,6 +52,11 @@ STOP_WAIT = 30  # seconds to wait for a stopped task to leave the active states 
 NAME_PREFIX = 'cvengine-sentinel-'  # every task and target this Sentinel creates is named so; nothing else is ever swept
 # Families never scanned from a Sentinel, whatever the server's excluded list says (it can add to these, never remove them).
 MIN_EXCLUDED_FAMILIES = frozenset({'Denial of Service', 'Brute force attacks'})
+# Left out as well unless the task says ``login_and_write_checks`` (contract 16: the owner of the server set CVENGINE_OPENVAS_LOGINS_AND_WRITES=1).
+# ``safe_checks`` stops neither: both are of the category "attack". The family signs in with the passwords vendors ship, which can lock an account. The one
+# test, "Test HTTP dangerous methods", writes a file to a web server with PUT and then tries to delete it.
+LOGIN_FAMILIES = frozenset({'Default Accounts'})
+WRITING_OID = '1.3.6.1.4.1.25623.1.0.10498'
 
 # GVM community-edition built-ins (fixed ids; each is confirmed by name when looked up, see _find).
 FULL_AND_FAST = ('daba56c8-73ec-11df-a475-002264764cea', 'Full and fast')
@@ -786,8 +791,43 @@ def _in_use(exc):
     return 'in use' in str(exc).lower()
 
 
-def ensure_config(gmp, excluded):
+def _set_writing_test(gmp, config_id, excluded, allowed):
+    """Take the test that writes to a web server (``WRITING_OID``) out of the configuration, or put it back when the task allows it. Done for every task, so
+    a configuration an older Sentinel made follows too. gvmd has no "all but one": the family's selection is written as the list of its other tests
+    (``manage_set_config_nvts``; the family keeps growing, so new tests still join). Read back afterwards: no scan starts with the test in it."""
+    from gvm.errors import GvmResponseError
+    try:
+        family = _text(gmp.get_scan_config_nvt(WRITING_OID).find('.//nvt'), 'family')
+    except GvmResponseError as exc:
+        if 'failed to find' not in str(exc).lower():
+            raise
+        return  # not in this feed: nothing to leave out
+    if not family:
+        raise OpenvasError(f'gvmd does not say which family the test {WRITING_OID} is in, so it cannot be left out')
+    if family.lower() in excluded:
+        return  # its whole family is out
+
+    def selected():
+        return [n.get('oid') for n in gmp.get_scan_config_nvts(config_id=config_id, family=family).findall('.//nvt') if n.get('oid')]
+    oids = selected()
+    if (WRITING_OID in oids) == allowed:
+        return
+    try:
+        gmp.modify_scan_config_set_nvt_selection(config_id, family, [*oids, WRITING_OID] if allowed else [o for o in oids if o != WRITING_OID])
+    except GvmResponseError as exc:
+        if not _in_use(exc):
+            raise
+        if allowed:
+            logger.warning('the scan configuration is in use by another task (%s); scanning without the test %s', reason(exc), WRITING_OID)
+            return
+        raise OpenvasError(f'the scan configuration is in use by another task and still has the test that writes to web servers ({reason(exc)})') from None
+    if not allowed and WRITING_OID in selected():
+        raise OpenvasError(f'gvmd kept the test {WRITING_OID}, which writes to web servers, in the scan configuration; no scan starts with it')
+
+
+def ensure_config(gmp, excluded, writes=False):
     """The id of this Sentinel's own safe scan configuration: found by name, or built as a copy of "Full and fast", selecting every NVT family
+    but without the one test that writes to a web server (``writes`` allows it, ``_set_writing_test``), and
     except ``excluded`` and this Sentinel's own minimum (compared without regard to case). The selection and the safe_checks preference are written only when what gvmd reports
     differs, one caller at a time, and the result is read back: a configuration with no NVTs would finish "Done" at once with nothing found."""
     from gvm.errors import GvmResponseError
@@ -833,6 +873,7 @@ def ensure_config(gmp, excluded):
                                        f'({reason(exc)})') from None
                 logger.warning('the scan configuration is in use by another task (%s); scanning with it as it is', reason(exc))
             current = _config_element(gmp.get_scan_config(config_id))
+        _set_writing_test(gmp, config_id, lowered, writes)
         if _nvt_count(current) <= 0:
             raise OpenvasError('the scan configuration selects no NVTs (gvmd may still be loading its vulnerability tests); try again later')
         return config_id
@@ -1119,12 +1160,12 @@ def _wait_for_task(run, task_id, deadline):
         run.cancelled.wait(POLL_INTERVAL)
 
 
-def _start(run, gmp, addresses, excluded, preferences):
+def _start(run, gmp, addresses, excluded, preferences, writes=False):
     """Build the configuration, target and task in one session and start the task. Not retried: none of it is safe to repeat."""
     from gvm.protocols.gmp.requests.v224 import AliveTest
     if not os.path.exists(_ready_marker()) and (syncing := _syncing_feeds(gmp)):
         raise OpenvasError(f'GVM is still syncing its {", ".join(syncing)} feed(s); it cannot scan yet')
-    config_id = ensure_config(gmp, excluded)
+    config_id = ensure_config(gmp, excluded, writes)
     scanner = _find(gmp.get_scanners(filter_string=ALL_ROWS), OPENVAS_SCANNER, 'scanner')
     if scanner is None:
         raise OpenvasError('gvmd does not list the OpenVAS scanner yet')
@@ -1177,10 +1218,10 @@ def _empty_error(run):
                         f'{summary.get("hosts", 0)} host(s), {summary.get("results", 0)} result(s){errors})')
 
 
-def _execute(run, addresses, excluded, hours, preferences):
+def _execute(run, addresses, excluded, hours, preferences, writes=False):
     deadline = time.monotonic() + hours * 3600
     with session(run.connection_factory) as gmp:
-        _start(run, gmp, addresses, excluded, preferences)
+        _start(run, gmp, addresses, excluded, preferences, writes)
     ended = None  # why the task ended early, when it did
     try:
         status = _wait_for_task(run, run.task_id, deadline)
@@ -1236,7 +1277,8 @@ def _execute(run, addresses, excluded, hours, preferences):
     return out
 
 
-def run_openvas(hosts, excluded_families=None, max_hours_=None, register=None, connection_factory=None, preferences=None):
+def run_openvas(hosts, excluded_families=None, max_hours_=None, register=None, connection_factory=None, preferences=None,
+                login_and_write_checks=False):
     """Run one GVM task against ``hosts`` (``{ip: hostname}``) and return ``{'results', 'scanned_addresses',
     'without_cve', 'unusable', 'partial'}``, the exact shape ``agentapi.sentinel_broker._clean_openvas_result`` expects. A task that runs past its
     time budget, or that gvmd interrupts, is stopped and what it found so far is returned with ``partial: True`` (the server keeps it and closes
@@ -1248,14 +1290,17 @@ def run_openvas(hosts, excluded_families=None, max_hours_=None, register=None, c
     addresses only (``check_hosts``), a time budget within this machine's own ceiling, and a list of excluded families that always keeps this
     Sentinel's own minimum."""
     addresses, labels = check_hosts(hosts)
+    writes = login_and_write_checks is True  # only the task's own True: what it allows is off for every other value, and for a server that says nothing
     excluded = check_excluded_families(excluded_families)
+    if not writes:
+        excluded = sorted({*excluded, *LOGIN_FAMILIES})
     hours = budget_hours(max_hours_)
     run = OpenvasRun(connection_factory)
     run.labels = labels
     if register is not None:
         register(run)
     try:
-        return _execute(run, addresses, excluded, hours, preferences)
+        return _execute(run, addresses, excluded, hours, preferences, writes)
     except OpenvasError as exc:
         if run.cancelled.is_set():  # whatever failed after the kill, the cause is the kill
             raise OpenvasError('the task was stopped') from None

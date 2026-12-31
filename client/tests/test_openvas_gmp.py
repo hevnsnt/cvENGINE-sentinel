@@ -55,6 +55,7 @@ class ScriptedGvmd:
             'get_feeds': '<get_feeds_response status="200" status_text="OK"><feed><type>NVT</type></feed></get_feeds_response>',
             'get_nvt_families': ('<get_nvt_families_response status="200" status_text="OK"><families>'
                                  + ''.join(f'<family><name>{n}</name></family>' for n in FAMILIES) + '</families></get_nvt_families_response>'),
+            'get_nvts': self._nvts,
             'get_configs': self._configs,
             'get_scanners': (f'<get_scanners_response status="200" status_text="OK"><scanner id="{openvas.OPENVAS_SCANNER[0]}">'
                              f'<name>{openvas.OPENVAS_SCANNER[1]}</name></scanner></get_scanners_response>'),
@@ -70,6 +71,13 @@ class ScriptedGvmd:
         }
         self.script.update(script)
         self.modified = False
+        self.general = ['1.3.6.1.4.1.25623.1.0.1', openvas.WRITING_OID, '1.3.6.1.4.1.25623.1.0.2']  # what the configuration selects of the family General
+
+    def _nvts(self, command):
+        """One test by its OID with its family, or the tests a configuration selects of a family."""
+        oids = [command.get('nvt_oid')] if command.get('nvt_oid') else self.general
+        return ('<get_nvts_response status="200" status_text="OK">'
+                + ''.join(f'<nvt oid="{oid}"><name>a test</name><family>General</family></nvt>' for oid in oids) + '</get_nvts_response>')
 
     def _port_lists(self, command):
         """The built-in IANA list (with 9100 in it), and once asked for one list by id, that list's ranges: the Sentinel's own list has no
@@ -96,9 +104,12 @@ class ScriptedGvmd:
     def answer(self, data):
         command = ET.fromstring(data)
         self.sent.append(command)
-        if command.tag == 'modify_config':
-            self.modified = True
         reply = self.script.get(command.tag, f'<{command.tag}_response status="200" status_text="OK"/>')
+        if command.tag == 'modify_config' and 'modify_config' not in self.script:
+            self.modified = True
+            chosen = command.find('nvt_selection')
+            if chosen is not None and chosen.findtext('family') == 'General':
+                self.general = [n.get('oid') for n in chosen.findall('nvt')]
         return (reply(command) if callable(reply) else reply).encode()
 
     def commands(self, tag):
@@ -160,6 +171,56 @@ class RunXmlTests(GmpTestCase):
         self.assertEqual(selection.findtext('growing'), '0')  # new families are not added on their own
         families = {f.findtext('name'): (f.findtext('all'), f.findtext('growing')) for f in selection.findall('family')}
         self.assertEqual(families, {'General': ('1', '1')})  # minus the local minimum and the server's own exclusion
+
+    def selected(self, gvmd):
+        """The family names of the last family selection sent."""
+        sent = [c.find('family_selection') for c in gvmd.commands('modify_config') if c.find('family_selection') is not None]
+        return {f.findtext('name') for f in sent[-1].findall('family')}
+
+    def test_default_accounts_and_the_test_that_writes_are_out_of_a_configuration_that_already_has_them(self):
+        """The configuration is found by name (an older Sentinel made it): the family is left out although the server did not name it, and the test 10498 is
+        taken out by naming the family's other tests."""
+        families = '<get_nvt_families_response status="200" status_text="OK"><families>' + ''.join(
+            f'<family><name>{n}</name></family>' for n in (*FAMILIES, 'Default Accounts')) + '</families></get_nvt_families_response>'
+        gvmd = ScriptedGvmd(get_nvt_families=families)
+        self.run_scan(gvmd, excluded_families=['Denial of Service'])
+        self.assertEqual(self.selected(gvmd), {'Web application abuses', 'General'})
+        self.assertEqual(gvmd.general, ['1.3.6.1.4.1.25623.1.0.1', '1.3.6.1.4.1.25623.1.0.2'])
+        order = [c.tag for c in gvmd.sent]
+        self.assertLess(max(i for i, tag in enumerate(order) if tag == 'modify_config'), order.index('create_task'))
+        allowed = ScriptedGvmd(get_nvt_families=families)
+        allowed.general = ['1.3.6.1.4.1.25623.1.0.1']  # a configuration a safe run left behind: the switch puts the test back
+        self.run_scan(allowed, excluded_families=['Denial of Service'], login_and_write_checks=True)
+        self.assertEqual(self.selected(allowed), {'Web application abuses', 'General', 'Default Accounts'})
+        self.assertEqual(allowed.general, ['1.3.6.1.4.1.25623.1.0.1', openvas.WRITING_OID])
+
+    def test_only_a_plain_true_allows_them(self):
+        for word in (None, 1, 'true', {}):
+            gvmd = ScriptedGvmd()
+            self.run_scan(gvmd, login_and_write_checks=word)
+            self.assertNotIn(openvas.WRITING_OID, gvmd.general, word)
+
+    def test_no_scan_starts_when_the_test_that_writes_cannot_be_taken_out(self):
+        def in_use(command):
+            if command.find('nvt_selection') is None:
+                return '<modify_config_response status="200" status_text="OK"/>'
+            return '<modify_config_response status="400" status_text="Scan config is in use"/>'
+        cases = {'in use': {'modify_config': in_use},
+                 'kept the test': {'modify_config': '<modify_config_response status="200" status_text="OK"/>'},
+                 'which family': {'get_nvts': '<get_nvts_response status="200" status_text="OK"/>'}}
+        for text, script in cases.items():
+            with self.subTest(text):
+                gvmd = ScriptedGvmd(**script)
+                gvmd.modified = True
+                with self.assertRaises(openvas.OpenvasError) as raised:
+                    self.run_scan(gvmd)
+                self.assertIn(text, str(raised.exception))
+                self.assertEqual(gvmd.commands('start_task'), [])
+
+    def test_a_feed_without_the_test_scans_as_before(self):
+        gvmd = ScriptedGvmd(get_nvts='<get_nvts_response status="404" status_text="Failed to find NVT \'1.3.6.1.4.1.25623.1.0.10498\'"/>')
+        self.run_scan(gvmd)
+        self.assertEqual(len(gvmd.commands('start_task')), 1)
 
     def test_the_report_is_read_with_details_and_every_host_listed(self):
         gvmd = ScriptedGvmd()

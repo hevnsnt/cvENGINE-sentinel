@@ -7,8 +7,10 @@
 # "node2shell scanner for CVE-2026-111497." Sends a few small, deliberately malformed or encoded POST bodies plus
 # one large (about 23 MB) Brotli-encoded body to learn whether the target's HTTP handling reaches the same response
 # class for the large body as for an ordinary small one; a target is reported vulnerable only when that holds and
-# two control requests establish distinct, stable response classes first. No command is ever executed and no
-# credential is ever sent; see cveFeed.node2shell_scan for how and when CVEngine runs this.
+# two control requests establish distinct, stable response classes first. No command is run and no credential is sent, but this
+# is not a read: the large body is the input that triggers the flaw. A decoder without the fix writes outside its memory or loops
+# without end, so a host that has the flaw can crash or hang, and the verdict "vulnerable" means the faulty code ran there.
+# cvENGINE therefore keeps the check off until its owner sets CVENGINE_NODE2SHELL=1 (cveFeed.node2shell_scan).
 #
 # The original work's license (MIT), which applies to this file:
 #

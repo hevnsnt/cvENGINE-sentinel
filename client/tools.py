@@ -37,7 +37,7 @@ from cvengine_scanner.flags import (DISCOVER_FLAGS, KERNEL_MARKERS, MAX_DISCOVER
                                     nmap_pass_flags, task_seconds,
                                     NMAP_VERIFY_FLAGS, NSE_SCRIPT_TIMEOUT, NSE_SCRIPTS, NUCLEI_FIXTURE_FLAGS, NUCLEI_FLAGS, NUCLEI_TEMPLATE_FLAGS,
                                     NUCLEI_VALIDATE_FLAGS, PATH_PROBE_ODD, PATH_PROBE_PLAIN, TESTSSL_FLAGS, UDP_NSE_SCRIPTS, UDP_PORTS, WAFW00F_TIMEOUT,
-                                    WPSCAN_ARGS, WPSCAN_QUICK_TIMEOUT, WPSCAN_THOROUGH_ARGS, host_of, thorough_timeout, udp_nmap_flags, wafw00f_flags)
+                                    WPSCAN_ARGS, WPSCAN_QUICK_TIMEOUT, WPSCAN_THOROUGH_ARGS, host_of, thorough_timeout, udp_nmap_flags, wafw00f_flags, wpscan_active)
 from cvengine_scanner.parsers import (MAX_FINDINGS, MAX_FINDINGS_BYTES, MAX_LIST_ITEMS, Cuts, ToolOutputError, parse_discover_xml,  # noqa: F401
                                       nmap_scanned_total, parse_naabu_output, parse_nmap_xml, parse_nuclei_errors, parse_nuclei_jsonl, parse_port_reasons, parse_testssl_report,
                                       testssl_result, unreached_targets,
@@ -417,13 +417,14 @@ def nmap_timeout(count):
     return task_seconds('nmap', count)
 
 
-def run_nmap(addresses, timeout=None, register=None, ports=None):
+def run_nmap(addresses, timeout=None, register=None, ports=None, industrial_scripts=False):
     """nmap scans one address family per run and needs ``-6`` for IPv6 (without it the address is "failed to resolve" and the report has no host),
     so the IPv4 and IPv6 addresses of the task run separately and their hosts are returned together. Host names are replaced by the address
     they were judged by (the result is keyed by IP either way). ``timeout`` defaults to one sized from the number of hosts. ``ports`` (the
-    task's, from the naabu result) are the ports the fingerprint pass scans; without them it scans the top thousand (``flags.nmap_pass_flags``)."""
+    task's, from the naabu result) are the ports the fingerprint pass scans; without them it scans the top thousand (``flags.nmap_pass_flags``).
+    ``industrial_scripts`` (contract 16, only the task's own ``True``): the owner of the server allows the four intrusive industrial scripts."""
     try:
-        pass_flags = nmap_pass_flags(ports)
+        pass_flags = nmap_pass_flags(ports, industrial=industrial_scripts is True)
     except ValueError as exc:
         raise TargetError(str(exc)) from None
     resolve = _resolver()
@@ -1417,22 +1418,24 @@ def _wpscan_following(url, token, timeout, register, args):
     return outcome
 
 
-def run_wpscan(url, token='', timeout=WPSCAN_QUICK_TIMEOUT, register=None):
+def run_wpscan(url, token='', timeout=WPSCAN_QUICK_TIMEOUT, register=None, active_checks=False):
     """Run the quick pass of WPScan on one site and return its raw outcome: ``{'report', 'returncode', 'stderr_tail'}``, exactly what
     ``cveFeed.wpscan_scan._classify`` already reads from a local run: the one function, local or dispatched, that
     turns a wpscan process's outcome into a report or a classified failure. The API token travels in the environment,
     never a command line argument, and never logged. The URL's host is judged by scope (with every address it resolves
-    to); WPScan resolves it again, so a DNS answer that changes in between is the one gap."""
-    return _wpscan_following(url, token, timeout, register, WPSCAN_ARGS)
+    to); WPScan resolves it again, so a DNS answer that changes in between is the one gap. ``active_checks`` (contract 16, only the task's own ``True``): the
+    owner of the server allows the requests that start scheduled jobs and try a password (``flags.wpscan_active``)."""
+    return _wpscan_following(url, token, timeout, register, wpscan_active(WPSCAN_ARGS) if active_checks is True else WPSCAN_ARGS)
 
 
-def run_wpscan_thorough(url, token='', timeout_seconds=None, register=None):
+def run_wpscan_thorough(url, token='', timeout_seconds=None, register=None, active_checks=False):
     """The thorough pass of WPScan on one site (task kind ``wpscan_thorough``): every plugin and theme WPScan knows in mixed detection mode, plus the
     timthumb check (``WPSCAN_THOROUGH_ARGS``, a fixed list), for as long as the task's ``timeout_seconds`` allows (hours; held to the contract's range by
     ``flags.thorough_timeout``). Same URL, scope, token and result handling as the quick pass: ``{'report', 'returncode', 'stderr_tail'}``, where a
     run cut at its limit still reports what it read (WPScan ends its scan 30 seconds before the process would be killed, exit code 4 with a partial
     report)."""
-    return _wpscan_following(url, token, thorough_timeout(timeout_seconds), register, WPSCAN_THOROUGH_ARGS)
+    return _wpscan_following(url, token, thorough_timeout(timeout_seconds), register,
+                             wpscan_active(WPSCAN_THOROUGH_ARGS) if active_checks is True else WPSCAN_THOROUGH_ARGS)
 
 
 def _wpscan(url, token, timeout, register, args):
@@ -1762,7 +1765,8 @@ def _checked_url(url):
 
 
 def run_node2shell(url, timeout=NODE2SHELL_TIMEOUT, register=None):
-    """Assetnote's read-only detector on one URL: about 23 MB is uploaded, nothing is executed and no credential is sent. Returns its verdict (``vulnerable``
+    """Assetnote's detector on one URL: about 23 MB is uploaded, and it triggers the flaw, so a host that has it can crash or hang (the server sends this task
+    only when its owner switched the check on). No command is run and no credential is sent. Returns its verdict (``vulnerable``
     True, False or None for inconclusive), reason, status code and a bounded excerpt of the response. The URL's host is judged by scope; the detector
     resolves it again, so a DNS answer that changes in between is the one gap."""
     url = _checked_url(url)
@@ -2357,7 +2361,7 @@ def _badkeys_age(badkeys_dir):
     return None if stamp is None else max(0, int((time.time() - stamp) // 3600))
 
 
-def _ssh_probe_one(address, port, register, badkeys_dir, features=None):
+def _ssh_probe_one(address, port, register, badkeys_dir, features=None, login_checks=False):
     from cvengine_scanner.probes import ssh_probe
     with tempfile.TemporaryDirectory(prefix='sshamble-') as work:
         out = os.path.join(work, 'out.jsonl')
@@ -2367,7 +2371,7 @@ def _ssh_probe_one(address, port, register, badkeys_dir, features=None):
         os.makedirs(os.path.join(home, '.cache'))
         if checked:  # the tool reads $HOME/.cache/badkeys: a link to the data, which a scan never writes
             os.symlink(badkeys_dir, os.path.join(home, '.cache', 'badkeys'))
-        argv = ssh_probe.build_argv(SSHAMBLE_BIN, address, port, out)
+        argv = ssh_probe.build_argv(SSHAMBLE_BIN, address, port, out, checks=ssh_probe.ALL_CHECKS if login_checks else ssh_probe.CHECKS)
         env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'HOME': home, 'TERM': 'dumb', 'LC_ALL': 'C'}
         try:
             _run(argv, SSH_PROBE_TIMEOUT, register, max_bytes=SSH_PROBE_STDOUT, env=env)
@@ -2383,11 +2387,12 @@ def _ssh_probe_one(address, port, register, badkeys_dir, features=None):
             return ssh_probe.unverified(address, port, 'the tool output was larger than is read', 'ssh_oversized', badkeys_checked=checked)
         with open(out, 'rb') as handle:
             text = handle.read(ssh_probe.MAX_OUTPUT_BYTES + 1).decode('utf-8', errors='replace')
-        return ssh_probe.parse_host(address, port, text, checked, age, features=features)
+        return ssh_probe.parse_host(address, port, text, checked, age, features=features, login_checks=login_checks)
 
 
 def run_ssh_probe(target, register=None, badkeys_dir=None):
-    """The ``ssh_probe`` kind (``cvengine_scanner.probes.ssh_probe``): for each address and port, one read-only ``sshamble scan --checks badkeys-blocklist``.
+    """The ``ssh_probe`` kind (``cvengine_scanner.probes.ssh_probe``): for each address and port, one ``sshamble scan`` of the host key check and the bypass checks, which
+    send no password. The checks that sign in run only when the target says ``login_checks`` (contract 16).
     Every address is held to the task's scope policy and this Sentinel's floor before anything is sent; a target that is refused, times out, writes nothing or
     writes something unreadable is reported unverified (unknown), never as a clean host."""
     from cvengine_scanner.probes import ssh_probe
@@ -2414,7 +2419,7 @@ def run_ssh_probe(target, register=None, badkeys_dir=None):
             hosts.append(ssh_probe.unverified(address, port, f'not run: {exc}', 'ssh_refused'))
             continue
         policy.touch(address)
-        hosts.append(_ssh_probe_one(address, port, register, badkeys_dir, features=readings))
+        hosts.append(_ssh_probe_one(address, port, register, badkeys_dir, features=readings, login_checks=target.get('login_checks') is True))
     result = {'hosts': hosts, 'touched': policy.touched, 'refused': policy.refused}
     kept, _dropped = service_probes.bounded(readings)  # at most 25 endpoints of at most 4 readings: never cut
     if kept:  # the KEXINIT and authentication method readings of the servers that answered (cvengine_scanner.features)

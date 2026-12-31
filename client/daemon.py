@@ -1380,7 +1380,8 @@ class Daemon:
             # the time limit: the task's own when the server sends one, else sized from the host count (cvengine_scanner.flags.task_seconds)
             seconds = tools.task_seconds(kind, len(addresses) if isinstance(addresses, list) else 1, target.get('timeout'))
             if kind == 'nmap':  # ``ports``: what the fingerprint pass scans (the server's naabu result plus the extended set); absent means the top thousand
-                out = runner(addresses, timeout=seconds, ports=target.get('ports'), register=register)
+                out = runner(addresses, timeout=seconds, ports=target.get('ports'), register=register,
+                             **({'industrial_scripts': True} if target.get('industrial_scripts') is True else {}))  # contract 16: off unless the task says so
             else:
                 out = runner(addresses, timeout=seconds, register=register)
         elif kind in ('nuclei_light', 'nuclei_targeted', 'nuclei_deep'):
@@ -1411,9 +1412,11 @@ class Daemon:
         elif kind == 'nmap_udp':
             out = runner(target.get('address') or '', register=register)
         elif kind == 'wpscan':
-            out = runner(target.get('url') or '', target.get('token') or '', register=register)
+            out = runner(target.get('url') or '', target.get('token') or '', register=register,
+                         **({'active_checks': True} if target.get('active_checks') is True else {}))  # contract 16: off unless the task says so
         elif kind == 'wpscan_thorough':  # hours per site: the task's own time limit travels in its target
-            out = runner(target.get('url') or '', target.get('token') or '', target.get('timeout_seconds'), register=register)
+            out = runner(target.get('url') or '', target.get('token') or '', target.get('timeout_seconds'), register=register,
+                         **({'active_checks': True} if target.get('active_checks') is True else {}))
         elif kind == 'discover':
             out = runner(target.get('cidr') or '', register=register)
         elif kind == 'waf':
@@ -1475,7 +1478,8 @@ class Daemon:
                                                                             timeout=source_scan.UPLOAD_TIMEOUT))
         else:  # openvas, the only other kind with a runner
             out = runner(target.get('hosts') or {}, target.get('excluded_families') or [], target.get('max_hours'), register=register,
-                         preferences=target.get('preferences'))
+                         preferences=target.get('preferences'),
+                         **({'login_and_write_checks': True} if target.get('login_and_write_checks') is True else {}))  # contract 16: off unless the task says so
         return {'outcome': 'done', **out}
 
     def _approved_check(self, task_id):

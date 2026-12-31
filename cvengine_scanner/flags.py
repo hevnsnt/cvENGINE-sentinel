@@ -379,14 +379,17 @@ KERNEL_MARKERS = ('linuxkit', 'moby', 'microsoft', 'wsl2', 'orbstack', 'boot2doc
 # Browser service, once per host, which instances exist and their exact version. None of these sends a credential or reads a
 # credential-protected value. Scripts only run on ports whose service matches.
 #
-# Industrial (ICS/OT) protocols, each answered with the device's own identity and nothing written: modbus-discover (Report Slave ID, function 17,
-# stopping at the first unit that answers), s7-info (Siemens S7 COTP and SZL read of module and firmware), enip-info (EtherNet/IP List Identity),
-# fox-info (Niagara Fox hello), omron-info (FINS controller data read), pcworx-info (Phoenix Contact PC Worx info request), iec-identify (IEC 104:
-# TESTFR, STARTDT and one general interrogation, which reads the object list), iec61850-mms (MMS Initiate, Identify and two nameplate reads) and
-# hartip-info (HART-IP session and the Read Unique Identifier and Read Long Tag commands). nmap files modbus-discover, iec-identify, iec61850-mms and
-# hartip-info as "intrusive" because a fragile controller may not like a stranger's packet; each sends only a read, and an internet-reachable
-# controller is the finding a defender most needs, so they run (owner's rule: use what helps a defender).
-OT_NSE_SCRIPTS = ('modbus-discover', 's7-info', 'enip-info', 'fox-info', 'omron-info', 'pcworx-info', 'iec-identify', 'iec61850-mms', 'hartip-info')
+# Industrial (ICS/OT) protocols, each answered with the device's own identity and nothing written: s7-info (Siemens S7 COTP and SZL read of module and
+# firmware), enip-info (EtherNet/IP List Identity), fox-info (Niagara Fox hello), omron-info (FINS controller data read) and pcworx-info (Phoenix Contact
+# PC Worx info request).
+OT_NSE_SCRIPTS = ('s7-info', 'enip-info', 'fox-info', 'omron-info', 'pcworx-info')
+# Four more that nmap files as "intrusive", because a fragile controller can hang on a stranger's packet: modbus-discover (Report Slave ID, function 17),
+# iec-identify (IEC 104: TESTFR, STARTDT, which can disturb a controller that takes one active master, and a general interrogation), iec61850-mms (MMS
+# Initiate, Identify and two nameplate reads) and hartip-info (a HART-IP session, Read Unique Identifier and Read Long Tag). They run only when the task says
+# ``industrial_scripts`` (contract 16: the owner of the server set CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1). Without them the open port and its service name are still
+# reported, and the device's own identity is not. nmap also files iec61850-mms under "version", and -sV runs that whole category by itself, so
+# the image takes it out of the category (Dockerfile): leaving the name out here would not be enough.
+INTRUSIVE_OT_NSE_SCRIPTS = ('modbus-discover', 'iec-identify', 'iec61850-mms', 'hartip-info')
 # Medical imaging (DICOM): dicom-ping (an A-ASSOCIATE request with the default AE titles, then release) and dicom-info (the same, plus the
 # implementation class and version the server returns). An open PACS that accepts any calling AE title is a patient data exposure.
 DICOM_NSE_SCRIPTS = ('dicom-ping', 'dicom-info')
@@ -416,7 +419,7 @@ UDP_NSE_SCRIPTS = ('snmp-sysdescr', 'snmp-info', 'ntp-info', 'upnp-info', 'ipmi-
 # skypev2-version, and more) whenever -sV runs, regardless of --script; these "cannot be selected explicitly". Their output is still written to
 # -oX. None of them has been reviewed the way NSE_SCRIPTS has, so ``reviewed_scripts`` drops anything -sV smuggled in from the reviewed output; what they
 # printed (no request of ours) is kept apart, as text the server only reads for a version (``version_scripts`` of a port, parsers._version_script_texts).
-NSE_SCRIPT_SET = frozenset(NSE_SCRIPTS) | frozenset(UDP_NSE_SCRIPTS)
+NSE_SCRIPT_SET = frozenset(NSE_SCRIPTS) | frozenset(UDP_NSE_SCRIPTS) | frozenset(INTRUSIVE_OT_NSE_SCRIPTS)  # what is kept of a result: also of a run that was allowed them
 
 
 def reviewed_scripts(scripts):
@@ -487,7 +490,7 @@ def port_argument(ports):
 MAX_NMAP_PORTS = 4096  # the most ports one fingerprint task names (the contract's bound on the nmap target's ports)
 
 
-def nmap_pass_flags(ports=None):
+def nmap_pass_flags(ports=None, industrial=False):
     """The flags of the fingerprint pass (the address goes after them). With ``ports`` (what naabu found, from the server) the pass scans
     those plus EXTRA_PORTS and CLOSED_PROBE_PORTS: the extended set the pipeline is meant to fingerprint, and the closed port OS detection
     needs. Without ``ports`` it scans nmap's top thousand, as NMAP_FAST_FLAGS does. ``-n`` (no reverse DNS, the targets are addresses),
@@ -500,7 +503,10 @@ def nmap_pass_flags(ports=None):
         if any(isinstance(p, bool) or not isinstance(p, int) or not 0 < p < 65536 for p in ports):
             raise ValueError('a port must be a whole number from 1 to 65535')
         port_flags = ['-p', port_argument(printers.without_print_ports({*ports, *EXTRA_PORTS, *CLOSED_PROBE_PORTS}))]
-    return [*_FAST_SCAN_FLAGS, '-n', '--open', '--host-timeout', NMAP_HOST_TIMEOUT, *port_flags]
+    scan = list(_FAST_SCAN_FLAGS)
+    if industrial is True:
+        scan[scan.index('--script') + 1] = ','.join((*NSE_SCRIPTS, *INTRUSIVE_OT_NSE_SCRIPTS))
+    return [*scan, '-n', '--open', '--host-timeout', NMAP_HOST_TIMEOUT, *port_flags]
 
 
 # The raw print ports of every address of a fingerprint pass, read with a SYN and nothing else: no -sV, no script, no OS probe, so no byte of
@@ -599,9 +605,21 @@ def udp_nmap_flags(ports=UDP_PORTS, max_rate=UDP_MAX_RATE):
 # thousand requests, not the 100,000 of every known plugin), because a vulnerable plugin the theme never links is WordPress's main way in.
 # Without an API token WPScan refuses vp and vt, and ``client.tools.wpscan_args_for`` turns them into p and t with passive detection again (mixed
 # p would ask for every plugin). A hosted install that is licence-safe sends no WPScan task at all (the server's cveFeed.license_safe).
+#
+# Two parts of WPScan do more than read, read in the source of 4.2.1, and there is no option for each alone, so their whole group is passive:
+#  - ``--users-detection passive``: in mixed mode app/finders/users/login_error_messages.rb posts a random password to wp-login.php for every user name
+#    found. Lost with it: the names of the users REST route, the author archive ids, the RSS feed and the sitemaps. Author links on the pages and the
+#    oEmbed answer still give names.
+#  - ``--interesting-findings-detection passive``: in mixed mode wp_cron.rb requests wp-cron.php, which starts the site's scheduled jobs, and xml_rpc.rb
+#    posts to xmlrpc.php. Lost with it: the direct requests for debug.log, the readme, open registration, the listing of the upload folder, backup and
+#    installer leftovers and must-use plugins. The headers and an XML-RPC link of the front page are still read.
+# Core, plugin and theme versions, vulnerable plugins and themes, configuration backups (cb) and database exports (dbe) use other options and stay mixed.
+# The owner of the server brings the rest back with CVENGINE_WPSCAN_ACTIVE=1: the task then says ``active_checks`` (contract 16, ``wpscan_active``).
+WPSCAN_PASSIVE_GROUPS = ('--users-detection', '--interesting-findings-detection')
+_WPSCAN_SAFE = [word for option in WPSCAN_PASSIVE_GROUPS for word in (option, 'passive')]
 WPSCAN_ARGS = ['--format', 'json', '--no-banner', '--random-user-agent', '--throttle', '100', '--request-timeout', '30',
                '--connect-timeout', '15', '--detection-mode', 'mixed', '--plugins-detection', 'mixed',
-               '--themes-detection', 'mixed', '--disable-tls-checks', '--enumerate', 'vp,vt,cb,dbe,u1-5']
+               '--themes-detection', 'mixed', *_WPSCAN_SAFE, '--disable-tls-checks', '--enumerate', 'vp,vt,cb,dbe,u1-5']
 WPSCAN_QUICK_TIMEOUT = 1500  # seconds: the vulnerable-slug probing at one request per 100 ms; the server waits 1800 for a wpscan task
 
 # The thorough pass (kind ``wpscan_thorough``): the same base options, but plugin and theme detection in mixed mode asks the site for every plugin
@@ -609,10 +627,16 @@ WPSCAN_QUICK_TIMEOUT = 1500  # seconds: the vulnerable-slug probing at one reque
 # changes it, only the time limit does (``thorough_timeout``).
 WPSCAN_THOROUGH_ARGS = ['--format', 'json', '--no-banner', '--random-user-agent', '--throttle', '100', '--request-timeout', '30',
                         '--connect-timeout', '15', '--detection-mode', 'mixed', '--plugins-detection', 'mixed',
-                        '--themes-detection', 'mixed', '--disable-tls-checks', '--enumerate', 'ap,at,tt']
+                        '--themes-detection', 'mixed', *_WPSCAN_SAFE, '--disable-tls-checks', '--enumerate', 'ap,at,tt']
 WPSCAN_THOROUGH_DEFAULT_SECONDS = 12 * 3600  # the server's default; the contract's range for a task's timeout_seconds is 600 to 86400
 WPSCAN_THOROUGH_MIN_SECONDS = 600
 WPSCAN_THOROUGH_MAX_SECONDS = 24 * 3600
+
+
+def wpscan_active(args):
+    """``args`` as the owner of the server allowed them: the two passive groups (``WPSCAN_PASSIVE_GROUPS``) in WPScan's mixed mode, which calls wp-cron.php and
+    tries one wrong password per user name."""
+    return ['mixed' if i and args[i - 1] in WPSCAN_PASSIVE_GROUPS else word for i, word in enumerate(args)]
 
 
 def thorough_timeout(value):
@@ -638,7 +662,11 @@ def wafw00f_flags(timeout):
 
 
 # nmap_full: every TCP port of one address, open ports only (cveFeed.nmap_scan.FULL_PORT_FLAGS and HOST_TIMEOUT_FULL). -n: the target is an address.
-NMAP_FULL_FLAGS = [*NMAP_FULL_PORT_FLAGS, '-n', '--host-timeout', '10m']
+# --max-rate: nmap alone would send as fast as the answers let it; 1000 packets a second is naabu's rate (NAABU_FLAGS). It fits the time: 65,535 ports sent once take
+# 66 s, twice (a host that answers nothing) 131 s, and -T4's most, seven times, 459 s of the 600 s nmap may spend on the host. naabu's own rate cannot go
+# lower without more time: 8 addresses, each port sent twice, take 1049 s of the 1200 s such a task may run (TASK_LIMITS).
+NMAP_FULL_MAX_RATE = 1000
+NMAP_FULL_FLAGS = [*NMAP_FULL_PORT_FLAGS, '-n', '--max-rate', str(NMAP_FULL_MAX_RATE), '--host-timeout', '10m']
 # nmap_verify: service detection on the named ports of one address; the intensity and the NSE scripts come from the task, each checked here.
 NMAP_VERIFY_FLAGS = ['-sV', '-Pn', '-n', '--exclude-ports', printers.nmap_exclude_argument()]  # never a raw print port (printers.py)
 # The NSE scripts an nmap_verify task may name are NSE_SCRIPTS above, the server's reviewed list: a name not on it is refused, whatever the server

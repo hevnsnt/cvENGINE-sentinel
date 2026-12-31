@@ -21,7 +21,9 @@ class FakeGMP:
 
     def __init__(self, **responses):
         self.calls = []
-        self.responses = responses
+        # the test that writes to a web server is in a family of its own here and not selected (tests of taking it out: test_openvas_gmp)
+        self.responses = {'get_scan_config_nvt': xml('<get_nvts_response><nvt oid="1"><family>Web Servers</family></nvt></get_nvts_response>'),
+                          'get_scan_config_nvts': xml('<get_nvts_response/>'), **responses}
 
     def __getattr__(self, name):
         def method(*args, **kwargs):
