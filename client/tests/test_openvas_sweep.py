@@ -1,5 +1,6 @@
 """The sweep at the start: a scan an earlier process left running in gvmd is stopped, however young. Nobody waits for it, and one of an earlier release may hold tests
 that attack."""
+import fcntl
 import os
 import subprocess
 import sys
@@ -48,8 +49,9 @@ class SweepAtTheStartTests(OpenvasTestCase):
         self.assertEqual(self.sweep(odd='soon'), ([], []))
 
     def test_a_young_scan_stays_while_another_sentinel_runs_on_the_same_login(self):
-        code = ('import fcntl, sys; f = open(sys.argv[1], "rb"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); sys.stdin.read()')
-        other = subprocess.Popen([sys.executable, '-c', code, os.environ['CVENGINE_OPENVAS_CREDENTIALS_FILE']], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        code = ('import fcntl, sys; f = open(sys.argv[1], "ab"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); sys.stdin.read()')
+        other = subprocess.Popen([sys.executable, '-c', code, os.environ['CVENGINE_OPENVAS_CREDENTIALS_FILE'] + '.lock'], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE)
         try:
             self.assertEqual(other.stdout.readline().strip(), b'held')
             old = (openvas.STARTED - timedelta(hours=30)).isoformat()
@@ -58,10 +60,38 @@ class SweepAtTheStartTests(OpenvasTestCase):
             other.communicate()
         self.assertEqual(self.sweep(young=self.an_hour_ago()), (['t-young'], ['g-young']))  # it ended, and its lock with it
 
-    def test_the_lock_is_kept_and_a_missing_login_file_is_no_proof(self):
+    def test_the_lock_outlives_a_rewrite_of_the_login_file(self):
+        """A new bootstrap replaces the login file. A lock on that file went with it, and a second Sentinel could take one on the new file."""
+        self.assertTrue(openvas._only_user_of_login())
+        openvas.save_credentials('someone-else', 'not-a-real-one')
+        with open(os.environ['CVENGINE_OPENVAS_CREDENTIALS_FILE'] + '.lock', 'rb') as second, self.assertRaises(BlockingIOError):
+            fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_a_task_that_does_not_stop_is_not_deleted(self):
+        listed = xml(f'<r><task id="t-1"><name>cvengine-sentinel-1</name><status>Running</status><creation_time>{self.an_hour_ago()}</creation_time>'
+                     '<target id="g-1"/></task></r>')
+        gmp = FakeGMP(get_tasks=lambda **kw: listed, get_targets=lambda **kw: xml('<r><target id="g-1"><name>cvengine-sentinel-1</name></target></r>'),
+                      stop_task=lambda *a: None, get_task=lambda *a: xml('<r><task><status>Stop Requested</status></task></r>'))
+        with sessions(gmp):
+            self.assertEqual(openvas.cleanup_orphans(), {'tasks': 0, 'targets': 0})
+        self.assertNotIn('delete_task', gmp.names())
+        self.assertNotIn('delete_target', gmp.names())
+
+    def test_stop_task_gets_a_longer_time_to_answer_than_other_requests(self):
+        gmp = FakeGMP(stop_task=lambda *a: None)
+        with sessions(gmp) as opened:
+            openvas._stop_task('t-1')
+        self.assertIs(opened.call_args.args[0], openvas._stop_connection)
+        with mock.patch('client.openvas._connection') as connection:
+            openvas._stop_connection()
+        connection.assert_called_once_with(openvas.STOP_TIMEOUT)
+        self.assertGreater(openvas.STOP_TIMEOUT, 120)
+
+    def test_the_lock_is_kept_and_a_lock_file_that_cannot_be_opened_is_no_proof(self):
         self.assertTrue(openvas._only_user_of_login())
         self.assertTrue(openvas._only_user_of_login())
         openvas._LOGIN_LOCK.close()
         openvas._LOGIN_LOCK = None
-        os.unlink(os.environ['CVENGINE_OPENVAS_CREDENTIALS_FILE'])
+        os.unlink(os.environ['CVENGINE_OPENVAS_CREDENTIALS_FILE'] + '.lock')
+        os.mkdir(os.environ['CVENGINE_OPENVAS_CREDENTIALS_FILE'] + '.lock')
         self.assertFalse(openvas._only_user_of_login())
