@@ -16,7 +16,7 @@ selects the tests one by one (`client/openvas_rule.py`), so a test a later feed 
 | Family "Default Accounts" | signs in with the passwords vendors ship, which can lock an account |
 | Family "SNMP" and UDP 161 | tries default community names; everything that reads SNMP needs one |
 | The "... Local Security Checks" families | judge packages listed over a login, which no target has; gvmd selects them whole only |
-| 398 tests by OID (`client/openvas_left_out.py`), whatever their category | 155 sign in, 208 write to the target, 35 can crash a service |
+| 439 tests by OID (`client/openvas_left_out.py`), whatever their category | 174 sign in, 228 write to the target or run a command on it, 37 can crash a service |
 | Options of test 1.3.6.1.4.1.25623.1.0.103697 | "Disable brute force checks" and "Disable default account checks" are set to yes |
 | `auto_enable_dependencies` = no | as shipped, the scanner runs left-out tests again when another test depends on them |
 | TCP 102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818 and UDP 3671, 9600, 44818, 47808 | industrial and building controllers |
@@ -27,7 +27,7 @@ selects the tests one by one (`client/openvas_rule.py`), so a test a later feed 
 
 ## Coverage that is lost
 
-Counted in the Community Feed 202612310547 (95,109 tests). 29,609 are selected. An earlier state of this hotfix selected 91,982, of which 59,414 are local
+Counted in the Community Feed 202612310547 (95,109 tests). 29,568 are selected. An earlier state of this hotfix selected 91,982, of which 59,414 are local
 security checks that find nothing without a login.
 
 | Category | In the feed | Run | Left out |
@@ -39,13 +39,15 @@ security checks that find nothing without a login.
 | kill host | 17 | 0 | 17 |
 | flood | 4 | 0 | 4 |
 | init (0) | 178 | 1 | 177 |
-| gather information | 91,184 | 29,544 | 61,640 (59,414 local security checks, 2,198 excluded families, 28 listed) |
+| gather information | 91,184 | 29,504 | 61,680 (59,414 local security checks, 2,198 excluded families, 68 listed) |
 | settings | 35 | 32 | 3 |
-| scanner | 12 | 12 | 0 |
+| scanner | 12 | 11 | 1 |
 | end | 20 | 20 | 0 |
 
 So OpenVAS no longer proves by an attack that a web application or service is vulnerable; it reports what versions and configuration show. The Nmap NSE tests are
-gone with "init". 99 tests that still run depend on a left-out one and find nothing or less (84 of them on SNMP).
+gone with "init". Three detections are out because they try a password, and much goes with them: SSH (a made-up name and password on every server, so nothing is read
+from an SSH banner), Redis and PostgreSQL (default passwords). Of the tests that still run and name a CVE, 717 depend on a left-out test and find nothing or less, 486
+of them because of SSH. About 780 depend on SNMP; some are in both groups.
 
 A task fails, and no scan starts, when gvmd does not show one of these as set.
 
@@ -57,8 +59,11 @@ that was fixed stays open until a person closes it.
 
 ## What this cannot promise
 
-- The rule trusts the category a test declares. A test filed as "gather information" that signs in or writes runs unless it is on the list. An AI model made the list
-  with a search by pattern and by reading lines; a sample found misses once and may again. Tests added later to that category are not judged.
-- Tests that stay still send requests that probe, and some sign in to FTP as `anonymous`.
+- The rule trusts the category a test declares. A test filed as "gather information" that signs in or writes runs unless it is on the list. An AI model made the
+  list with a search by pattern and by reading lines. Reviews found misses twice. After that it read the 1,114 running tests that send something themselves, half of
+  them only by the addresses they ask for, and left out 41 more. Tests added later to that category are not judged.
+- Tests that stay still send requests that probe. Some sign in to FTP as `anonymous`, some open a Windows share without a name.
+- One asks a web server for a long list of folder names, among them `/install/` and `/cron/`, and one follows the links of a site. Both only send GET, but a badly made
+  page can start something when it is opened.
 - The rule was checked against the source of gvmd 26.48.0, openvas-scanner 23.53.1 and python-gvm 27.12.0 and a scripted gvmd, not a running gvmd. How long gvmd
   takes to list 33,000 tests with their details and to store a selection of 29,600 was not measured; one answer may take at most 120 seconds.
