@@ -16,7 +16,7 @@ selects the tests one by one (`client/openvas_rule.py`), so a test a later feed 
 | Family "Default Accounts" | signs in with the passwords vendors ship, which can lock an account |
 | Family "SNMP" and UDP 161 | tries default community names; everything that reads SNMP needs one |
 | The "... Local Security Checks" families | judge packages listed over a login, which no target has; gvmd selects them whole only |
-| 467 tests by OID (`client/openvas_left_out.py`), whatever their category | 197 sign in or get past a sign-in, 233 write to the target or run a command on it, 37 can crash a service |
+| 468 tests by OID (`client/openvas_left_out.py`), whatever their category | 198 sign in or get past a sign-in, 233 write to the target or run a command on it, 37 can crash a service |
 | Options of test 1.3.6.1.4.1.25623.1.0.103697 | "Disable brute force checks" and "Disable default account checks" are set to yes |
 | `auto_enable_dependencies` = no | as shipped, the scanner runs left-out tests again when another test depends on them |
 | TCP 102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818 and UDP 3671, 9600, 44818, 47808 | industrial and building controllers |
@@ -27,7 +27,7 @@ selects the tests one by one (`client/openvas_rule.py`), so a test a later feed 
 
 ## Coverage that is lost
 
-Counted in the Community Feed 202612310547 (95,109 tests). 29,540 are selected. An earlier state of this hotfix selected 91,982, of which 59,414 are local
+Counted in the Community Feed 202612310547 (95,109 tests). 29,539 are selected. An earlier state of this hotfix selected 91,982, of which 59,414 are local
 security checks that find nothing without a login.
 
 | Category | In the feed | Run | Left out |
@@ -39,7 +39,7 @@ security checks that find nothing without a login.
 | kill host | 17 | 0 | 17 |
 | flood | 4 | 0 | 4 |
 | init (0) | 178 | 1 | 177 |
-| gather information | 91,184 | 29,476 | 61,708 (59,414 local security checks, 2,198 excluded families, 96 listed) |
+| gather information | 91,184 | 29,475 | 61,709 (59,414 local security checks, 2,198 excluded families, 97 listed) |
 | settings | 35 | 32 | 3 |
 | scanner | 12 | 11 | 1 |
 | end | 20 | 20 | 0 |
@@ -47,7 +47,7 @@ security checks that find nothing without a login.
 So OpenVAS no longer proves by an attack that a web application or service is vulnerable; it reports what versions and configuration show. The Nmap NSE tests are
 gone with "init". Three detections are out because they try a password, and much goes with them: SSH (a made-up name and password on every server, so nothing is read
 from an SSH banner), Redis and PostgreSQL (default passwords). Of the tests that still run and name a CVE, 717 depend on a left-out test and find nothing or less, 486
-of them because of SSH. About 780 depend on SNMP; some are in both groups. Both counts were made before the last 28 tests were left out, 14 of which name a CVE.
+of them because of SSH. About 780 depend on SNMP; some are in both groups. Both counts were made before the last 29 tests were left out, 15 of which name a CVE.
 
 A task fails, and no scan starts, when gvmd does not show one of these as set.
 
