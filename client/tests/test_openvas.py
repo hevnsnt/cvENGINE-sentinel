@@ -21,7 +21,11 @@ class FakeGMP:
 
     def __init__(self, **responses):
         self.calls = []
-        self.responses = responses
+        # the tests that are left out are in a family of their own here and not selected (tests of taking them out: test_openvas_gmp)
+        self.responses = {'get_scan_config_nvt': xml('<get_nvts_response><nvt oid="1"><family>Web Servers</family></nvt></get_nvts_response>'),
+                          'get_scan_config_preferences': xml('<get_preferences_response>' + ''.join(
+                              f'<preference><name>{name}</name><value>yes</value></preference>' for name in openvas.ACCOUNT_OPTIONS) + '</get_preferences_response>'),
+                          'get_scan_config_nvts': xml('<get_nvts_response/>'), **responses}
 
     def __getattr__(self, name):
         def method(*args, **kwargs):
@@ -277,7 +281,8 @@ def config_detail(selected=(), nvt_count=100, safe_checks='yes', all_families=('
     return xml(f'<get_configs_response status="200"><config id="cfg"><name>{openvas.CONFIG_NAME}</name>'
                f'<family_count>{len(selected)}<growing>0</growing></family_count><nvt_count>{nvt_count}<growing>1</growing></nvt_count>'
                f'<families>{families}</families><preferences><preference><nvt oid=""><name/></nvt><name>safe_checks</name>'
-               f'<value>{safe_checks}</value></preference></preferences></config></get_configs_response>')
+               f'<value>{safe_checks}</value></preference><preference><nvt oid=""><name/></nvt><name>{openvas.DEPENDENCIES_PREFERENCE}</name><value>no</value></preference>'
+               f'</preferences></config></get_configs_response>')
 
 
 class EnsureConfigTests(OpenvasTestCase):
@@ -369,7 +374,7 @@ def port_ranges_xml(ranges):
 
 def port_list_detail(list_id, **kw):
     """gvmd's answer for one port list: the built-in IANA list holds the print ports, the Sentinel's own list does not."""
-    ranges = [(1, 1024), (9100, 9100), (9200, 9200)] if list_id == openvas.PORT_LIST[0] else [(1, 514), (516, 1024), (9200, 9200)]
+    ranges = [(1, 1024), (9100, 9100), (9200, 9200)] if list_id == openvas.PORT_LIST[0] else [(1, 101), (103, 501), (503, 514), (516, 1024), (9200, 9200)]
     return xml(f'<get_port_lists_response><port_list id="{list_id}"><port_ranges>{port_ranges_xml(ranges)}</port_ranges></port_list>'
                '</get_port_lists_response>')
 
@@ -421,9 +426,9 @@ class RunOpenvasTests(OpenvasTestCase):
         create_target_call = next(c for c in gmp.calls if c[0] == 'create_target')
         self.assertEqual(create_target_call[2]['hosts'], [HOST])
 
-    def test_the_result_is_not_partial_when_the_task_finished(self):
+    def test_the_result_is_partial_also_when_the_task_finished(self):
         with sessions(self._happy_gmp()):
-            self.assertIs(openvas.run_openvas({HOST: 'www.example.test'})['partial'], False)
+            self.assertIs(openvas.run_openvas({HOST: 'www.example.test'})['partial'], True)
 
     def _out_of_budget_gmp(self, results=True):
         gmp = self._happy_gmp()
@@ -1022,7 +1027,7 @@ class RunOutcomeTests(OpenvasTestCase):
         gmp.responses['get_results'] = lambda **kw: results_page(RESULT_WITH_CVE)
         with sessions(gmp):
             result = openvas.run_openvas({HOST: ''})
-        self.assertEqual((result['nvt_cache_stale'], result['partial']), (0, False))
+        self.assertEqual((result['nvt_cache_stale'], result['partial']), (0, True))
 
     def test_a_run_whose_every_result_is_unusable_is_partial_not_a_clean_scan(self):
         gmp = self.happy()
@@ -1045,7 +1050,7 @@ class RunOutcomeTests(OpenvasTestCase):
         gmp.responses['get_results'] = lambda **kw: results_page()
         with sessions(gmp):
             result = openvas.run_openvas({HOST: ''})  # a clean scan, not a read mismatch
-        self.assertEqual((result['results'], result['scanned_addresses'], result['partial']), ([], ['192.0.2.10'], False))
+        self.assertEqual((result['results'], result['scanned_addresses'], result['partial']), ([], ['192.0.2.10'], True))
 
     def test_a_count_in_digits_int_does_not_take_is_skipped_not_an_error(self):
         for odd in ('²', '¹²', '①'):  # superscript two, superscript one two, circled one: str.isdigit() says yes to these

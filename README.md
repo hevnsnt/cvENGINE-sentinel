@@ -648,8 +648,8 @@ declares `openvas` only once gvmd is **ready**, which means:
 
 - gvmd has created its socket and accepts this Sentinel's login,
 - the "Full and fast" scan configuration, the "OpenVAS Default" scanner and the "All IANA assigned TCP and UDP" port list are
-  loaded (targets are scanned with a copy of that list without the print ports, `cvengine-sentinel IANA TCP without print
-  ports`, which the Sentinel creates itself), and
+  loaded (targets are scanned with a copy of that list without some ports, `cvengine-sentinel IANA TCP and UDP without
+  print, industrial and SNMP ports`, which the Sentinel creates itself), and
 - no feed is still syncing. This last check applies only until the Sentinel first sees the stack ready (it then
   writes an `openvas-ready` marker in the state volume), so a routine daily feed update does not take the capability
   away.
@@ -667,8 +667,14 @@ can scan and why not (for example `GVM is still syncing its ... feed(s)`).
   under 1 hour. A task that runs past it is stopped and what it found so far is reported with `partial: true`; with
   nothing found it fails.
 - **Checks:** `max_checks` from the task (1 to 10, default 4), one host at a time.
-- **Excluded families:** "Denial of Service" and "Brute force attacks" are always excluded, whatever the task says.
-  The task can exclude more; a name that matches no family is logged as a warning.
+- **Excluded families:** "Denial of Service", "Brute force attacks", "Default Accounts" and "SNMP" are always excluded,
+  whatever the task says. The task can exclude more; a name that matches no family is logged as a warning.
+- **No known passwords, no writes:** 382 more tests are left out one by one, Greenbone's two options against known
+  passwords are set, and the scanner may not pull left-out tests back in as dependencies. A scan does not start when one
+  of these settings cannot be read back. What this covers and what it cannot promise: [docs/OPENVAS.md](docs/OPENVAS.md).
+- **Every scan is reported as partial:** cvENGINE stores what was found and closes no OpenVAS finding because a later
+  scan did not see it again. It shows such a run as "stopped at its time budget" even when it finished.
+- **No Host Details:** the software inventory gvmd records per host is not sent.
 - **Empty runs are errors:** a finished run that scanned no host is reported as an error naming the gvmd report id and
   gvmd's own errors (`gvmd scanned no host: ...`), not as a clean result. A report host counts as scanned only once
   gvmd finished it (it has an end time).
@@ -677,8 +683,8 @@ can scan and why not (for example `GVM is still syncing its ... feed(s)`).
   could be read ...`), never as a host scanned clean, and its GVM task and report are kept until the Sentinel next
   starts.
 - **Results:** results without a CVE are sent as address and port only; the body is kept under 20 MB, and a run whose
-  CVE results had to be cut is marked partial. So is a run that hit the 5000-result cap, read fewer results than gvmd
-  counts, or whose every result was unusable: a partial run never closes what earlier scans found.
+  CVE results had to be cut is logged as such. So is a run that hit the 5000-result cap, read fewer results than gvmd
+  counts, or whose every result was unusable.
 - **Summary:** after every run the log has one line with the task's status, progress, report id, host count, results
   by severity, scan start and end, and gvmd's errors.
 - **Cleanup:** the GVM task, target and report are deleted after the run, unless `CVENGINE_OPENVAS_KEEP_TASKS=1` (or
