@@ -160,7 +160,7 @@ jobs:
           from client import config, openvas, openvas_rule  # noqa: E402
           from gvm.connections import UnixSocketConnection  # noqa: E402
 
-          OUT = '/out'
+          OUT = os.environ.get('LAB_OUT', '/out')
           CALLS = []
 
           def say(*a):
@@ -173,20 +173,21 @@ jobs:
                   text = data.decode() if isinstance(data, bytes) else str(data)
                   tag = re.match(r'<(\w+)([^>]*)', text)
                   attrs = re.sub(r'\s+', ' ', tag.group(2))[:160] if tag else ''
-                  self._cur = {'cmd': tag.group(1) if tag else '?', 'attrs': '' if tag and tag.group(1) == 'authenticate' else attrs, 'sent': len(text), 't': time.monotonic()}
+                  self._cur = {'cmd': tag.group(1) if tag else '?', 'attrs': '' if tag and tag.group(1) == 'authenticate' else attrs, 'sent': len(text), 'bytes': 0, 'seconds': 0.0}
+                  self._t = time.monotonic()
+                  CALLS.append(self._cur)
                   super().send(data)
               def read(self):
-                  cur = getattr(self, '_cur', {'cmd': '?', 't': time.monotonic()})
+                  # called once for each chunk of an answer
                   try:
-                      answer = super().read()
-                      cur['bytes'] = len(answer)
-                      return answer
+                      chunk = super().read()
+                      self._cur['bytes'] += len(chunk)
+                      return chunk
                   except BaseException as exc:
-                      cur['failed'] = type(exc).__name__
+                      self._cur['failed'] = type(exc).__name__
                       raise
                   finally:
-                      cur['seconds'] = round(time.monotonic() - cur.pop('t'), 3)
-                      CALLS.append(cur)
+                      self._cur['seconds'] = round(time.monotonic() - self._t, 3)
 
           def save(name, value):
               with open(os.path.join(OUT, name), 'w') as fh:
@@ -198,7 +199,7 @@ jobs:
               t0 = time.monotonic()
               while True:
                   try:
-                      openvas.bootstrap_credentials()
+                      openvas.ensure_credentials()
                       break
                   except Exception as exc:  # noqa: BLE001
                       say('bootstrap not yet:', exc)
@@ -259,36 +260,41 @@ jobs:
               summary['second_build_writes'] = [c['cmd'] for c in CALLS[n:] if c['cmd'].startswith('modify')]
 
               # 2. independent audit of what gvmd says is selected
-              with openvas.session(lambda: Timed(1800)) as gmp:
-                  conf = gmp.get_scan_config(config_id)
-                  c = conf.find('.//config')
-                  summary['gvmd_nvt_count'] = int(c.findtext('nvt_count'))
-                  summary['gvmd_family_count'] = int(c.findtext('family_count'))
-                  summary['family_count_growing'] = c.findtext('family_count/growing')
-                  selected, categories, by_category, feed_total = set(), {}, {}, 0
-                  for f in gmp.get_nvt_families().findall('./families/family'):
-                      name = f.findtext('name')
-                      every = gmp.get_scan_config_nvts(details=True, family=name).findall('.//nvt')
-                      feed_total += len(every)
-                      for t in every:
-                          categories[t.get('oid')] = t.findtext('category')
-                          by_category[str(t.findtext('category'))] = by_category.get(str(t.findtext('category')), 0) + 1
-                  for f in c.findall('families/family'):
-                      selected |= openvas._selected_tests(gmp, config_id, f.findtext('name'))
-                  chosen = {}
-                  for oid in selected:
-                      chosen[str(categories.get(oid))] = chosen.get(str(categories.get(oid)), 0) + 1
-                  summary['feed_tests'] = feed_total
-                  summary['feed_by_category'] = by_category
-                  summary['selected_tests'] = len(selected)
-                  summary['selected_by_category'] = chosen
-                  summary['selected_not_runnable'] = sorted(o for o in selected if not openvas_rule.may_run(o, categories.get(o)))[:50]
-                  summary['selected_watch'] = {o: o in selected for o in ('1.3.6.1.4.1.25623.1.0.146116', '1.3.6.1.4.1.25623.1.0.140129', '1.3.6.1.4.1.25623.1.0.100489')}
-                  feeds = gmp.get_feeds()
-                  summary['feeds'] = {x.findtext('type'): x.findtext('version') for x in feeds.findall('.//feed')}
-                  summary['gvmd_version'] = gmp.get_version().findtext('version')
-              save('summary.json', summary)
-              say('audit', {k: v for k, v in summary.items() if k != 'feed_by_category'})
+              try:
+                  with openvas.session(lambda: Timed(1800)) as gmp:
+                      conf = gmp.get_scan_config(config_id)
+                      c = conf.find('.//config')
+                      summary['gvmd_nvt_count'] = int(c.findtext('nvt_count'))
+                      summary['gvmd_family_count'] = int(c.findtext('family_count'))
+                      summary['family_count_growing'] = c.findtext('family_count/growing')
+                      selected, categories, by_category, feed_total = set(), {}, {}, 0
+                      for f in gmp.get_nvt_families().findall('./families/family'):
+                          name = f.findtext('name')
+                          every = gmp.get_scan_config_nvts(details=True, family=name).findall('.//nvt')
+                          feed_total += len(every)
+                          for t in every:
+                              categories[t.get('oid')] = t.findtext('category')
+                              by_category[str(t.findtext('category'))] = by_category.get(str(t.findtext('category')), 0) + 1
+                      for f in c.findall('families/family'):
+                          selected |= openvas._selected_tests(gmp, config_id, f.findtext('name'))
+                      chosen = {}
+                      for oid in selected:
+                          chosen[str(categories.get(oid))] = chosen.get(str(categories.get(oid)), 0) + 1
+                      summary['feed_tests'] = feed_total
+                      summary['feed_by_category'] = by_category
+                      summary['selected_tests'] = len(selected)
+                      summary['selected_by_category'] = chosen
+                      summary['selected_not_runnable'] = sorted(o for o in selected if not openvas_rule.may_run(o, categories.get(o)))[:50]
+                      summary['selected_watch'] = {o: o in selected for o in ('1.3.6.1.4.1.25623.1.0.146116', '1.3.6.1.4.1.25623.1.0.140129', '1.3.6.1.4.1.25623.1.0.100489')}
+                      feeds = gmp.get_feeds()
+                      summary['feeds'] = {x.findtext('type'): x.findtext('version') for x in feeds.findall('.//feed')}
+                      summary['gvmd_version'] = gmp.get_version().findtext('version')
+                  save('summary.json', summary)
+                  say('audit', {k: v for k, v in summary.items() if k != 'feed_by_category'})
+              except Exception as exc:  # noqa: BLE001
+                  traceback.print_exc()
+                  summary['audit_error'] = str(exc)[:600]
+                  save('summary.json', summary)
 
               # 3. the scan, through run_openvas
               os.environ['CVENGINE_OPENVAS_KEEP_TASKS'] = '1'
@@ -317,7 +323,6 @@ jobs:
               summary['scan_seconds'] = round(time.monotonic() - start, 1)
               run = run_handle[0] if run_handle else None
               if run is not None and run.task_id:
-                  from lxml import etree
                   with openvas.session(lambda: Timed(1800)) as gmp:
                       task = gmp.get_task(run.task_id)
                       summary['task_status'] = task.findtext('.//task/status')
