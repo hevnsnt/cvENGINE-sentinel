@@ -669,7 +669,7 @@ can scan and why not (for example `GVM is still syncing its ... feed(s)`).
 - **Checks:** `max_checks` from the task (1 to 10, default 4), one host at a time.
 - **Excluded families:** "Denial of Service", "Brute force attacks", "Default Accounts" and "SNMP" are always excluded,
   whatever the task says. The task can exclude more; a name that matches no family is logged as a warning.
-- **No known passwords, no writes:** every test of an attack category and 468 more tests are left out, Greenbone's two options against known
+- **No known passwords, no writes:** every test of an attack category and 493 more tests are left out, Greenbone's two options against known
   passwords are set, and the scanner may not pull left-out tests back in as dependencies. A scan does not start when one
   of these settings cannot be read back. What this covers and what it cannot promise: [docs/OPENVAS.md](docs/OPENVAS.md).
 - **Every scan is reported as partial:** cvENGINE stores what was found and closes no OpenVAS finding because a later
