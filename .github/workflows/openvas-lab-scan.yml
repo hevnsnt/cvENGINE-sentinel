@@ -319,55 +319,58 @@ jobs:
                   summary['audit_error'] = str(exc)[:600]
                   save('summary.json', summary)
 
-              # 3. the scan, through run_openvas
+              # 3. the scan, through run_openvas: one task per target, as the server hands them out, all at once
               os.environ['CVENGINE_OPENVAS_KEEP_TASKS'] = '1'
-              n = len(CALLS)
               start = time.monotonic()
-              run_handle = []
-              def progress():
-                  while True:
-                      time.sleep(120)
+              handles, results = {}, {}
+              def one(ip, name):
+                  began = time.monotonic()
+                  try:
+                      r = openvas.run_openvas({ip: name}, max_hours_=3, connection_factory=factory, register=lambda h: handles.__setitem__(name, h))
+                      save(f'result_{name}.json', r)
+                      results[name] = {'ok': True, 'partial': r['partial'], 'results': len(r['results']), 'without_cve': r['without_cve'], 'scanned': r['scanned_addresses']}
+                  except Exception as exc:  # noqa: BLE001
+                      traceback.print_exc()
+                      results[name] = {'ok': False, 'error': str(exc)[:600]}
+                  results[name]['seconds'] = round(time.monotonic() - began, 1)
+                  say('finished', name, results[name])
+              threads = [threading.Thread(target=one, args=item) for item in hosts.items()]
+              for t in threads:
+                  t.start()
+                  time.sleep(5)
+              while any(t.is_alive() for t in threads):
+                  time.sleep(120)
+                  for name, h in list(handles.items()):
                       try:
-                          if run_handle and run_handle[0].status is not None:
-                              t = run_handle[0].status.find('./task')
-                              say('task', t.findtext('status'), t.findtext('progress'))
+                          if name not in results and h.status is not None:
+                              say('task', name, h.status.findtext('./task/status'), h.status.findtext('./task/progress'))
                       except Exception:  # noqa: BLE001
                           pass
-              threading.Thread(target=progress, daemon=True).start()
-              try:
-                  result = openvas.run_openvas(hosts, max_hours_=3, connection_factory=factory, register=run_handle.append)
-                  save('result.json', result)
-                  summary['scan'] = {'ok': True, 'partial': result['partial'], 'results': len(result['results']), 'without_cve': result['without_cve'],
-                                     'unusable': result['unusable'], 'scanned': result['scanned_addresses'], 'unreached': result.get('unreached_hosts', []),
-                                     'stale': result['nvt_cache_stale']}
-              except Exception as exc:  # noqa: BLE001
-                  traceback.print_exc()
-                  summary['scan'] = {'ok': False, 'error': str(exc)[:600]}
               summary['scan_seconds'] = round(time.monotonic() - start, 1)
-              run = run_handle[0] if run_handle else None
-              if run is not None and run.task_id:
+              rows = []
+              for name, h in handles.items():
+                  if not h.task_id:
+                      continue
                   with openvas.session(lambda: Timed(1800)) as gmp:
-                      task = gmp.get_task(run.task_id)
-                      summary['task_status'] = task.findtext('.//task/status')
-                      rows = []
+                      results[name]['task_status_at_end'] = gmp.get_task(h.task_id).findtext('.//task/status')
                       start_at = 1
                       while True:
-                          page = gmp.get_results(task_id=run.task_id, filter_string=f'first={start_at} rows=200 apply_overrides=0 levels=chmlgf min_qod=0 sort=id', details=True).findall('result')
+                          page = gmp.get_results(task_id=h.task_id, filter_string=f'first={start_at} rows=200 apply_overrides=0 levels=chmlgf min_qod=0 sort=id', details=True).findall('result')
                           if not page:
                               break
                           for r in page:
                               rows.append({'host': (r.findtext('host') or '').strip(), 'port': r.findtext('port'), 'oid': r.find('nvt').get('oid'), 'name': r.findtext('nvt/name'),
                                            'family': r.findtext('nvt/family'), 'severity': r.findtext('severity'), 'text': (r.findtext('description') or '')[:400]})
                           start_at += len(page)
-                      save('all_results.json', rows)
-                      summary['all_results'] = len(rows)
-              slowest = sorted((c for c in CALLS if 'seconds' in c), key=lambda c: -c['seconds'])[:8]
-              summary['slowest_answers_client_connection'] = slowest
+              save('all_results.json', rows)
+              summary['all_results'] = len(rows)
+              summary['scan'] = results
+              summary['slowest_answers_client_connection'] = sorted((c for c in CALLS if 'seconds' in c), key=lambda c: -c['seconds'])[:12]
               summary['gmp_calls'] = len(CALLS)
               save('calls.json', CALLS)
               save('summary.json', summary)
               say(json.dumps(summary, indent=1))
-              return 0 if summary['scan'].get('ok') else 4
+              return 0 if all(r.get('ok') for r in results.values()) else 4
 
           sys.exit(main())
           EOF
@@ -442,19 +445,7 @@ jobs:
             -e LAB_HOSTS='{}' -e LAB_PHASE=wait -e LAB_WAIT_MINUTES=60 lab-client python /app/lab/run_scan.py
           df -h /
 
-      - name: Scan the targets
-        timeout-minutes: 180
-        run: |
-          docker exec t-redis-pw redis-cli -a foobared --no-auth-warning CONFIG RESETSTAT
-          docker exec t-redis redis-cli CONFIG RESETSTAT
-          docker logs t-ssh > lab/out/ssh_before.log 2>&1
-          docker run --rm --network none -v "$PWD":/app:ro -v "$PWD/lab/out":/out -v lab_openvas_gvmd_socket_vol:/run/gvmd \
-            -e CVENGINE_OPENVAS_CREDENTIALS_FILE=/out/.cred -e CVENGINE_SENTINEL_NETWORK=internal -e PYTHONDONTWRITEBYTECODE=1 \
-            -e LAB_HOSTS='{"172.30.77.11":"lab-web","172.30.77.12":"lab-ssh","172.30.77.13":"lab-redis","172.30.77.14":"lab-logger","172.30.77.15":"lab-lucee","172.30.77.16":"lab-redis-pw"}' \
-            lab-client python /app/lab/run_scan.py
-
       - name: The sweep at the start, on the real gvmd
-        if: always()
         timeout-minutes: 30
         run: |
           run() { docker run --network none -v "$PWD":/app:ro -v "$PWD/lab/out":/out -v lab_openvas_gvmd_socket_vol:/run/gvmd \
@@ -477,6 +468,24 @@ jobs:
           docker logs former > lab/out/former.log 2>&1
           sleep 60
           echo "requests the sweep target got in the last 45 s: $(docker logs --since 45s t-sweep 2>/dev/null | wc -l)"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openvas-lab-sweep
+          path: |
+            lab/out/*.log
+          retention-days: 14
+
+      - name: Scan the targets
+        timeout-minutes: 180
+        run: |
+          docker exec t-redis-pw redis-cli -a foobared --no-auth-warning CONFIG RESETSTAT
+          docker exec t-redis redis-cli CONFIG RESETSTAT
+          docker logs t-ssh > lab/out/ssh_before.log 2>&1
+          docker run --rm --network none -v "$PWD":/app:ro -v "$PWD/lab/out":/out -v lab_openvas_gvmd_socket_vol:/run/gvmd \
+            -e CVENGINE_OPENVAS_CREDENTIALS_FILE=/out/.cred -e CVENGINE_SENTINEL_NETWORK=internal -e PYTHONDONTWRITEBYTECODE=1 \
+            -e LAB_HOSTS='{"172.30.77.11":"lab-web","172.30.77.12":"lab-ssh","172.30.77.13":"lab-redis","172.30.77.14":"lab-logger","172.30.77.15":"lab-lucee","172.30.77.16":"lab-redis-pw"}' \
+            lab-client python /app/lab/run_scan.py
 
       - name: What the targets saw
         if: always()
