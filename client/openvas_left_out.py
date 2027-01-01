@@ -4,7 +4,8 @@
 Made from Greenbone's public community feed of 2026-12-31 (version 202612310547,
 ``rsync://feed.community.greenbone.net/community/vulnerability-feed/22.04/vt-data/nasl/``). ``safe_checks`` skips none of them: it skips the categories denial,
 destructive attack, kill host and flood, and these are filed as attack, mixed attack or information gathering. The list was made by an AI model, not by a person: a
-search by pattern over the 95,109 tests, and a reading of what it found. Not every test that runs was read, and of some only the lines that build the requests. The
+search by pattern over the 95,109 tests, and a reading of what it found. Not every test that runs was read: those that build and send a request of their own were,
+the 6,100 that only use shared helpers were followed by a trace (60 of them, drawn at random, were read and none acted). The
 reading can be wrong. A test that hides its request better is not on it, and it is no promise about the tests Greenbone adds later. A number is the last part of ``1.3.6.1.4.1.25623.1.0.N``.
 """
 OID_PREFIX = '1.3.6.1.4.1.25623.1.0.'
@@ -32,7 +33,11 @@ SIGN_IN = (
     # get past a sign-in (10953 12078 80067 100005 117531 141061), a protected list read without signing in (103827 103828 103832), and 80025, which sends a
     # sign-in even when no login is configured
     '10755 10953 12078 16227 80025 80067 100005 100099 100246 103827 103828 103832 106798 108434 111065 113547 114050 117531 140443 141061 141987 146034 801069 '
-    '803753').split()
+    '803753 '
+    # a fifth reading (2027-01-01), of the rest of what builds a request, in full: a session or token the target gives away (106166 143159), a shaped address
+    # past a sign-in (113254 146209), a protected list read without signing in (106817 117992 141482), a made-up session id (15425), SNMP with a community
+    # name (11317), a player signing on to a game server (19608), a call placed as a guest (9999993)
+    '11317 15425 19608 106166 106817 113254 117992 141482 143159 146209 9999993').split()
 
 # Uploads, creates, changes or deletes something, sends mail or a comment, or sets an option of a device. 10498 writes a file to a web server with PUT and tries to
 # delete it, 140054 changes the time servers of a modem, 103172 switches power outlets, 11829 announces a false route, 106614 drops a table of dotCMS, 900816 and 900913
@@ -57,13 +62,18 @@ WRITES = (
     # a fourth reading: 140076 makes the device write a backup of itself, 805001 calls an upload script that can store a file
     '140076 805001 '
     # and these run a command on the target, or a script somebody left there (12649)
-    '10351 10760 12638 12649 13644 100128 113293 140086 140625').split()
+    '10351 10760 12638 12649 13644 100128 113293 140086 140625 '
+    # a fifth reading: commands and queries run without signing in (10613 12266 114079 141174 141391 141765), mail and sensor commands that act (10247 11889
+    # 16024 96098 9000001), and the handlers that import users and wipe a printer (147455 147499)
+    '10247 10613 11889 12266 16024 96098 114079 141174 141391 141765 147455 147499 9000001').split()
 
 # Sends what ends or hangs a service that has the flaw.
 CRASHES = (
     '10659 10821 10928 11075 11167 11372 11373 11540 11544 14256 14361 14707 17602 80029 100210 100223 100342 100528 100534 101016 103040 103072 103373 105188 '
     '105192 105627 106489 200050 800195 801120 802529 810773 900260 900965 902725 '
     # a third reading (2026-12-31): both send what triggers the flaw itself, in the telnet and the WINS service of Windows
-    '802260 805039').split()
+    '802260 805039 '
+    # a fifth reading: asks Redis for every key, which stalls a large server
+    '108444').split()
 
 OIDS = tuple(OID_PREFIX + number for number in (*SIGN_IN, *WRITES, *CRASHES))

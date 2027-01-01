@@ -671,7 +671,7 @@ can scan and why not (for example `GVM is still syncing its ... feed(s)`).
   "Default Accounts" and "SNMP" are excluded until the owner of the server allows them. The task can exclude more; a name that matches no family is logged as a
   warning.
 - **Nothing that attacks:** until the owner of the server allows it (`login_and_write_checks`), the Sentinel selects the tests one by one. It leaves out every test
-  whose category says that it attacks, every test whose category is unknown, and 468 more by number. Greenbone's two options against known passwords are set, and
+  whose category says that it attacks, every test whose category is unknown, and 493 more by number. Greenbone's two options against known passwords are set, and
   the scanner may not pull a left-out test back in. A scan does not start when one of these settings cannot be read back. What this covers and what it cannot
   promise: [docs/OPENVAS.md](docs/OPENVAS.md).
 - **Which tests spoke:** the task names the tests of the findings the server holds (`known_tests`), and the result says which of them ran and could speak. The

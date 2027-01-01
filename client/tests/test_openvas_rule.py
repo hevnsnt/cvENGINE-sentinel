@@ -37,12 +37,18 @@ class MayRunTests(unittest.TestCase):
 
     def test_the_misses_the_review_named_are_on_the_list(self):
         self.assertEqual([n for n in REVIEW if PREFIX + n not in openvas_left_out.OIDS], [])
-        self.assertEqual((len(openvas_left_out.OIDS), len(set(openvas_left_out.OIDS))), (468, 468))
+        self.assertEqual((len(openvas_left_out.OIDS), len(set(openvas_left_out.OIDS))), (493, 493))
 
     def test_the_tests_a_real_scan_showed_and_the_fourth_reading_are_left_out(self):
         numbers = ('140625 141061 100246 114050 12649 10755 10953 12078 16227 80025 80067 100005 100099 103827 103828 103832 106798 108434 111065 113293 '
                    '117531 140076 140443 141987 146034 801069 803753 805001 113547').split()
         self.assertEqual(len(numbers), 29)
+        self.assertEqual([n for n in numbers if may_run(PREFIX + n, '3')], [])
+
+    def test_the_tests_of_the_fifth_reading_are_left_out(self):
+        numbers = ('10247 10613 11317 11889 12266 15425 16024 19608 96098 106166 106817 108444 113254 114079 117992 141174 141391 141482 141765 143159 146209 '
+                   '147455 147499 9000001 9999993').split()
+        self.assertEqual(len(numbers), 25)
         self.assertEqual([n for n in numbers if may_run(PREFIX + n, '3')], [])
 
     def test_tests_filed_as_information_gathering_that_act_are_left_out(self):
