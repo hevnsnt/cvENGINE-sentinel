@@ -14,7 +14,7 @@ from unittest import mock
 
 from client import config, daemon, httpclient, scope, tools
 from client.tests.test_daemon import FakeClient
-from cvengine_scanner import checks, contract
+from cvengine_scanner import checks, contract, request_rule, template_index
 
 CORPUS = json.loads((contract.FIXTURES / 'checks' / 'corpus.json').read_text(encoding='utf-8'))['cases']
 TEXT = next(c for c in CORPUS if c['name'] == 'plain_get')['template']
@@ -156,12 +156,30 @@ class BuiltinScannerTests(unittest.TestCase):
         self.assertTrue(out['valid'])
         self.assertNotIn('template_sha256', out)
 
-    def test_a_template_that_is_not_read_only_runs_on_the_builtin_scanner_only(self):
+    def test_an_installed_template_that_is_not_read_only_runs_on_the_builtin_scanner_only(self):
         text = next(c for c in CORPUS if c['name'] == 'post_method')['template']
-        with mock.patch.object(tools, '_run_status', return_value=(0, '', '')):
-            out = run(mode='test', text=text, targets=['https://93.184.215.14'], sha=checks.digest(text),
-                      approved=(checks.digest(text), 'test', ['https://93.184.215.14']), builtin=True)
-        self.assertEqual(len(out['outcomes']), 1)
+        asked = dict(mode='test', text=text, targets=['https://93.184.215.14'], sha=checks.digest(text), approved=(checks.digest(text), 'test', ['https://93.184.215.14']))
+        with mock.patch.object(tools, '_run_status', return_value=(0, '', '')), mock.patch.object(template_index, 'by_sha256', return_value=[('http/x.yaml', {})]):
+            self.assertEqual(len(run(**asked, builtin=True)['outcomes']), 1)
+            with self.assertRaises(tools.Refused):
+                run(**asked)
+
+    def test_a_text_nobody_judged_runs_on_no_sentinel_whoever_approved_it(self):
+        for case in (c for c in CORPUS if c.get('unjudged') is False):
+            text, sha = case['template'], checks.digest(case['template'])
+            for builtin in (True, False):
+                for mode, targets in (('validate', []), ('test', ['https://93.184.215.14'])):
+                    with self.subTest(case=case['name'], builtin=builtin, mode=mode), mock.patch.object(tools, '_run_status') as started, self.assertRaises(tools.Refused):
+                        run(mode=mode, text=text, targets=targets, sha=sha, approved=(sha, mode, targets), builtin=builtin)
+                    started.assert_not_called()
+
+    def test_a_judged_text_runs(self):
+        text = next(c for c in CORPUS if c['name'] == 'unjudged_control_delete_first_word')['template']
+        sha = checks.digest(text)
+        row = {sha: {'by': 'person', 'why': 'read'}}
+        with mock.patch.object(tools, '_run_status', return_value=(0, '', '')), mock.patch.object(tools, '_benign_fixture', return_value=(True, '')), \
+                mock.patch.object(request_rule, '_entries', return_value=row):
+            self.assertTrue(run(text=text, sha=sha, approved=(sha, 'validate', []))['valid'])
 
     def test_a_hash_given_to_the_builtin_scanner_is_still_checked(self):
         with mock.patch.object(tools, '_run_status') as started, self.assertRaises(tools.Refused):
