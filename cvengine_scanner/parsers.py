@@ -702,7 +702,7 @@ def nuclei_coverage(targets, errors, findings):
         own = _target_ports(target)
         live = own & seen.get(host_of({'host': target}), set())
         failed = _failed_requests(target, errors, live or own)
-        if live and not failed:
+        if live and not _failed_requests(target, errors, own):  # a bare name is asked on 80 and 443: one that refused was not asked, whatever the other said
             answered.append(target)
         elif (live or len(own) == 1) and (len(failed) >= NUCLEI_GIVES_UP_AFTER or any(NUCLEI_PERMANENT_ERRORS.search(text) for text in failed)):
             cut_off.append(target)

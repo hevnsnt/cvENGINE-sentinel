@@ -23,7 +23,9 @@ def hit(url=f'https://{HOST}/login', **extra):
 class CoverageTests(unittest.TestCase):
     def test_a_target_with_a_finding_and_no_failed_request_answered(self):
         self.assertEqual(nuclei_coverage([HOST], log(), [hit()]), ([HOST], []))
-        self.assertEqual(nuclei_coverage([HOST], log((80, 'connection refused')), [hit()]), ([HOST], []))  # nothing ever listened on the other web port
+        # one web port refused and the other answered: a finding on the first was not looked for, so not "answered throughout", and nuclei did not give up on the host
+        self.assertEqual(nuclei_coverage([HOST], log((80, 'connection refused')), [hit()]), ([], []))
+        self.assertEqual(nuclei_coverage([f'{HOST}:443'], log((80, 'connection refused')), [hit()]), ([f'{HOST}:443'], []))  # only 443 was the target
         self.assertEqual(nuclei_coverage([HOST], log((8009, 'connection refused')), [hit(port=443)]), ([HOST], []))  # only a template asked for that one
 
     def test_a_target_that_stopped_answering_after_a_finding_is_cut_off(self):
