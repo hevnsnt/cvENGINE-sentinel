@@ -210,15 +210,30 @@ class SocketTests(unittest.TestCase):
 
 class OpenvasPortListTests(unittest.TestCase):
     def test_the_print_ports_are_cut_out_of_the_iana_list(self):
-        self.assertEqual(openvas.print_safe_ranges([(1, 1024), (9000, 9200)]), 'T:1-514,516-1024,9000-9099,9108-9200')
-        self.assertEqual(openvas.print_safe_ranges([(515, 515), (9100, 9107)]), '')
-        self.assertEqual(openvas.print_safe_ranges([(1, 1024)], [(53, 53), (161, 162), (515, 515), (9100, 9101)]), 'T:1-514,516-1024,U:53,161-162')
-        self.assertEqual(openvas.print_safe_ranges([], [(53, 53)]), '')  # no TCP at all is refused, UDP alone never starts a scan
+        self.assertEqual(openvas.safe_ranges([(1, 1024), (9000, 9200)]), 'T:1-101,103-501,503-514,516-1024,9000-9099,9108-9200')
+        self.assertEqual(openvas.safe_ranges([(515, 515), (9100, 9107)]), '')
+        self.assertEqual(openvas.safe_ranges([(1, 50)], [(53, 53), (161, 162), (515, 515), (9100, 9101)]), 'T:1-50,U:53,162')
+        self.assertEqual(openvas.safe_ranges([], [(53, 53)]), '')  # no TCP at all is refused, UDP alone never starts a scan
+
+    def test_the_ports_of_controllers_and_udp_161_are_cut_out(self):
+        everything = [(1, 65535)]
+        tcp, udp = openvas.safe_ranges(everything, everything)[2:].split(',U:')
+        left = [{p for part in text.split(',') for p in range(int(part.split('-')[0]), int(part.split('-')[-1]) + 1)} for text in (tcp, udp)]
+        self.assertEqual(set(range(1, 65536)) - left[0], {*printers.PRINT_PORTS, 102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818})
+        self.assertEqual(set(range(1, 65536)) - left[1], {*printers.PRINT_PORTS, 161, 3671, 9600, 44818, 47808})
+
+    def test_a_list_that_still_names_a_port_of_a_controller_is_refused(self):
+        gmp = mock.Mock()
+        gmp.get_port_lists.return_value = ET.fromstring(f'<r><port_list id="mine"><name>{openvas.SAFE_PORT_LIST}</name></port_list></r>')
+        gmp.get_port_list.return_value = ET.fromstring('<r><port_list id="mine"><port_ranges><port_range><start>500</start><end>510</end><type>tcp</type>'
+                                                       '</port_range></port_ranges></port_list></r>')
+        with self.assertRaises(openvas.OpenvasError):
+            openvas.ensure_port_list(gmp)
 
     def test_a_list_that_still_names_a_print_port_is_refused(self):
         ranges = '<port_range><start>1</start><end>65535</end><type>tcp</type></port_range>'
         gmp = mock.Mock()
-        gmp.get_port_lists.return_value = ET.fromstring(f'<r><port_list id="mine"><name>{openvas.PRINT_SAFE_PORT_LIST}</name></port_list></r>')
+        gmp.get_port_lists.return_value = ET.fromstring(f'<r><port_list id="mine"><name>{openvas.SAFE_PORT_LIST}</name></port_list></r>')
         gmp.get_port_list.return_value = ET.fromstring(f'<r><port_list id="mine"><port_ranges>{ranges}</port_ranges></port_list></r>')
         with self.assertRaises(openvas.OpenvasError):
             openvas.ensure_port_list(gmp)
@@ -228,14 +243,14 @@ class OpenvasPortListTests(unittest.TestCase):
         gmp.get_port_lists.return_value = ET.fromstring(f'<r><port_list id="{openvas.PORT_LIST[0]}"><name>{openvas.PORT_LIST[1]}</name></port_list></r>')
 
         def one(list_id):
-            ranges = [(1, 1024), (9100, 9100)] if list_id == openvas.PORT_LIST[0] else [(1, 514), (516, 1024)]
+            ranges = [(1, 1024), (9100, 9100)] if list_id == openvas.PORT_LIST[0] else [(1, 101), (103, 501), (503, 514), (516, 1024)]
             body = ''.join(f'<port_range><start>{a}</start><end>{b}</end><type>tcp</type></port_range>' for a, b in ranges)
             return ET.fromstring(f'<r><port_list id="{list_id}"><port_ranges>{body}</port_ranges></port_list></r>')
         gmp.get_port_list.side_effect = one
         gmp.create_port_list.return_value = ET.fromstring('<r id="new"/>')
         self.assertEqual(openvas.ensure_port_list(gmp), 'new')
         name, text = gmp.create_port_list.call_args[0][:2]
-        self.assertEqual((name, text), (openvas.PRINT_SAFE_PORT_LIST, 'T:1-514,516-1024'))
+        self.assertEqual((name, text), (openvas.SAFE_PORT_LIST, 'T:1-101,103-501,503-514,516-1024'))
 
 
 class DiscoverNameTests(unittest.TestCase):

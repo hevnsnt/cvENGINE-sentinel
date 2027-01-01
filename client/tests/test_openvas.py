@@ -21,7 +21,12 @@ class FakeGMP:
 
     def __init__(self, **responses):
         self.calls = []
-        self.responses = responses
+        # every family holds the same one test, which may run (taking tests out is tested in test_openvas_gmp)
+        self.responses = {'get_scan_config_preferences': xml('<get_preferences_response>' + ''.join(
+                              f'<preference><name>{name}</name><value>yes</value></preference>' for name in openvas.ACCOUNT_OPTIONS) + '</get_preferences_response>'),
+                          'get_scan_config_nvts': lambda **kw: xml(f'<get_nvts_response><nvt oid="{openvas.ACCOUNT_OPTIONS_OID}"><category>2</category></nvt>'
+                                                                   '</get_nvts_response>'),
+                          'modify_scan_config_set_nvt_selection': lambda *a: None, **responses}
 
     def __getattr__(self, name):
         def method(*args, **kwargs):
@@ -270,14 +275,15 @@ FAMILIES_XML = ('<get_nvt_families_response><families>'
                 '</families></get_nvt_families_response>')
 
 
-def config_detail(selected=(), nvt_count=100, safe_checks='yes', all_families=('Denial of Service', 'Web application abuses', 'General')):
+def config_detail(selected=(), nvt_count=100, safe_checks='yes', all_families=('Denial of Service', 'Web application abuses', 'General'), growing=0):
     """A get_scan_config answer as gvmd 22.x shapes it: every family listed, the selected ones growing with their NVTs counted."""
     families = ''.join(f'<family><name>{name}</name><nvt_count>{10 if name in selected else 0}</nvt_count><max_nvt_count>10</max_nvt_count>'
-                       f'<growing>{1 if name in selected else 0}</growing></family>' for name in all_families)
+                       f'<growing>{growing if name in selected else 0}</growing></family>' for name in all_families)
     return xml(f'<get_configs_response status="200"><config id="cfg"><name>{openvas.CONFIG_NAME}</name>'
                f'<family_count>{len(selected)}<growing>0</growing></family_count><nvt_count>{nvt_count}<growing>1</growing></nvt_count>'
                f'<families>{families}</families><preferences><preference><nvt oid=""><name/></nvt><name>safe_checks</name>'
-               f'<value>{safe_checks}</value></preference></preferences></config></get_configs_response>')
+               f'<value>{safe_checks}</value></preference><preference><nvt oid=""><name/></nvt><name>{openvas.DEPENDENCIES_PREFERENCE}</name><value>no</value></preference>'
+               f'</preferences></config></get_configs_response>')
 
 
 class EnsureConfigTests(OpenvasTestCase):
@@ -286,8 +292,9 @@ class EnsureConfigTests(OpenvasTestCase):
             get_scan_configs=lambda **kw: xml(f'<get_configs_response>{FULL_AND_FAST_XML}</get_configs_response>'),
             create_scan_config=lambda *a, **kw: xml('<create_scan_config_response id="new-cfg"/>'),
             get_nvt_families=lambda: xml(FAMILIES_XML),
-            # a fresh copy of Full and fast selects everything; after the change, what was asked for
-            get_scan_config=mock.Mock(side_effect=[config_detail(selected=('Denial of Service', 'Web application abuses', 'General')),
+            # a fresh copy of Full and fast selects everything and grows; after the change, what was asked for
+            get_scan_config=mock.Mock(side_effect=[config_detail(selected=('Denial of Service', 'Web application abuses', 'General'), growing=1, safe_checks='no'),
+                                                   config_detail(selected=('Web application abuses', 'General')),
                                                    config_detail(selected=('Web application abuses', 'General'))]),
             modify_scan_config_set_family_selection=lambda *a, **kw: None,
             modify_scan_config_set_scanner_preference=lambda *a, **kw: None,
@@ -299,15 +306,16 @@ class EnsureConfigTests(OpenvasTestCase):
         wanted_names = [w[0] for w in family_call[1][1]]
         self.assertNotIn('Denial of Service', wanted_names)
         self.assertIn('Web application abuses', wanted_names)
-        # gvmd answers 400 to a family that includes all VTs without also growing, so every kept family must be (name, growing, all VTs) = True, True
-        self.assertTrue(all(w[1] is True and w[2] is True for w in family_call[1][1]), family_call[1][1])
+        # static and empty: no family takes a new test by itself; the tests are then chosen one by one
+        self.assertTrue(all(w[1] is False and w[2] is False for w in family_call[1][1]), family_call[1][1])
         self.assertIn('modify_scan_config_set_scanner_preference', gmp.names())
 
     def test_reuses_an_existing_config_by_name_but_still_reapplies_family_selection(self):
         gmp = FakeGMP(
             get_scan_configs=lambda **kw: xml(f'<get_configs_response>{EXISTING_CONFIG_XML}</get_configs_response>'),
             get_nvt_families=lambda: xml(FAMILIES_XML),
-            get_scan_config=lambda *a, **kw: config_detail(selected=('Web application abuses',)),  # an earlier task's narrower selection
+            get_scan_config=mock.Mock(side_effect=[config_detail(selected=('Web application abuses',), growing=1),  # a family that grows by itself
+                                                   config_detail(selected=('Web application abuses',)), config_detail(selected=('Web application abuses',))]),
             modify_scan_config_set_family_selection=lambda *a, **kw: None,
             modify_scan_config_set_scanner_preference=lambda *a, **kw: None,
         )
@@ -369,7 +377,7 @@ def port_ranges_xml(ranges):
 
 def port_list_detail(list_id, **kw):
     """gvmd's answer for one port list: the built-in IANA list holds the print ports, the Sentinel's own list does not."""
-    ranges = [(1, 1024), (9100, 9100), (9200, 9200)] if list_id == openvas.PORT_LIST[0] else [(1, 514), (516, 1024), (9200, 9200)]
+    ranges = [(1, 1024), (9100, 9100), (9200, 9200)] if list_id == openvas.PORT_LIST[0] else [(1, 101), (103, 501), (503, 514), (516, 1024), (9200, 9200)]
     return xml(f'<get_port_lists_response><port_list id="{list_id}"><port_ranges>{port_ranges_xml(ranges)}</port_ranges></port_list>'
                '</get_port_lists_response>')
 
@@ -403,6 +411,14 @@ def happy_gmp():
     )
 
 
+def stopping(gmp):
+    """A ``stop_task`` after which gvmd reports the task as stopped."""
+    def stop(*a):
+        gmp.responses['get_task'] = lambda *a: xml('<get_tasks_response><task><status>Stopped</status>'
+                                                   '<current_report><report id="rep1"/></current_report></task></get_tasks_response>')
+    return stop
+
+
 class RunOpenvasTests(OpenvasTestCase):
     def _happy_gmp(self):
         return happy_gmp()
@@ -421,15 +437,15 @@ class RunOpenvasTests(OpenvasTestCase):
         create_target_call = next(c for c in gmp.calls if c[0] == 'create_target')
         self.assertEqual(create_target_call[2]['hosts'], [HOST])
 
-    def test_the_result_is_not_partial_when_the_task_finished(self):
+    def test_the_result_is_partial_also_when_the_task_finished(self):
         with sessions(self._happy_gmp()):
-            self.assertIs(openvas.run_openvas({HOST: 'www.example.test'})['partial'], False)
+            self.assertIs(openvas.run_openvas({HOST: 'www.example.test'})['partial'], True)
 
     def _out_of_budget_gmp(self, results=True):
         gmp = self._happy_gmp()
         gmp.responses['get_task'] = lambda *a: xml('<get_tasks_response><task><status>Running</status>'
                                                    '<current_report><report id="rep1"/></current_report></task></get_tasks_response>')
-        gmp.responses['stop_task'] = lambda *a: None
+        gmp.responses['stop_task'] = stopping(gmp)
         if not results:
             gmp.responses['get_results'] = lambda **kw: results_page()
         return gmp
@@ -789,14 +805,15 @@ class ExcludedFamiliesTests(OpenvasTestCase):
         gmp = FakeGMP(
             get_scan_configs=lambda **kw: xml(f'<get_configs_response>{EXISTING_CONFIG_XML}</get_configs_response>'),
             get_nvt_families=lambda: xml(FAMILIES_XML),
-            get_scan_config=mock.Mock(side_effect=[config_detail(), config_detail(selected=('Web application abuses',))]),
+            get_scan_config=mock.Mock(side_effect=[config_detail(selected=('General',), growing=1), config_detail(selected=('Web application abuses',)),
+                                                   config_detail(selected=('Web application abuses',))]),
             modify_scan_config_set_family_selection=lambda *a, **kw: None,
             modify_scan_config_set_scanner_preference=lambda *a, **kw: None,
         )
         with self.assertLogs('sentinel.openvas', 'WARNING') as logs:
             openvas.ensure_config(gmp, ['denial of service', 'GENERAL', 'Web aplication abuses'])
         wanted = next(c for c in gmp.calls if c[0] == 'modify_scan_config_set_family_selection')[1][1]
-        self.assertEqual(wanted, [('Web application abuses', True, True)])
+        self.assertEqual(wanted, [('Web application abuses', False, False)])
         self.assertTrue(any('Web aplication abuses' in line for line in logs.output))
 
 
@@ -808,7 +825,8 @@ class ConfigGuardTests(OpenvasTestCase):
             get_scan_configs=lambda **kw: (self.assertTrue(openvas._CONFIG_LOCK.locked()),
                                            xml(f'<get_configs_response>{EXISTING_CONFIG_XML}</get_configs_response>'))[1],
             get_nvt_families=lambda: xml(families),
-            get_scan_config=mock.Mock(side_effect=details or [config_detail(), config_detail(selected=('Web application abuses', 'General'))]),
+            get_scan_config=mock.Mock(side_effect=details or [config_detail(selected=('Web application abuses', 'General'), growing=1),
+                                                          *[config_detail(selected=('Web application abuses', 'General'))] * 2]),
             modify_scan_config_set_family_selection=modify or (lambda *a, **kw: None),
             modify_scan_config_set_scanner_preference=lambda *a, **kw: None,
         )
@@ -820,42 +838,55 @@ class ConfigGuardTests(OpenvasTestCase):
         self.assertNotIn('modify_scan_config_set_family_selection', gmp.names())
 
     def test_a_config_with_no_nvts_after_the_change_is_an_error(self):
-        gmp = self.gmp(details=[config_detail(), config_detail(selected=('General',), nvt_count=0)])
+        gmp = self.gmp(details=[config_detail(), *[config_detail(selected=('General',), nvt_count=0)] * 2])
         with self.assertRaises(openvas.OpenvasError) as raised:
             openvas.ensure_config(gmp, [])
         self.assertIn('no NVTs', str(raised.exception))
 
     def test_an_unchanged_selection_is_not_written_again(self):
-        gmp = self.gmp(details=[config_detail(selected=('Web application abuses', 'General'))])
+        gmp = self.gmp(details=[config_detail(selected=('Web application abuses', 'General'))] * 2)
         self.assertEqual(openvas.ensure_config(gmp, []), 'cfg-existing')
+        self.assertNotIn('modify_scan_config_set_nvt_selection', gmp.names())
         self.assertNotIn('modify_scan_config_set_family_selection', gmp.names())
         self.assertNotIn('modify_scan_config_set_scanner_preference', gmp.names())
         self.assertEqual(gmp.names().count('get_scan_configs'), 1)
 
     def test_safe_checks_off_is_written_again(self):
         gmp = self.gmp(details=[config_detail(selected=('Web application abuses', 'General'), safe_checks='no'),
-                                config_detail(selected=('Web application abuses', 'General'))])
+                                config_detail(selected=('Web application abuses', 'General'))])  # read before and after
         openvas.ensure_config(gmp, [])
         self.assertIn('modify_scan_config_set_scanner_preference', gmp.names())
 
-    def test_a_config_in_use_is_scanned_with_as_it_is_when_it_excludes_at_least_as_much(self):
+    def in_use_with(self, selected, runnable):
+        """A configuration another task holds: it selects ``selected`` of every family, of which ``runnable`` may run."""
         from gvm.errors import GvmResponseError
 
         def in_use(*a, **kw):
             raise GvmResponseError('400', 'Config is in use')
-        narrower = config_detail(selected=('General',))
-        gmp = self.gmp(details=[narrower, narrower], modify=in_use)
-        with self.assertLogs('sentinel.openvas', 'WARNING'):
-            self.assertEqual(openvas.ensure_config(gmp, []), 'cfg-existing')
+
+        def tests(oids):
+            return xml('<get_nvts_response>' + ''.join(f'<nvt oid="{o}"><category>3</category></nvt>' for o in (openvas.ACCOUNT_OPTIONS_OID, *oids))
+                       + '</get_nvts_response>')
+        gmp = self.gmp(details=[config_detail(selected=('General',))] * 2, modify=in_use)
+        gmp.responses['get_scan_config_nvts'] = lambda **kw: tests(selected if 'config_id' in kw else runnable)
+        gmp.responses['modify_scan_config_set_nvt_selection'] = in_use
+        return gmp
+
+    def test_a_config_in_use_is_scanned_with_as_it_is_when_it_selects_nothing_that_may_not_run(self):
+        self.assertEqual(openvas.ensure_config(self.in_use_with(['1.1'], ['1.1', '1.2']), []), 'cfg-existing')
+
+    def test_a_config_in_use_that_selects_a_test_that_may_not_run_fails_the_task(self):
+        with self.assertRaises(openvas.OpenvasError) as raised:
+            openvas.ensure_config(self.in_use_with(['1.1', '1.2'], ['1.1']), [])
+        self.assertIn('in use', str(raised.exception))
+        self.assertIn('1.2', str(raised.exception))
 
     def test_a_config_in_use_that_scans_an_excluded_family_fails_the_task(self):
-        from gvm.errors import GvmResponseError
-
-        def in_use(*a, **kw):
-            raise GvmResponseError('400', 'Config is in use')
-        gmp = self.gmp(details=[config_detail(selected=('Denial of Service', 'General'))] * 2, modify=in_use)
+        gmp = self.in_use_with(['1.1'], ['1.1'])
+        gmp.responses['get_scan_config'] = mock.Mock(side_effect=[config_detail(selected=('Denial of Service', 'General'))] * 3)
         with self.assertRaises(openvas.OpenvasError) as raised:
             openvas.ensure_config(gmp, [])
+        self.assertIn('Denial of Service', str(raised.exception))
         self.assertIn('in use', str(raised.exception))
 
     def test_other_gvmd_refusals_are_not_swallowed(self):
@@ -998,18 +1029,19 @@ class RunOutcomeTests(OpenvasTestCase):
         gmp = self.happy()
         full = results_page(*[RESULT_WITH_CVE] * openvas.RESULT_PAGE, count=openvas.MAX_RESULTS)
         gmp.responses['get_results'] = lambda **kw: full
-        with sessions(gmp):
+        with sessions(gmp), self.assertLogs('sentinel.openvas', 'WARNING') as logs:
             result = openvas.run_openvas({HOST: ''})
         self.assertEqual(len(result['results']), openvas.MAX_RESULTS)
-        self.assertIs(result['partial'], True)
+        # every run is reported partial, so what can be told apart is the reason the log gives
+        self.assertIn(f'hit the cap of {openvas.MAX_RESULTS} results', '\n'.join(logs.output))
 
     def test_a_run_that_read_fewer_results_than_gvmd_counts_is_partial(self):
         gmp = self.happy()
         gmp.responses['get_results'] = lambda **kw: results_page(RESULT_WITH_CVE, count=3)
-        with sessions(gmp):
+        with sessions(gmp), self.assertLogs('sentinel.openvas', 'WARNING') as logs:
             result = openvas.run_openvas({HOST: ''})
         self.assertEqual(len(result['results']), 1)
-        self.assertIs(result['partial'], True)
+        self.assertIn('gvmd counts 3 result(s), 1 read', '\n'.join(logs.output))
 
     def test_a_run_whose_cves_gvmd_left_out_is_partial_and_says_so(self):
         """camstork, cvENGINE #394: read as "without a CVE", a stale NVT cache made the server close every earlier finding on the host."""
@@ -1022,7 +1054,7 @@ class RunOutcomeTests(OpenvasTestCase):
         gmp.responses['get_results'] = lambda **kw: results_page(RESULT_WITH_CVE)
         with sessions(gmp):
             result = openvas.run_openvas({HOST: ''})
-        self.assertEqual((result['nvt_cache_stale'], result['partial']), (0, False))
+        self.assertEqual((result['nvt_cache_stale'], result['partial']), (0, True))
 
     def test_a_run_whose_every_result_is_unusable_is_partial_not_a_clean_scan(self):
         gmp = self.happy()
@@ -1045,7 +1077,7 @@ class RunOutcomeTests(OpenvasTestCase):
         gmp.responses['get_results'] = lambda **kw: results_page()
         with sessions(gmp):
             result = openvas.run_openvas({HOST: ''})  # a clean scan, not a read mismatch
-        self.assertEqual((result['results'], result['scanned_addresses'], result['partial']), ([], ['192.0.2.10'], False))
+        self.assertEqual((result['results'], result['scanned_addresses'], result['partial']), ([], ['192.0.2.10'], True))
 
     def test_a_count_in_digits_int_does_not_take_is_skipped_not_an_error(self):
         for odd in ('²', '¹²', '①'):  # superscript two, superscript one two, circled one: str.isdigit() says yes to these
@@ -1108,7 +1140,7 @@ class StopTests(OpenvasTestCase):
     def running_gmp(self):
         gmp = happy_gmp()
         gmp.responses['get_task'] = lambda *a: xml('<get_tasks_response><task><status>Running</status></task></get_tasks_response>')
-        gmp.responses['stop_task'] = lambda *a: None
+        gmp.responses['stop_task'] = stopping(gmp)
         return gmp
 
     def test_the_daemon_can_kill_a_run_through_its_handle(self):
