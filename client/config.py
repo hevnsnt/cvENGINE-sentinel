@@ -45,8 +45,12 @@ CREDENTIAL_FEATURE = 'credential_filter'
 # the owner's switch (``active_checks``, ``login_checks``, ``industrial_scripts``, ``login_and_write_checks``, ``snmp_public``). A build can say contract 16 and
 # not have them (PR 166 alone), so the server asks for this name before it hands out WPScan, SSH, OpenVAS or UDP work.
 SAFE_TOOLS_FEATURE = 'safe_tools'
+# ``safe_openvas`` (every Sentinel): an OpenVAS scan whose task allows nothing has the options against known passwords set, no dependency brings a left-out test
+# back, and the tests of ``openvas_left_out``, the family SNMP and UDP 161 are out. Test builds that say ``safe_tools`` do less, so the server asks for this name
+# before it hands out OpenVAS work.
+SAFE_OPENVAS_FEATURE = 'safe_openvas'
 SAFE_TOOLS_CONTRACT = 16  # an older server reads silence about a check as "gone" (``server_reads_silence_as_gone``)
-BUILTIN_FEATURES = ('secret_read', 'vantage', CREDENTIAL_FEATURE, SAFE_TOOLS_FEATURE)
+BUILTIN_FEATURES = ('secret_read', 'vantage', CREDENTIAL_FEATURE, SAFE_TOOLS_FEATURE, SAFE_OPENVAS_FEATURE)
 # What every other Sentinel reports in ``info.features``: ``bbot_keys`` says this client reads a bbot discovery task's API keys through the single-use
 # secret read, keeps them only in a private file for the run, and masks them in everything it reports. A server sends keys only to a Sentinel that says so
 # (and the owner has not switched it off); an old Sentinel does not say it and never gets them. Optional: a server that does not know it ignores it.
@@ -55,7 +59,7 @@ BUILTIN_FEATURES = ('secret_read', 'vantage', CREDENTIAL_FEATURE, SAFE_TOOLS_FEA
 # Sentinel that is not its built-in scanner only when it says so AND the sign-in's owner allowed external Sentinels for it. ``signed_in_allowed`` (the
 # operator's own switch, CVENGINE_SENTINEL_SIGNED_IN=0) leaves it out.
 SIGNED_IN_FEATURE = 'secret_read_external'
-EXTERNAL_FEATURES = ('bbot_keys', CREDENTIAL_FEATURE, SIGNED_IN_FEATURE, SAFE_TOOLS_FEATURE)
+EXTERNAL_FEATURES = ('bbot_keys', CREDENTIAL_FEATURE, SIGNED_IN_FEATURE, SAFE_TOOLS_FEATURE, SAFE_OPENVAS_FEATURE)
 
 logger = logging.getLogger('sentinel.config')
 

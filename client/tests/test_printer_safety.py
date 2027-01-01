@@ -212,7 +212,8 @@ class OpenvasPortListTests(unittest.TestCase):
     def test_the_print_ports_are_cut_out_of_the_iana_list(self):
         self.assertEqual(openvas.safe_ranges([(1, 1024), (9000, 9200)], industrial=True), 'T:1-514,516-1024,9000-9099,9108-9200')
         self.assertEqual(openvas.safe_ranges([(515, 515), (9100, 9107)], industrial=True), '')
-        self.assertEqual(openvas.safe_ranges([(1, 1024)], [(53, 53), (161, 162), (515, 515), (9100, 9101)], industrial=True), 'T:1-514,516-1024,U:53,161-162')
+        self.assertEqual(openvas.safe_ranges([(1, 1024)], [(53, 53), (161, 162), (515, 515), (9100, 9101)], industrial=True, snmp=True), 'T:1-514,516-1024,U:53,161-162')
+        self.assertEqual(openvas.safe_ranges([(1, 1024)], [(53, 53), (161, 162)], industrial=True), 'T:1-514,516-1024,U:53,162')
         self.assertEqual(openvas.safe_ranges([], [(53, 53)]), '')  # no TCP at all is refused, UDP alone never starts a scan
 
     def test_the_ports_of_controllers_are_cut_out_too_unless_the_task_allows_them(self):
@@ -222,7 +223,7 @@ class OpenvasPortListTests(unittest.TestCase):
             tcp, udp = openvas.safe_ranges(everything, everything, word)[2:].split(',U:')
             left = {name: {p for part in text.split(',') for p in range(int(part.split('-')[0]), int(part.split('-')[-1]) + 1)} for name, text in (('tcp', tcp), ('udp', udp))}
             self.assertEqual(set(range(1, 65536)) - left['tcp'], {*printers.PRINT_PORTS, *flags.INDUSTRIAL_PORTS}, word)
-            self.assertEqual(set(range(1, 65536)) - left['udp'], {*printers.PRINT_PORTS, *flags.INDUSTRIAL_UDP_PORTS}, word)
+            self.assertEqual(set(range(1, 65536)) - left['udp'], {*printers.PRINT_PORTS, *flags.INDUSTRIAL_UDP_PORTS, openvas.SNMP_PORT}, word)
 
     def test_a_list_that_still_names_a_port_of_a_controller_is_refused(self):
         def gmp(name):
@@ -233,7 +234,7 @@ class OpenvasPortListTests(unittest.TestCase):
             return fake
         with self.assertRaises(openvas.OpenvasError):
             openvas.ensure_port_list(gmp(openvas.SAFE_PORT_LIST))
-        self.assertEqual(openvas.ensure_port_list(gmp(openvas.PRINT_SAFE_PORT_LIST), industrial=True), 'mine')
+        self.assertEqual(openvas.ensure_port_list(gmp(openvas.PRINT_SAFE_PORT_LIST), industrial=True, snmp=True), 'mine')
 
     def test_a_list_that_still_names_a_print_port_is_refused(self):
         ranges = '<port_range><start>1</start><end>65535</end><type>tcp</type></port_range>'

@@ -21,8 +21,10 @@ class FakeGMP:
 
     def __init__(self, **responses):
         self.calls = []
-        # the test that writes to a web server is in a family of its own here and not selected (tests of taking it out: test_openvas_gmp)
+        # the tests that are left out are in a family of their own here and not selected (tests of taking them out: test_openvas_gmp)
         self.responses = {'get_scan_config_nvt': xml('<get_nvts_response><nvt oid="1"><family>Web Servers</family></nvt></get_nvts_response>'),
+                          'get_scan_config_preferences': xml('<get_preferences_response>' + ''.join(
+                              f'<preference><name>{name}</name><value>yes</value></preference>' for name in openvas.ACCOUNT_OPTIONS) + '</get_preferences_response>'),
                           'get_scan_config_nvts': xml('<get_nvts_response/>'), **responses}
 
     def __getattr__(self, name):
@@ -281,7 +283,8 @@ def config_detail(selected=(), nvt_count=100, safe_checks='yes', all_families=('
     return xml(f'<get_configs_response status="200"><config id="cfg"><name>{openvas.CONFIG_NAME}</name>'
                f'<family_count>{len(selected)}<growing>0</growing></family_count><nvt_count>{nvt_count}<growing>1</growing></nvt_count>'
                f'<families>{families}</families><preferences><preference><nvt oid=""><name/></nvt><name>safe_checks</name>'
-               f'<value>{safe_checks}</value></preference></preferences></config></get_configs_response>')
+               f'<value>{safe_checks}</value></preference><preference><nvt oid=""><name/></nvt><name>{openvas.DEPENDENCIES_PREFERENCE}</name><value>no</value></preference>'
+               f'</preferences></config></get_configs_response>')
 
 
 class EnsureConfigTests(OpenvasTestCase):
