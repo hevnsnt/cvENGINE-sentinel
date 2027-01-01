@@ -104,4 +104,5 @@ nothing. It words the run as "stopped at its time budget" although it finished.
 - The lists of what depends on what were made by a search over the text of the tests. A dependency written in an unusual way can be missing from them, and then a
   finding is closed although its test could not speak.
 - The rule was checked against the source of gvmd 26.48.0, openvas-scanner 23.53.1 and python-gvm 27.12.0 and a scripted gvmd, and the default selection was run on a real
-  gvmd 22.7 against throwaway containers on a CI runner, without the switches. One answer may take at most 120 seconds.
+  gvmd 22.7 against throwaway containers on a CI runner, without the switches. A larger installation can answer more slowly. One answer may take at most
+  120 seconds, the one to `stop_task` 300.
