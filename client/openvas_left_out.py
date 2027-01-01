@@ -1,5 +1,5 @@
-"""The OpenVAS tests no scan of this Sentinel runs: the ones outside the families that are left out whole which sign in, write to the target, or can crash a
-service.
+"""OpenVAS tests no scan of this Sentinel runs, whatever their category: the ones found by reading which sign in, write to the target, or can crash a service.
+``openvas_rule`` leaves out every test of an attack category by itself; this list is on top, for the tests of other categories (and it still names attack tests).
 
 Made from Greenbone's public community feed of 2026-12-31 (version 202612310547,
 ``rsync://feed.community.greenbone.net/community/vulnerability-feed/22.04/vt-data/nasl/``). ``safe_checks`` skips none of them: it skips the categories denial,
@@ -19,7 +19,10 @@ SIGN_IN = (
     '105500 105579 105939 106085 106326 106838 107045 107152 107328 107334 108302 108528 112087 113013 113207 114072 114073 114987 140103 140104 140114 140185 '
     '140378 141944 143216 145483 145872 147196 152068 800186 800748 801012 801230 801967 801980 802076 802476 802534 803679 804166 804210 804229 804414 804417 '
     '804653 804766 805021 805506 805540 806805 808159 808183 808200 808238 809082 809335 809426 809427 810996 810997 811336 812376 813416 813607 813883 900883 '
-    '900885 902052 902135 902315 902368 902432 902475 902902 902928 9999996').split()
+    '900885 902052 902135 902315 902368 902432 902475 902902 902928 9999996 '
+    # a second reading (2026-12-31): 100489 registers an account on an open XMPP server and signs in with it, 901215 runs a command over rsh as root, 103858 signs
+    # in with what it read from the router, 106017 as root with an empty password, 803792 and 108305 use a made-up session cookie, the rest put SQL into a sign-in
+    '100489 103858 103976 106017 108305 143506 802302 803006 803792 901215 902772').split()
 
 # Uploads, creates, changes or deletes something, sends mail or a comment, or sets an option of a device. 10498 writes a file to a web server with PUT and tries to
 # delete it, 140054 changes the time servers of a modem, 103172 switches power outlets, 11829 announces a false route, 106614 drops a table of dotCMS, 900816 and 900913
@@ -34,7 +37,9 @@ WRITES = (
     '802637 802638 802639 802640 802641 802642 802643 802855 802861 802946 803009 803019 803109 803110 803340 803477 803703 803777 803866 803953 804021 804078 '
     '804110 804237 804327 804557 804651 804724 804769 804819 804823 805102 805103 805141 805154 805155 805156 805296 805326 805328 805329 805387 805473 805530 '
     '805539 805592 805602 805665 806059 806170 806806 807614 807626 809306 809731 811771 811845 811854 812040 813215 900816 900913 902519 902585 902592 902600 '
-    '903313 903512').split()
+    '903313 903512 '
+    # a second reading (2026-12-31): each writes a file into the web folder; 103601, 103401 and 103762 leave it there
+    '103401 103582 103601 103762 145288').split()
 
 # Sends what ends or hangs a service that has the flaw.
 CRASHES = (

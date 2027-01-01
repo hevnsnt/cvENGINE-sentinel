@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 
 from cvengine_scanner import printers
 
-from . import openvas_left_out, scope
+from . import openvas_rule, scope
 
 logger = logging.getLogger('sentinel.openvas')
 
@@ -52,8 +52,8 @@ STOP_WAIT = 30  # seconds to wait for a stopped task to leave the active states 
 NAME_PREFIX = 'cvengine-sentinel-'  # every task and target this Sentinel creates is named so; nothing else is ever swept
 # Families never scanned from a Sentinel, whatever the server's excluded list says (it can add to these, never remove them).
 # "Default Accounts" signs in with the passwords vendors ship, which can lock an account; "SNMP" tries a list of default community names, and every other test
-# that reads SNMP needs the name it found. ``safe_checks`` stops neither: these tests are of the category "attack" or "gather information". Tests of other
-# families that sign in, write or can crash a service are left out by OID (``openvas_left_out``). There is no switch for any of this.
+# that reads SNMP needs the name it found. ``safe_checks`` stops neither. Every other test is judged one by one by ``openvas_rule.may_run``: no test of an attack
+# category runs, and none of ``openvas_left_out``. There is no switch for any of this.
 MIN_EXCLUDED_FAMILIES = frozenset({'Denial of Service', 'Brute force attacks', 'Default Accounts', 'SNMP'})
 # Greenbone's own options for the same purpose, in its test "Options for Brute Force NVTs": the tests that know them do not start. gvmd names an option
 # ``OID:id:type:name`` (``modify_config_preference``). Both are "no" as shipped.
@@ -65,6 +65,11 @@ ACCOUNT_OPTIONS = {'Disable brute force checks': f'{ACCOUNT_OPTIONS_OID}:3:check
 DEPENDENCIES_PREFERENCE = 'auto_enable_dependencies'
 SNMP_PORT = 161
 # The ports of industrial and building controllers: the data service detection sends can hang a fragile one.
+# The families gvmd selects whole or not at all (gvmd 26.48.0 ``FAMILIES_WHOLE_ONLY``), so their tests cannot be chosen one by one. They are left out: they judge
+# the packages a login over SSH or SMB lists, and no target of this Sentinel has a login.
+WHOLE_ONLY_FAMILIES = frozenset(f'{name} Local Security Checks' for name in (
+    'AIX', 'AlmaLinux', 'Amazon Linux', 'Arch Linux', 'CentOS', 'Debian', 'Fedora', 'FreeBSD', 'Gentoo', 'HCE', 'HP-UX', 'Huawei EulerOS', 'Mageia Linux',
+    'Mandrake', 'Microsoft Office', 'openEuler', 'openSUSE', 'Oracle Linux', 'Red Hat', 'Rocky Linux', 'Slackware', 'Solaris', 'SuSE', 'Ubuntu', 'Windows'))
 INDUSTRIAL_PORTS = frozenset({102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818})
 INDUSTRIAL_UDP_PORTS = frozenset({3671, 9600, 44818, 47808})
 NEVER_TCP = frozenset({*printers.PRINT_PORTS, *INDUSTRIAL_PORTS})
@@ -83,7 +88,7 @@ PORT_LIST = ('4a4717fe-57d2-11e1-9a26-406186ea4fc5', 'All IANA assigned TCP and 
 SAFE_PORT_LIST = 'cvengine-sentinel IANA TCP and UDP without print, industrial and SNMP ports'
 # A new name as well: gvmd does not change a configuration another task is using, and "cvengine-sentinel safe scan" of earlier releases, which stays in gvmd,
 # is never used again.
-CONFIG_NAME = 'cvengine-sentinel scan without logins and writes'
+CONFIG_NAME = 'cvengine-sentinel scan of tests that do not attack'
 ALL_ROWS = 'rows=-1'  # gvmd pages list answers (10 rows by default); a built-in must never fall off the first page
 TASK_PREFERENCES = {'max_checks': '4', 'max_hosts': '1'}  # the defaults (Greenbone's own 4 NVTs at a time); the server's task may set max_checks
 
@@ -810,43 +815,31 @@ def _in_use(exc):
     return 'in use' in str(exc).lower()
 
 
-def _leave_out_tests(gmp, config_id, excluded):
-    """Take the tests of ``openvas_left_out`` out of the configuration. Done for every task, so tests a new feed brought back or moved to another family
-    follow. gvmd has no "all but these": a family's selection is written as the list of its other tests (``manage_set_config_nvts``; the family keeps
-    growing, so new tests still join). Read back afterwards: no scan starts with one of them in it."""
-    from gvm.errors import GvmResponseError
-    by_family = {}
-    for oid in openvas_left_out.OIDS:
+def _selected_tests(gmp, config_id, family):
+    return {n.get('oid') for n in gmp.get_scan_config_nvts(config_id=config_id, family=family).findall('.//nvt') if n.get('oid')}
+
+
+def _runnable_tests(gmp, families):
+    """``{family: {oid}}``: the tests of ``families`` that may run (``openvas_rule.may_run``), by the category gvmd reports for each one now. Read one family at a
+    time, so one answer at a time is held. No scan starts when the categories cannot be read."""
+    from gvm.errors import GvmError
+    out = {}
+    for family in families:
         try:
-            family = _text(gmp.get_scan_config_nvt(oid).find('.//nvt'), 'family')
-        except GvmResponseError as exc:
-            if 'failed to find' not in str(exc).lower():
-                raise
-            continue  # not in this feed: nothing to leave out
-        if not family:
-            raise OpenvasError(f'gvmd does not say which family the test {oid} is in, so it cannot be left out')
-        if family.lower() not in excluded:
-            by_family.setdefault(family, set()).add(oid)
-
-    def selected(family):
-        return [n.get('oid') for n in gmp.get_scan_config_nvts(config_id=config_id, family=family).findall('.//nvt') if n.get('oid')]
-    for family, ours in by_family.items():
-        oids = selected(family)
-        if ours.isdisjoint(oids):
-            continue
-        try:
-            gmp.modify_scan_config_set_nvt_selection(config_id, family, [o for o in oids if o not in ours])
-        except GvmResponseError as exc:
-            if not _in_use(exc):
-                raise
-            raise OpenvasError(f'the scan configuration is in use by another task and still has tests that sign in, write or can crash a service '
-                               f'({reason(exc)})') from None
-        kept = ours.intersection(selected(family))
-        if kept:
-            raise OpenvasError(f'gvmd kept the test {min(kept)}, which signs in, writes or can crash a service, in the scan configuration; no scan starts with it')
+            tests = gmp.get_scan_config_nvts(details=True, family=family).findall('.//nvt')
+        except GvmError as exc:
+            raise OpenvasError(f'gvmd did not list the tests of the family "{clean(family, 100)}" with their categories ({reason(exc)}); no scan configuration is '
+                               'made without them, so no scan starts') from None
+        if tests and all(test.find('category') is None for test in tests):
+            raise OpenvasError(f'gvmd names no category for any test of the family "{clean(family, 100)}", so which of them attack cannot be told; no scan '
+                               'configuration is made without that, so no scan starts')
+        out[family] = {test.get('oid') for test in tests if openvas_rule.may_run(test.get('oid'), test.findtext('category'))}
+    if not any(out.values()):
+        raise OpenvasError('gvmd lists no test that may run (the vulnerability tests may still be loading); the scan configuration would be empty, try again later')
+    return out
 
 
-def _refuse_known_accounts(gmp, config_id, excluded):
+def _refuse_known_accounts(gmp, config_id):
     """Set Greenbone's two options against known passwords (``ACCOUNT_OPTIONS``) and read them back. No scan starts when gvmd does not show both as set, or when
     the configuration does not run the test that hands them to the others."""
     from gvm.errors import GvmResponseError
@@ -865,18 +858,13 @@ def _refuse_known_accounts(gmp, config_id, excluded):
     if left:
         raise OpenvasError(f'gvmd does not show the option "{left[0]}" of the test {ACCOUNT_OPTIONS_OID} as set; no scan starts without it, because tests could '
                            'try known passwords')
-    family = _text(gmp.get_scan_config_nvt(ACCOUNT_OPTIONS_OID).find('.//nvt'), 'family')
-    if not family or family.lower() in excluded:
-        raise OpenvasError(f'the scan configuration leaves out the test {ACCOUNT_OPTIONS_OID} (family "{family}"), which keeps others from trying known passwords; '
-                           'take that family off the excluded list')
 
 
 def ensure_config(gmp, excluded):
-    """The id of this Sentinel's own scan configuration: found by name, or built as a copy of "Full and fast", selecting every NVT family except ``excluded`` and
-    this Sentinel's own minimum (compared without regard to case). It also leaves out the tests that sign in, write or can crash a service
-    (``_leave_out_tests``) and sets Greenbone's options against known passwords (``_refuse_known_accounts``). The selection and the scanner preferences are
-    written only when what gvmd reports differs, one caller at a time, and every one is read back: no scan starts when gvmd does not show it as set, and a
-    configuration with no NVTs would finish "Done" at once with nothing found."""
+    """The id of this Sentinel's own scan configuration: found by name, or made from a copy of "Full and fast". It selects, test by test, what ``openvas_rule``
+    lets run of every NVT family but ``excluded``, this Sentinel's own minimum and ``WHOLE_ONLY_FAMILIES`` (names compared without regard to case). No family grows,
+    so a test a later feed adds is not in it until it was judged here. What gvmd reports is written only when it differs, one caller at a time, and read back:
+    the scanner preferences, Greenbone's options against known passwords, the families and every family's tests. A selected test that may not run stops the scan."""
     from gvm.errors import GvmResponseError
     with _CONFIG_LOCK:
         configs = gmp.get_scan_configs(filter_string=ALL_ROWS)
@@ -887,8 +875,7 @@ def ensure_config(gmp, excluded):
             base = _find(configs, FULL_AND_FAST, 'config')
             if base is None:
                 raise OpenvasError('the "Full and fast" scan configuration is not in gvmd yet (the feed is not loaded)')
-            created = gmp.create_scan_config(base.get('id'), CONFIG_NAME,
-                                             comment="cvENGINE Sentinel: Full and fast without the server's excluded families")
+            created = gmp.create_scan_config(base.get('id'), CONFIG_NAME, comment='cvENGINE Sentinel: only tests that do not attack, sign in or write')
             config_id = created.get('id')
         families = [_text(f, 'name') for f in gmp.get_nvt_families().findall('./families/family') if _text(f, 'name')]
         if not families:
@@ -899,36 +886,60 @@ def ensure_config(gmp, excluded):
         unknown = sorted(name for name in excluded if name.lower() not in known)
         if unknown:  # most likely misspelt: it excludes nothing
             logger.warning('excluded NVT families that match no family in the feed: %s', ', '.join(clean(n, 100) for n in unknown))
-        wanted = [name for name in families if name.lower() not in lowered]
-        current = _config_element(gmp.get_scan_config(config_id))
-        if _selected_families(current) == {name: True for name in wanted} and _safely_set(current):
-            logger.info('the scan configuration already selects what this task asked for')
-        else:
-            # (family, add new NVTs automatically, include all NVTs): gvmd refuses a family that includes all VTs without also growing ("must be
-            # growing and include all VTs or it must be static and empty"), so every kept family is (name, True, True); an excluded family is
-            # left out, hence unselected.
+        whole = {name.lower() for name in WHOLE_ONLY_FAMILIES}
+        wanted = [name for name in families if name.lower() not in lowered | whole]
+        runnable = _runnable_tests(gmp, wanted)
+        in_use = []
+
+        def write(step):
             try:
-                gmp.modify_scan_config_set_family_selection(config_id, [(name, True, True) for name in wanted], auto_add_new_families=False)
-                gmp.modify_scan_config_set_scanner_preference(config_id, 'safe_checks', value='yes')
-                gmp.modify_scan_config_set_scanner_preference(config_id, DEPENDENCIES_PREFERENCE, value='no')
+                step()
             except GvmResponseError as exc:
                 if not _in_use(exc):
                     raise
-                selected = _selected_families(current)
-                # Only a configuration that already leaves out at least everything this task excludes is good enough to scan with.
-                if selected is None or not set(selected) <= set(wanted) or not _safely_set(current):
-                    raise OpenvasError(f'the scan configuration is in use by another task and does not match what this one asked for '
-                                       f'({reason(exc)})') from None
-                logger.warning('the scan configuration is in use by another task (%s); scanning with it as it is', reason(exc))
-            current = _config_element(gmp.get_scan_config(config_id))
+                in_use.append(reason(exc))  # another task holds it: what is read back below decides
+
+        current = _config_element(gmp.get_scan_config(config_id))
         if not _safely_set(current):
-            raise OpenvasError(f'gvmd does not show safe_checks as on and {DEPENDENCIES_PREFERENCE} as off in the scan configuration; no scan starts, because '
+            write(lambda: gmp.modify_scan_config_set_scanner_preference(config_id, 'safe_checks', value='yes'))
+            write(lambda: gmp.modify_scan_config_set_scanner_preference(config_id, DEPENDENCIES_PREFERENCE, value='no'))
+        selected = _selected_families(current) or {}
+        if any(selected.values()) or any(name.lower() in lowered | whole for name in selected):
+            # every family static; one that was selected whole and is not wanted ends up empty (manage_set_config_families)
+            write(lambda: gmp.modify_scan_config_set_family_selection(config_id, [(name, False, False) for name in wanted], auto_add_new_families=False))
+            selected = _selected_families(_config_element(gmp.get_scan_config(config_id))) or {}
+        for family in sorted({*wanted, *selected}):
+            if family.lower() in whole:
+                continue  # gvmd takes no choice of tests for these; the read-back refuses one that is still selected
+            want = runnable.get(family, set())
+            if _selected_tests(gmp, config_id, family) != want:
+                write(lambda: gmp.modify_scan_config_set_nvt_selection(config_id, family, sorted(want)))
+
+        why = f' ({in_use[0]})' if in_use else ''
+        current = _config_element(gmp.get_scan_config(config_id))
+        if not _safely_set(current):
+            raise OpenvasError(f'gvmd does not show safe_checks as on and {DEPENDENCIES_PREFERENCE} as off in the scan configuration{why}; no scan starts, because '
                                'the scanner would also run tests the configuration leaves out')
         selected = _selected_families(current)
-        if selected is None or any(name.lower() in lowered for name in selected):
-            raise OpenvasError('gvmd does not show the scan configuration without the excluded NVT families; no scan starts with it')
-        _leave_out_tests(gmp, config_id, lowered)
-        _refuse_known_accounts(gmp, config_id, lowered)
+        chosen = set()
+        if not selected:
+            raise OpenvasError(f'gvmd shows no NVT family in the scan configuration{why} (it selects no NVTs, or cannot be read back); no scan starts')
+        for family, grows in sorted(selected.items()):
+            name = clean(family, 100)
+            if family not in runnable:
+                raise OpenvasError(f'gvmd kept the family "{name}", which is left out, in the scan configuration{why}; no scan starts with it')
+            if grows:
+                raise OpenvasError(f'the family "{name}" of the scan configuration still takes new tests by itself{why}; no scan starts with it')
+            tests = _selected_tests(gmp, config_id, family)
+            chosen |= tests
+            kept = tests - runnable[family]
+            if kept:
+                raise OpenvasError(f'gvmd kept the test {clean(min(kept), 80)} of the family "{name}", which may not run, in the scan configuration{why}; no scan '
+                                   'starts with it')
+        if ACCOUNT_OPTIONS_OID not in chosen:
+            raise OpenvasError(f'the scan configuration leaves out the test {ACCOUNT_OPTIONS_OID}{why}, which keeps others from trying known passwords; take its family '
+                               'off the excluded list')
+        _refuse_known_accounts(gmp, config_id)
         if _nvt_count(current) <= 0:
             raise OpenvasError('the scan configuration selects no NVTs (gvmd may still be loading its vulnerability tests); try again later')
         return config_id
