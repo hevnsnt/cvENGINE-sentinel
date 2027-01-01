@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cvengine_scanner.tests.test_template_supplement import FLOW, READ, ROOT, _script, generator
+from cvengine_scanner.tests.test_template_supplement import FLOW, READ, ROOT, _script
 
 intake = _script('template_intake')
 supplement = intake.supplement  # the module the script itself uses
