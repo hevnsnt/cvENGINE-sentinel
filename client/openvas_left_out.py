@@ -4,8 +4,8 @@
 Made from Greenbone's public community feed of 2026-12-31 (version 202612310547,
 ``rsync://feed.community.greenbone.net/community/vulnerability-feed/22.04/vt-data/nasl/``). ``safe_checks`` skips none of them: it skips the categories denial,
 destructive attack, kill host and flood, and these are filed as attack, mixed attack or information gathering. The list was made by an AI model, not by a person: a
-search by pattern over the 95,109 tests, and a reading of the lines that build the requests of what it found. A test that hides its request better is not on it, and it
-is no promise about the tests Greenbone adds later. A number is the last part of ``1.3.6.1.4.1.25623.1.0.N``.
+search by pattern over the 95,109 tests, and a reading of what it found. Not every test that runs was read, and of some only the lines that build the requests. The
+reading can be wrong. A test that hides its request better is not on it, and it is no promise about the tests Greenbone adds later. A number is the last part of ``1.3.6.1.4.1.25623.1.0.N``.
 """
 OID_PREFIX = '1.3.6.1.4.1.25623.1.0.'
 
@@ -26,7 +26,13 @@ SIGN_IN = (
     # a third reading (2026-12-31) of every test that runs and sends something itself. 10267 is the detection of SSH: it tries a made-up name and password on every
     # SSH server, and 100259 105586 105788 106845 108350 do it when 10267 did not. 103844 (Redis) and 107040 try a default password, 108478 113763 113765 sign in over
     # rsh, rexec and rlogin, 14274 asks SNMP with "public", 141533 opens the page that signs its caller in, the rest use made-up names
-    '10267 10990 14274 14773 80063 100254 100259 100517 103844 105586 105788 106845 107040 108350 108478 113763 113765 140129 141533').split()
+    '10267 10990 14274 14773 80063 100254 100259 100517 103844 105586 105788 106845 107040 108350 108478 113763 113765 140129 141533 '
+    # a fourth reading (2026-12-31), of the requests in full: a made-up or default session cookie, token, PIN or key (100246 114050 106798 108434 140443 803753
+    # 100099 801069 141987), or one the target hands to anybody and the test then uses where a sign-in belongs (10755 16227 111065 146034), a request shaped to
+    # get past a sign-in (10953 12078 80067 100005 117531 141061), a protected list read without signing in (103827 103828 103832), and 80025, which sends a
+    # sign-in even when no login is configured
+    '10755 10953 12078 16227 80025 80067 100005 100099 100246 103827 103828 103832 106798 108434 111065 114050 117531 140443 141061 141987 146034 801069 '
+    '803753').split()
 
 # Uploads, creates, changes or deletes something, sends mail or a comment, or sets an option of a device. 10498 writes a file to a web server with PUT and tries to
 # delete it, 140054 changes the time servers of a modem, 103172 switches power outlets, 11829 announces a false route, 106614 drops a table of dotCMS, 900816 and 900913
@@ -48,8 +54,10 @@ WRITES = (
     # to a newsgroup, 11134 and 105974 hand in a mail, 11080 forges a line of the mail log, 11222 writes to the terminal of root, 18225 lets the server store a file,
     # 106795 and 140285 start the set-up of the database, 100403 108524 108546 can enroll a host, a player or an agent
     '11033 11080 11134 11222 18225 100403 105974 106795 108036 108524 108546 108708 140285 146116 '
-    # and these run a command on the target
-    '10351 10760 12638 13644 100128 140086').split()
+    # a fourth reading: 140076 makes the device write a backup of itself, 805001 calls an upload script that can store a file
+    '140076 805001 '
+    # and these run a command on the target, or a script somebody left there (12649)
+    '10351 10760 12638 12649 13644 100128 113293 140086 140625').split()
 
 # Sends what ends or hangs a service that has the flaw.
 CRASHES = (
