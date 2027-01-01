@@ -49,6 +49,7 @@ POLL_INTERVAL = 15  # seconds between gmp.get_task polls while a scan runs
 RETRIES = 3  # extra attempts of one GMP step after a transient failure (a gvmd restart, a dropped socket)
 RETRY_DELAY = 10  # seconds between them
 STOP_WAIT = 30  # seconds to wait for a stopped task to leave the active states before deleting it
+STOP_TIMEOUT = 300  # seconds gvmd may take to answer stop_task; it once took longer than the 120 seconds every other request gets
 
 NAME_PREFIX = 'cvengine-sentinel-'  # every task and target this Sentinel creates is named so; nothing else is ever swept
 # Families never scanned from a Sentinel, whatever the server's excluded list says (it can add to these, never remove them).
@@ -120,7 +121,7 @@ _BOOTSTRAP_LOCK = threading.RLock()
 _ACTIVE_IDS = set()
 _ACTIVE_LOCK = threading.Lock()
 STARTED = datetime.now(timezone.utc)  # when this process started: what gvmd holds from before is not of a run here
-_LOGIN_LOCK = None  # the open login file this process holds the lock of (``_only_user_of_login``)
+_LOGIN_LOCK = None  # the open lock file this process holds (``_only_user_of_login``)
 
 
 class OpenvasError(RuntimeError):
@@ -274,9 +275,13 @@ def _drop_pending():
 
 # ----------------------------------------------------------------------------- the GMP session
 
-def _connection():
+def _connection(timeout=120):
     from gvm.connections import UnixSocketConnection
-    return UnixSocketConnection(path=socket_path(), timeout=120)
+    return UnixSocketConnection(path=socket_path(), timeout=timeout)
+
+
+def _stop_connection():
+    return _connection(STOP_TIMEOUT)
 
 
 def _open_gmp(connection_factory=None):
@@ -1128,13 +1133,8 @@ class OpenvasRun:
         return with_session(step, self.connection_factory, self.cancelled)
 
     def stop_quietly(self):
-        if not self.task_id:
-            return
-        try:
-            with session(self.connection_factory) as gmp:
-                gmp.stop_task(self.task_id)
-        except Exception as exc:  # noqa: BLE001 - the task may already be over
-            logger.info('could not stop the GVM task %s (%s)', self.task_id, reason(exc))
+        if self.task_id:
+            _stop_task(self.task_id, self.connection_factory)
 
     def cleanup(self, stop=False):
         """Remove this run's task (with its report) and target from gvmd, once, unless ``CVENGINE_OPENVAS_KEEP_TASKS`` asks to keep them. With
@@ -1146,8 +1146,9 @@ class OpenvasRun:
                 return
             try:
                 with session(self.connection_factory) as gmp:
-                    if task_id and stop:
-                        _stop_and_wait(gmp, task_id)
+                    if task_id and stop and not _stop_and_wait(gmp, task_id, self.connection_factory):
+                        logger.warning('the GVM task %s has not stopped; it and its target are left for the sweep at the next start', task_id)
+                        return
                     if keep_tasks() or self.keep:
                         logger.info('keeping GVM task %s, target %s and report %s for inspection (%s)', task_id, target_id, self.report_id,
                                     'CVENGINE_OPENVAS_KEEP_TASKS' if keep_tasks() else 'its results could not be read; removed when this '
@@ -1193,21 +1194,33 @@ def _delete(gmp, kind, entity_id):
         logger.info('could not remove the GVM %s %s (%s)', kind, entity_id, reason(exc))
 
 
-def _stop_and_wait(gmp, task_id):
-    """Stop a gvmd task and give it about ``STOP_WAIT`` seconds to leave the active states (gvmd refuses to delete a task still stopping)."""
+def _stop_task(task_id, connection_factory=None):
+    """Ask gvmd to stop a task, in a session of its own that waits ``STOP_TIMEOUT`` seconds for the answer. Never raises."""
     try:
-        gmp.stop_task(task_id)
-    except Exception as exc:  # noqa: BLE001 - it may already be over
+        with session(connection_factory or _stop_connection) as gmp:
+            gmp.stop_task(task_id)
+    except Exception as exc:  # noqa: BLE001 - the task may already be over
         logger.info('could not stop the GVM task %s (%s)', task_id, reason(exc))
+
+
+def _stop_and_wait(gmp, task_id, connection_factory=None):
+    """Stop a gvmd task and give it about ``STOP_WAIT`` seconds to leave the active states. True when it did or is gone; False when it is still active or gvmd
+    will not say, and then it must not be deleted."""
+    from gvm.errors import GvmResponseError
+    _stop_task(task_id, connection_factory)
     for attempt in range(max(1, STOP_WAIT // 2)):
         try:
             word = _text(gmp.get_task(task_id).find('./task'), 'status')
-        except Exception:  # noqa: BLE001 - gone, or gvmd will not say: try the delete anyway
-            return
+        except GvmResponseError:  # gvmd knows no such task any more
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.info('could not read the GVM task %s after stopping it (%s)', task_id, reason(exc))
+            return False
         if word not in ACTIVE_STATUSES:
-            return
+            return True
         if attempt + 1 < max(1, STOP_WAIT // 2):
             time.sleep(2)
+    return False
 
 
 def _wait_for_task(run, task_id, deadline):
@@ -1394,13 +1407,16 @@ def _age_hours(text, now):
 
 
 def _only_user_of_login(path=None):
-    """Whether no other running Sentinel works with this gvmd login file: this process takes a lock on it and holds it until it ends. As shipped there is never a
+    """Whether no other running Sentinel works with this gvmd login file: this process takes a lock and holds it until it ends. The lock is on a file of its own,
+    next to the login file, that is never replaced: the login file is (``_write_credentials``), and a lock on it was lost with it. As shipped there is never a
     second one (the compose file runs one Sentinel per gvmd and replaces gvmd's default login at the first use; a fleet node makes a gvmd user per server and
     runs one worker for it). Someone can still point two Sentinels at one file by hand. A login copied into a second file is not noticed."""
     global _LOGIN_LOCK
     if _LOGIN_LOCK is None:
+        lock = (path or credentials_path()) + '.lock'
         try:
-            handle = open(path or credentials_path(), 'rb')  # noqa: SIM115 - held until the process ends
+            os.makedirs(os.path.dirname(lock) or '.', mode=0o700, exist_ok=True)
+            handle = open(os.open(lock, os.O_RDWR | os.O_CREAT, 0o600), 'rb')  # noqa: SIM115 - held until the process ends
         except OSError:
             return False
         try:
@@ -1447,7 +1463,10 @@ def cleanup_orphans(max_age_hours=None, connection_factory=None, now=None):
                     continue
                 if running:
                     logger.warning('stopping the leftover GVM task %s (%s, %.0f hours old)', task_id, clean(name, 60), age)
-                    _stop_and_wait(gmp, task_id)
+                    if not _stop_and_wait(gmp, task_id, connection_factory):
+                        logger.warning('the GVM task %s has not stopped; it is left for a later sweep', task_id)
+                        in_use.add(target_id)
+                        continue
                 if keep:
                     in_use.add(target_id)
                     continue

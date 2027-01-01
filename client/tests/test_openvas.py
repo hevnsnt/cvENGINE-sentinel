@@ -411,6 +411,14 @@ def happy_gmp():
     )
 
 
+def stopping(gmp):
+    """A ``stop_task`` after which gvmd reports the task as stopped."""
+    def stop(*a):
+        gmp.responses['get_task'] = lambda *a: xml('<get_tasks_response><task><status>Stopped</status>'
+                                                   '<current_report><report id="rep1"/></current_report></task></get_tasks_response>')
+    return stop
+
+
 class RunOpenvasTests(OpenvasTestCase):
     def _happy_gmp(self):
         return happy_gmp()
@@ -437,7 +445,7 @@ class RunOpenvasTests(OpenvasTestCase):
         gmp = self._happy_gmp()
         gmp.responses['get_task'] = lambda *a: xml('<get_tasks_response><task><status>Running</status>'
                                                    '<current_report><report id="rep1"/></current_report></task></get_tasks_response>')
-        gmp.responses['stop_task'] = lambda *a: None
+        gmp.responses['stop_task'] = stopping(gmp)
         if not results:
             gmp.responses['get_results'] = lambda **kw: results_page()
         return gmp
@@ -1021,18 +1029,19 @@ class RunOutcomeTests(OpenvasTestCase):
         gmp = self.happy()
         full = results_page(*[RESULT_WITH_CVE] * openvas.RESULT_PAGE, count=openvas.MAX_RESULTS)
         gmp.responses['get_results'] = lambda **kw: full
-        with sessions(gmp):
+        with sessions(gmp), self.assertLogs('sentinel.openvas', 'WARNING') as logs:
             result = openvas.run_openvas({HOST: ''})
         self.assertEqual(len(result['results']), openvas.MAX_RESULTS)
-        self.assertIs(result['partial'], True)
+        # every run is reported partial, so what can be told apart is the reason the log gives
+        self.assertIn(f'hit the cap of {openvas.MAX_RESULTS} results', '\n'.join(logs.output))
 
     def test_a_run_that_read_fewer_results_than_gvmd_counts_is_partial(self):
         gmp = self.happy()
         gmp.responses['get_results'] = lambda **kw: results_page(RESULT_WITH_CVE, count=3)
-        with sessions(gmp):
+        with sessions(gmp), self.assertLogs('sentinel.openvas', 'WARNING') as logs:
             result = openvas.run_openvas({HOST: ''})
         self.assertEqual(len(result['results']), 1)
-        self.assertIs(result['partial'], True)
+        self.assertIn('gvmd counts 3 result(s), 1 read', '\n'.join(logs.output))
 
     def test_a_run_whose_cves_gvmd_left_out_is_partial_and_says_so(self):
         """camstork, cvENGINE #394: read as "without a CVE", a stale NVT cache made the server close every earlier finding on the host."""
@@ -1131,7 +1140,7 @@ class StopTests(OpenvasTestCase):
     def running_gmp(self):
         gmp = happy_gmp()
         gmp.responses['get_task'] = lambda *a: xml('<get_tasks_response><task><status>Running</status></task></get_tasks_response>')
-        gmp.responses['stop_task'] = lambda *a: None
+        gmp.responses['stop_task'] = stopping(gmp)
         return gmp
 
     def test_the_daemon_can_kill_a_run_through_its_handle(self):
