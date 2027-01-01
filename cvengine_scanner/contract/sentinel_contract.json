@@ -1320,6 +1320,19 @@
                 },
                 "description": "Optional: the targets nuclei could not reach (no answer, refused, no such host, or a timeout on every request). They were not scanned: the server records them as failed, not done."
               },
+              "answered": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 260
+                },
+                "description": "Optional, contract 16: the targets that answered every request of this run, so a check that ran and is not among the findings did not match. A target nuclei gave up on in the middle of the run is in unreachable and not_checked instead; one in neither list may have missed a check."
+              },
+              "callbacks": {
+                "type": "boolean",
+                "description": "Optional, contract 16: whether a check that needs the target to call back could see such a call in this run."
+              },
               "not_checked": {
                 "type": "array",
                 "maxItems": 64,
@@ -1551,6 +1564,19 @@
                 },
                 "description": "Optional: the targets nuclei could not reach (no answer, refused, no such host, or a timeout on every request). They were not scanned: the server records them as failed, not done."
               },
+              "answered": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 260
+                },
+                "description": "Optional, contract 16: the targets that answered every request of this run, so a check that ran and is not among the findings did not match. A target nuclei gave up on in the middle of the run is in unreachable and not_checked instead; one in neither list may have missed a check."
+              },
+              "callbacks": {
+                "type": "boolean",
+                "description": "Optional, contract 16: whether a check that needs the target to call back could see such a call in this run."
+              },
               "not_checked": {
                 "type": "array",
                 "maxItems": 64,
@@ -1781,6 +1807,19 @@
                   "maxLength": 260
                 },
                 "description": "Optional: the targets nuclei could not reach (no answer, refused, no such host, or a timeout on every request). They were not scanned: the server records them as failed, not done."
+              },
+              "answered": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 260
+                },
+                "description": "Optional, contract 16: the targets that answered every request of this run, so a check that ran and is not among the findings did not match. A target nuclei gave up on in the middle of the run is in unreachable and not_checked instead; one in neither list may have missed a check."
+              },
+              "callbacks": {
+                "type": "boolean",
+                "description": "Optional, contract 16: whether a check that needs the target to call back could see such a call in this run."
               },
               "not_checked": {
                 "type": "array",
@@ -2178,6 +2217,24 @@
               },
               "partial": {
                 "type": "boolean"
+              },
+              "tests_ran": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "description": "Optional, contract 16: which of the task's known_tests ran and could speak. Only such a test's silence says that a finding is gone. A test that was left out, or that needs what a left-out test finds, is not named."
+              },
+              "tests_ran_without_snmp": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "description": "Optional, contract 16: the known_tests that ran and could speak, but that may have known the product only from SNMP, which was not asked."
               },
               "host_details": {
                 "type": "array",
@@ -7642,7 +7699,7 @@
           },
           "login_and_write_checks": {
             "const": true,
-            "description": "Optional, contract 16: the owner of the server allows the NVT family Default Accounts, which tries the passwords vendors ship, and the tests of client/openvas_left_out.py, which sign in, write to the target or can crash a service (1.3.6.1.4.1.25623.1.0.10498 writes a file to a web server). Without it none of them runs, whatever excluded_families says, and Greenbone's options \"Disable brute force checks\" and \"Disable default account checks\" are set. An older Sentinel ignores the field, leaves out only the families the task names, and always runs the tests."
+            "description": "Optional, contract 16: the owner of the server allows the NVT family Default Accounts, which tries the passwords vendors ship, and the tests that can attack, sign in, write to the target or crash a service: every test of the categories attack, mixed attack, destructive attack, denial, kill host and flood, every test whose category is unknown, and the tests of client/openvas_left_out.py. Without it none of them runs, whatever excluded_families says, and Greenbone's options \"Disable brute force checks\" and \"Disable default account checks\" are set. An older Sentinel ignores the field, leaves out only the families the task names, and always runs the tests."
           },
           "snmp_public": {
             "const": true,
@@ -7651,6 +7708,15 @@
           "industrial_scripts": {
             "const": true,
             "description": "Optional, contract 16: the owner of the server allows requests to industrial and building controllers. Without it the target's port list has none of cvengine_scanner.flags.INDUSTRIAL_PORTS (TCP) and INDUSTRIAL_UDP_PORTS (UDP). An older Sentinel ignores the field and always scans them."
+          },
+          "known_tests": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9.]{3,64}$"
+            },
+            "description": "Optional, contract 16: the OIDs of the OpenVAS findings the server holds on these hosts. The result says which of them answered (tests_ran, tests_ran_without_snmp). A server that sends it, an empty list included, closes nothing for a test the result does not name. Without it a scan that left tests out is reported as partial."
           },
           "preferences": {
             "type": "object"

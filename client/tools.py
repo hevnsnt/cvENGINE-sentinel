@@ -39,7 +39,8 @@ from cvengine_scanner.flags import (DISCOVER_FLAGS, KERNEL_MARKERS, MAX_DISCOVER
                                     NUCLEI_VALIDATE_FLAGS, PATH_PROBE_ODD, PATH_PROBE_PLAIN, TESTSSL_FLAGS, UDP_NSE_SCRIPTS, WAFW00F_TIMEOUT,
                                     WPSCAN_ARGS, WPSCAN_QUICK_TIMEOUT, WPSCAN_THOROUGH_ARGS, host_of, thorough_timeout, udp_nmap_flags, wafw00f_flags, wpscan_active)
 from cvengine_scanner.parsers import (MAX_FINDINGS, MAX_FINDINGS_BYTES, MAX_LIST_ITEMS, Cuts, ToolOutputError, parse_discover_xml,  # noqa: F401
-                                      nmap_scanned_total, parse_naabu_output, parse_nmap_xml, parse_nuclei_errors, parse_nuclei_jsonl, parse_port_reasons, parse_testssl_report,
+                                      nmap_scanned_total, nuclei_coverage, nuclei_had_callbacks, parse_naabu_output, parse_nmap_xml, parse_nuclei_errors,
+                                      parse_nuclei_jsonl, parse_port_reasons, parse_testssl_report,
                                       testssl_result, unreached_targets,
                                       parse_waf_output)
 
@@ -789,6 +790,7 @@ def _allowed_on_port(path, port):
 
 
 NO_CHECK_REASON = 'no check exists for this service'  # the server shows it as it is, and reads it as "nothing to check", not as a failure (it records it as covered for now)
+CUT_OFF_REASON = 'the target stopped answering during the run, so some checks were not asked'
 NO_LIST_REASON = 'the service-port allowlist is missing or empty'  # a fault of this Sentinel: nothing was checked, and the port stays unreachable and due
 DETECTION_WEB_REASON = 'the network detection pass runs on non-web ports only'  # a web target in a network detection task: not run, never an http template
 
@@ -813,9 +815,10 @@ def _run_service_port(target, klass, tags, budget, deadline, extra, templates, r
     run failed is reported as not checked, with the reason.
     ``detection`` is the network detection pass (contract 10, ``flags.nuclei_detection_selection``): only the class's tcp templates whose reviewed path is under
     ``network/detection/``, whatever ``tags`` says; a class with none has no check (``nuclei_allowlist.detection_classes``).
-    Returns ``{'findings', 'unreachable', 'incomplete', 'no_templates', 'reason'}``; ``reason`` is why the port was not fully checked, else ``None``."""
+    Returns ``{'findings', 'unreachable', 'incomplete', 'no_templates', 'reason', 'answered', 'callbacks'}``; ``reason`` is why the port was not fully checked,
+    else ``None``, and ``answered`` says that every template ran without an error."""
     selection = flags.nuclei_detection_selection(klass) if detection else flags.nuclei_service_selection(klass, tags)
-    out = {'findings': [], 'unreachable': False, 'incomplete': False, 'no_templates': False, 'reason': None}
+    out = {'findings': [], 'unreachable': False, 'incomplete': False, 'no_templates': False, 'reason': None, 'answered': False, 'callbacks': True}
     covered = klass in nuclei_allowlist.detection_classes() if detection else nuclei_allowlist.covers(klass)
     if not covered:  # the list has no template for this service at all (or no list): nothing was checked, and the answer says so
         out['no_templates'] = True
@@ -851,7 +854,7 @@ def _run_service_port(target, klass, tags, budget, deadline, extra, templates, r
     argv = nuclei_flags_for_budget(flags.nuclei_service_flags(selection, budget)) + extra
     port_deadline = min(deadline, _clock() + budget['seconds'] - spent)  # what the banner probe took is part of the port's budget
     pause = flags.nuclei_service_pause_ms(klass, budget) / 1000.0
-    reached = failed = quiet = silent = changed = 0
+    reached = failed = quiet = silent = changed = troubled = 0
     last_error = None
     for index, path in enumerate(files):
         left = port_deadline - _clock()
@@ -873,6 +876,8 @@ def _run_service_port(target, klass, tags, budget, deadline, extra, templates, r
             else:
                 out['findings'] += got['findings']
                 out['incomplete'] = out['incomplete'] or got['incomplete']
+                out['callbacks'] = out['callbacks'] and got.get('callbacks', True)
+                troubled += bool(got.get('any_error'))
                 quiet += got['no_templates']
                 if got['unreachable']:
                     silent += 1
@@ -894,6 +899,7 @@ def _run_service_port(target, klass, tags, budget, deadline, extra, templates, r
     elif out['reason'] or failed:
         out['reason'] = out['reason'] or f'{failed} of {len(files)} template runs failed'
         out['incomplete'] = True
+    out['answered'] = bool(reached) and not (silent or troubled or out['reason'] or out['incomplete'] or out['unreachable'])  # every template ran and none logged an error
     return out
 
 
@@ -1032,6 +1038,7 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
     started = _clock()
     deadline = started + timeout
     findings, unreachable, not_checked, incomplete = [], [], [], False
+    answered, callbacks = [], '-ni' not in extra
     no_check = False  # a port of a service no allowlisted template speaks to: named in ``not_checked`` (never in ``unreachable``: it was not tried and failed)
     quiet = []  # per pass: whether its filter matched no template (nothing to check)
     attempts = failures = 0
@@ -1084,6 +1091,11 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
                 findings += got['findings']
                 unreachable += got['unreachable']
                 incomplete = incomplete or got['incomplete']
+                answered += got.get('answered') or []
+                callbacks = callbacks and got.get('callbacks', True)
+                if got.get('cut_off'):  # nuclei dropped it in the middle: the templates after that were never asked, so it is not fully checked and stays due
+                    unreachable += got['cut_off']
+                    not_checked.extend({'target': t, 'reason': CUT_OFF_REASON} for t in got['cut_off'])
                 if got['incomplete']:
                     not_checked.extend({'target': t, 'reason': 'the run ran out of time'} for t in got['unreachable'])
                 quiet.append(got['no_templates'])
@@ -1112,6 +1124,9 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
         findings += got['findings']
         incomplete = incomplete or got['incomplete']
         quiet.append(got['no_templates'])
+        callbacks = callbacks and got.get('callbacks', True)
+        if got.get('answered'):
+            answered.append(target)
         if got['reason'] == NO_CHECK_REASON:
             no_check = True
             not_checked.append({'target': target, 'reason': NO_CHECK_REASON})
@@ -1125,7 +1140,9 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
     if quiet and all(quiet) and not findings and not incomplete and not unreachable and not no_check and not skipped_web and not refused:
         # the filter this task asked for matches no template in this set: there is nothing to check on these targets, which is an answer, not a failure
         return {'findings': [], 'templates_release': release, 'unreachable': [], 'no_templates': True}
-    out = {'findings': findings, 'templates_release': release, 'unreachable': [t for t in targets if t in set(unreachable)] + list(refused)}
+    out = {'findings': findings, 'templates_release': release, 'unreachable': [t for t in targets if t in set(unreachable)] + list(refused),
+           # contract 16: what the server may read from a finding this run did not report again (``nuclei_coverage``)
+           'answered': [t for t in targets if t in set(answered) - set(unreachable)], 'callbacks': callbacks}
     if incomplete:
         out['incomplete'] = True
     if not_checked:
@@ -1200,7 +1217,10 @@ def _nuclei_pass(targets, argv_flags, timeout, register, secret_file, filtered):
             os.unlink(path)
         found = parse_nuclei_jsonl(output, evidence=secret_file is None, cuts=_nuclei_cuts())  # a signed-in run keeps no request or response (its sign-in is in them)
         errors = parse_nuclei_errors(_read_error_log(errlog))
-    return {'findings': found, 'unreachable': unreached_targets(targets, errors, {f['host'] for f in found}), 'incomplete': False, 'no_templates': False}
+    unreached = unreached_targets(targets, errors, {f['host'] for f in found})
+    answered, cut_off = nuclei_coverage(targets, errors, found)
+    return {'findings': found, 'unreachable': unreached, 'incomplete': False, 'no_templates': False, 'answered': answered,
+            'cut_off': [t for t in cut_off if t not in unreached], 'any_error': any(errors.values()), 'callbacks': nuclei_had_callbacks(errors)}
 
 
 def _read_error_log(path):

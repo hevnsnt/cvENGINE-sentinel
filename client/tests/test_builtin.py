@@ -55,12 +55,12 @@ class ConfigTests(Env):
         with mock.patch('client.control.updater_info', return_value={'installed': False}):
             out = daemon.info()
         self.assertIs(out['builtin'], True)
-        self.assertEqual(out['features'], ['secret_read', 'vantage', 'credential_filter', 'safe_tools', 'safe_openvas'])
+        self.assertEqual(out['features'], ['secret_read', 'vantage', 'credential_filter', 'safe_tools', 'openvas_reads_only'])
 
     def test_an_external_sentinel_advertises_bbot_keys_the_credential_filter_and_the_sign_in_read_and_nothing_else(self):
         with mock.patch('client.control.updater_info', return_value={'installed': False}), mock.patch.object(config, 'builtin', return_value=False):
             out = daemon.info()
-        self.assertEqual(out['features'], ['bbot_keys', 'credential_filter', 'secret_read_external', 'safe_tools', 'safe_openvas'])
+        self.assertEqual(out['features'], ['bbot_keys', 'credential_filter', 'secret_read_external', 'safe_tools', 'openvas_reads_only'])
         self.assertNotIn('secret_read', out['features'])  # the built-in image's word: never said by another Sentinel
         self.assertNotIn('builtin', out)
         self.assertEqual(out['contract_version'], config.CONTRACT_VERSION)
@@ -106,7 +106,7 @@ class ExternalTests(Env):
     def test_an_external_sentinel_whose_operator_opted_out_reports_no_sign_in_feature(self):
         os.environ['CVENGINE_SENTINEL_SIGNED_IN'] = '0'
         with mock.patch('client.control.updater_info', return_value={'installed': False}):
-            self.assertEqual(daemon.info()['features'], ['bbot_keys', 'credential_filter', 'safe_tools', 'safe_openvas'])
+            self.assertEqual(daemon.info()['features'], ['bbot_keys', 'credential_filter', 'safe_tools', 'openvas_reads_only'])
 
     def test_an_external_sentinel_whose_operator_opted_out_refuses_a_signed_in_task(self):
         os.environ['CVENGINE_SENTINEL_SIGNED_IN'] = '0'

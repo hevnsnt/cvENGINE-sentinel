@@ -194,7 +194,8 @@ class OldServerTests(unittest.TestCase):
             with self.subTest(version=version, writes=writes), test_openvas.sessions(test_openvas.happy_gmp()), \
                     mock.patch('client.openvas.credentials', return_value=('u', 'p'), create=True), \
                     mock.patch('client.scope.own_addresses', return_value=frozenset()), mock.patch('client.openvas.OPEN_CONFIG_NAME', openvas.CONFIG_NAME):
-                result = openvas.run_openvas({test_openvas.HOST: 'www.example.test'}, login_and_write_checks=writes, industrial_scripts=writes, snmp_public=writes)
+                result = openvas.run_openvas({test_openvas.HOST: 'www.example.test'}, login_and_write_checks=writes, industrial_scripts=writes, snmp_public=writes,
+                                             known_tests=[])
                 self.assertIs(result['partial'], partial)
                 self.assertEqual(len(result['results']), 1)  # what it found arrives either way
 
@@ -205,7 +206,7 @@ class SwitchTests(unittest.TestCase):
         for builtin in (False, True):
             with mock.patch('client.config.builtin', return_value=builtin):
                 self.assertIn('safe_tools', daemon.info()['features'])
-                self.assertIn('safe_openvas', daemon.info()['features'])  # a test build that only says safe_tools does less for OpenVAS
+                self.assertIn('openvas_reads_only', daemon.info()['features'])  # a test build that only says safe_tools does less for OpenVAS
 
     def test_the_switch_in_the_task_brings_each_part_back(self):
         wp = {kind: command(kind, active_checks=True) for kind in ('wpscan', 'wpscan_thorough')}

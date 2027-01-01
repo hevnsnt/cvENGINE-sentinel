@@ -45,10 +45,11 @@ CREDENTIAL_FEATURE = 'credential_filter'
 # the owner's switch (``active_checks``, ``login_checks``, ``industrial_scripts``, ``login_and_write_checks``, ``snmp_public``). A build can say contract 16 and
 # not have them (PR 166 alone), so the server asks for this name before it hands out WPScan, SSH, OpenVAS or UDP work.
 SAFE_TOOLS_FEATURE = 'safe_tools'
-# ``safe_openvas`` (every Sentinel): an OpenVAS scan whose task allows nothing has the options against known passwords set, no dependency brings a left-out test
-# back, and the tests of ``openvas_left_out``, the family SNMP and UDP 161 are out. Test builds that say ``safe_tools`` do less, so the server asks for this name
-# before it hands out OpenVAS work.
-SAFE_OPENVAS_FEATURE = 'safe_openvas'
+# ``openvas_reads_only`` (every Sentinel): an OpenVAS scan whose task allows nothing runs only the tests ``openvas_rule`` lets run (none that attacks, by the category
+# gvmd reports), has the options against known passwords set, no dependency brings a left-out test back, and the family SNMP and UDP 161 are out; and the result
+# says which tests spoke (``openvas_reach``). Test builds that say ``safe_tools`` or ``safe_openvas`` do less, so the server asks for this name before it hands
+# out OpenVAS work.
+SAFE_OPENVAS_FEATURE = 'openvas_reads_only'
 SAFE_TOOLS_CONTRACT = 16  # an older server reads silence about a check as "gone" (``server_reads_silence_as_gone``)
 BUILTIN_FEATURES = ('secret_read', 'vantage', CREDENTIAL_FEATURE, SAFE_TOOLS_FEATURE, SAFE_OPENVAS_FEATURE)
 # What every other Sentinel reports in ``info.features``: ``bbot_keys`` says this client reads a bbot discovery task's API keys through the single-use

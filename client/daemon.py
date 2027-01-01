@@ -1481,7 +1481,8 @@ class Daemon:
             out = runner(target.get('hosts') or {}, target.get('excluded_families') or [], target.get('max_hours'), register=register,
                          preferences=target.get('preferences'),
                          # contract 16: off unless the task says so
-                         **{name: True for name in ('login_and_write_checks', 'industrial_scripts', 'snmp_public') if target.get(name) is True})
+                         **{name: True for name in ('login_and_write_checks', 'industrial_scripts', 'snmp_public') if target.get(name) is True},
+                         **({'known_tests': target['known_tests']} if 'known_tests' in target else {}))
         return {'outcome': 'done', **out}
 
     def _approved_check(self, task_id):

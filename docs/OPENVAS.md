@@ -1,0 +1,82 @@
+# OpenVAS on a Sentinel
+
+A Sentinel never changes what Greenbone ships. It builds its own scan configuration and port list in gvmd and reads them back. What they leave out follows three
+switches of the cvENGINE server, all off as shipped. A Sentinel's own `.env` cannot turn them on.
+
+| Switch on the server | Field of the task | What it brings back |
+| --- | --- | --- |
+| `CVENGINE_OPENVAS_LOGINS_AND_WRITES=1` | `login_and_write_checks` | every family but the two that are always out, with all its tests |
+| `CVENGINE_SNMP_PUBLIC=1` | `snmp_public` | the family "SNMP" and UDP 161 |
+| `CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1` | `industrial_scripts` | the ports of industrial and building controllers |
+
+## What a scan leaves out as shipped
+
+**A test that can attack and was not read in full does not run.** At every scan the Sentinel asks gvmd for the category of each test in the loaded feed and
+selects the tests one by one (`client/openvas_rule.py`), so a test a later feed adds is judged the same way. No family takes new tests by itself.
+
+| What | Why |
+| --- | --- |
+| Categories attack, mixed attack, destructive attack, denial, kill host, flood | they can sign in, write or crash; nobody read them one by one |
+| A test with no category, an unknown one, or 0 (`ACT_INIT`, which is also what gvmd holds when it was told none) | unknown. One exception, read in full: 810000, the check for helper tools |
+| Families "Denial of Service", "Brute force attacks" (always) | crash services, guess passwords |
+| Family "Default Accounts" | signs in with the passwords vendors ship, which can lock an account |
+| Family "SNMP" and UDP 161 | tries default community names; everything that reads SNMP needs one |
+| The "... Local Security Checks" families | judge packages listed over a login, which no target has; gvmd selects them whole only |
+| 398 tests by OID (`client/openvas_left_out.py`), whatever their category | 155 sign in, 208 write to the target, 35 can crash a service |
+| Options of test 1.3.6.1.4.1.25623.1.0.103697 | "Disable brute force checks" and "Disable default account checks" are set to yes |
+| `auto_enable_dependencies` = no (always) | by default the scanner runs left-out tests again when another test depends on them |
+| TCP 102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818 and UDP 3671, 9600, 44818, 47808 | industrial and building controllers |
+| TCP and UDP 515, 9100 to 9107 (always) | printers print what arrives there |
+
+`safe_checks` stays on. The scan configuration is `cvengine-sentinel scan of tests that do not attack`, the port list
+`cvengine-sentinel IANA TCP and UDP without print, industrial and SNMP ports`. Each choice of switches has a port list name of its own. A task that allows logins
+and writes uses the configuration `cvengine-sentinel safe scan`, the name of earlier releases, and never the one above.
+
+A task fails, and no scan starts, when gvmd does not show one of these as set, or still shows a family or a test that was left out.
+
+## Coverage that is lost
+
+Counted in the Community Feed 202612310547 (95,109 tests). 29,609 are selected.
+
+| Category | In the feed | Run | Left out |
+| --- | --- | --- | --- |
+| attack | 3,202 | 0 | 3,202 |
+| mixed attack | 79 | 0 | 79 |
+| destructive attack | 60 | 0 | 60 |
+| denial | 318 | 0 | 318 |
+| kill host | 17 | 0 | 17 |
+| flood | 4 | 0 | 4 |
+| init (0) | 178 | 1 | 177 |
+| gather information | 91,184 | 29,544 | 61,640 (59,414 local security checks, 2,198 excluded families, 28 listed) |
+| settings | 35 | 32 | 3 |
+| scanner | 12 | 12 | 0 |
+| end | 20 | 20 | 0 |
+
+So OpenVAS no longer proves by an attack that a web application or service is vulnerable; it reports what versions and configuration show. The Nmap NSE tests are
+gone with "init". PostgreSQL is not read at all, because its detection signs in.
+
+## What the server may read from silence
+
+cvENGINE closes an OpenVAS finding when a complete scan does not report it any more. That is right only when its test ran and could speak. The task names the
+tests of the findings the server holds on these hosts (`known_tests`). The result answers for each of them (`client/openvas_reach.py`):
+
+- `tests_ran`: it ran, and everything it needs ran too.
+- `tests_ran_without_snmp`: it ran, but it may have known the product only from SNMP, which was not asked.
+- in neither: it was left out, needs what a left-out test finds, was changed after 2026-12-31, or is not in this feed. Its silence says nothing, and the finding
+  stays open until a person closes it or the owner allows the tests.
+
+gvmd does not say which test another one depends on. The two lists in `client/openvas_reach.py` were made from the feed named above. When a later feed files one of
+the detections under another category, the Sentinel names no test at all.
+
+A server that does not send `known_tests`, or that is older than contract 16, gets every such scan as `partial: true` and without `host_details`, and closes
+nothing. It words the run as "stopped at its time budget" although it finished.
+
+## What this cannot promise
+
+- The rule trusts the category a test declares. A test filed as "gather information" that signs in or writes runs unless it is on the list. An AI model made the
+  list with a search by pattern and by reading lines; a review found misses once and may again. Tests added later to that category are not judged.
+- Tests that stay still send requests that probe, and some sign in to FTP as `anonymous`.
+- The lists of what depends on what were made by a search over the text of the tests. A dependency written in an unusual way can be missing from them, and then a
+  finding is closed although its test could not speak.
+- The rule was checked against the source of gvmd 26.48.0, openvas-scanner 23.53.1 and python-gvm 27.12.0 and a scripted gvmd, not a running gvmd. How long gvmd
+  takes to list 33,000 tests with their details and to store a selection of 29,600 was not measured; one answer may take at most 120 seconds.

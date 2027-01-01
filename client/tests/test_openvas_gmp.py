@@ -3,11 +3,12 @@ sends, which a fake GMP object that accepts any arguments cannot (the rejected f
 import base64
 import os
 import tempfile
+import time
 import unittest
 from unittest import mock
 from xml.etree import ElementTree as ET
 
-from client import config, openvas
+from client import config, openvas, openvas_left_out, openvas_reach
 
 HOST = '52.151.200.60'
 REPORT = (f'<get_reports_response status="200" status_text="OK"><report id="rep1"><report id="rep1">'
@@ -34,14 +35,24 @@ def results_answer(*results, count=None):
 
 FAMILIES = ('Denial of Service', 'Brute force attacks', 'Web application abuses', 'General')
 NTP_CHANGE = '1.3.6.1.4.1.25623.1.0.140054'  # "Eir D1000 Modem CWMP Remote Command Execution": sets the time servers of the modem
-GENERAL = ('1.3.6.1.4.1.25623.1.0.1', openvas.WRITING_OID, NTP_CHANGE, '1.3.6.1.4.1.25623.1.0.2')  # the tests of the family General here
+WRITING_OID = '1.3.6.1.4.1.25623.1.0.10498'  # writes a file to a web server with PUT
+GENERAL = ('1.3.6.1.4.1.25623.1.0.1', WRITING_OID, NTP_CHANGE, '1.3.6.1.4.1.25623.1.0.2')  # the tests of the family General here
 
 
-def config_answer(selected, dependencies='no'):
-    families = ''.join(f'<family><name>{name}</name><nvt_count>{5 if name in selected else 0}</nvt_count><max_nvt_count>5</max_nvt_count>'
-                       f'<growing>{1 if name in selected else 0}</growing></family>' for name in FAMILIES)
+ATTACK = '1.3.6.1.4.1.25623.1.0.9999991'  # an attack test no list names
+# the feed of the scripted gvmd: family -> test -> the category gvmd reports for it (3 gather information, 4 attack, 2 settings)
+FEED = {'Denial of Service': {'1.3.6.1.4.1.25623.1.0.3': '3'},
+        'Brute force attacks': {'1.3.6.1.4.1.25623.1.0.4': '3'},
+        'Web application abuses': {'1.3.6.1.4.1.25623.1.0.5': '3'},
+        'General': {**dict.fromkeys(GENERAL, '3'), ATTACK: '4', openvas.ACCOUNT_OPTIONS_OID: '2'}}
+SAFE_GENERAL = {'1.3.6.1.4.1.25623.1.0.1', '1.3.6.1.4.1.25623.1.0.2', openvas.ACCOUNT_OPTIONS_OID}
+
+
+def config_answer(selected, dependencies='no', growing=()):
+    families = ''.join(f'<family><name>{name}</name><nvt_count>5</nvt_count><max_nvt_count>5</max_nvt_count>'
+                       f'<growing>{1 if name in growing else 0}</growing></family>' for name in selected)
     return (f'<get_configs_response status="200" status_text="OK"><config id="cfg-1"><name>{openvas.CONFIG_NAME}</name>'
-            f'<nvt_count>{5 * len(selected)}<growing>1</growing></nvt_count><families>{families}</families>'
+            f'<nvt_count>{5 * len(selected)}<growing>0</growing></nvt_count><families>{families}</families>'
             f'<preferences><preference><nvt oid=""><name/></nvt><name>safe_checks</name><value>yes</value></preference>'
             f'<preference><nvt oid=""><name/></nvt><name>{openvas.DEPENDENCIES_PREFERENCE}</name><value>{dependencies}</value></preference></preferences>'
             f'</config></get_configs_response>')
@@ -75,10 +86,13 @@ class ScriptedGvmd:
             'get_reports': REPORT,
         }
         self.script.update(script)
-        self.modified = False
+        self.feed = {family: dict(tests) for family, tests in FEED.items()}
+        # a fresh copy of "Full and fast" selects every test, and every family takes new ones by itself
+        self.selection = {family: set(tests) for family, tests in self.feed.items()}
+        self.growing = set(self.feed)
         self.dependencies = '1'  # the scanner's own default
+        self.changed = {}  # test -> the time gvmd says it was changed
         self.options = dict.fromkeys(openvas.ACCOUNT_OPTIONS, 'no')  # Greenbone's own default
-        self.general = list(GENERAL)  # what the configuration selects of the family General
 
     def _preferences(self, command):
         return ('<get_preferences_response status="200" status_text="OK">' + ''.join(
@@ -86,10 +100,24 @@ class ScriptedGvmd:
             for name, value in self.options.items()) + '</get_preferences_response>')
 
     def _nvts(self, command):
-        """One test by its OID with its family, or the tests a configuration selects of a family."""
-        oids = [command.get('nvt_oid')] if command.get('nvt_oid') else self.general
+        """The tests a configuration selects of a family, or every test of a family with its category."""
+        family = command.get('family')
+        if command.get('nvt_oid'):  # one test, with its family and the time it was changed
+            for name, tests in self.feed.items():
+                if command.get('nvt_oid') in tests:
+                    return (f'<get_nvts_response status="200" status_text="OK"><nvt oid="{command.get("nvt_oid")}"><name>a test</name><family>{name}</family>'
+                            f'<modification_time>{self.changed.get(command.get("nvt_oid"), "2026-01-01T00:00:00Z")}</modification_time></nvt></get_nvts_response>')
+            return '<get_nvts_response status="404" status_text="Failed to find NVT"/>'
+        tests = self.feed.get(family, {})
+        oids = sorted(self.selection.get(family, ())) if command.get('config_id') else tests
+
+        def details(oid):
+            if command.get('details') != '1':
+                return ''
+            category = '' if tests.get(oid) is None else f'<category>{tests[oid]}</category>'
+            return f'<name>a test</name>{category}<family>{family}</family>'
         return ('<get_nvts_response status="200" status_text="OK">'
-                + ''.join(f'<nvt oid="{oid}"><name>a test</name><family>General</family></nvt>' for oid in oids) + '</get_nvts_response>')
+                + ''.join(f'<nvt oid="{oid}">{details(oid)}</nvt>' for oid in oids) + '</get_nvts_response>')
 
     def _port_lists(self, command):
         """The built-in IANA list (with 9100 in it), and once asked for one list by id, that list's ranges: the Sentinel's own list has no
@@ -106,7 +134,7 @@ class ScriptedGvmd:
 
     def _configs(self, command):
         if command.get('config_id'):  # one config, read back
-            return config_answer(('Web application abuses', 'General') if self.modified else FAMILIES, self.dependencies)
+            return config_answer([f for f, tests in self.selection.items() if tests], self.dependencies, self.growing)
         return (f'<get_configs_response status="200" status_text="OK"><config id="cfg-1"><name>{openvas.CONFIG_NAME}</name></config>'
                 f'<config id="cfg-2"><name>{openvas.OPEN_CONFIG_NAME}</name></config>'
                 f'<config id="{openvas.FULL_AND_FAST[0]}"><name>{openvas.FULL_AND_FAST[1]}</name></config></get_configs_response>')
@@ -119,12 +147,13 @@ class ScriptedGvmd:
         self.sent.append(command)
         reply = self.script.get(command.tag, f'<{command.tag}_response status="200" status_text="OK"/>')
         if command.tag == 'modify_config' and 'modify_config' not in self.script:
-            self.modified = True
-            chosen = command.find('nvt_selection')
-            if command.find('family_selection') is not None:  # a family named there is selected whole
-                self.general = list(GENERAL)
-            if chosen is not None and chosen.findtext('family') == 'General':
-                self.general = [n.get('oid') for n in chosen.findall('nvt')]
+            chosen, families = command.find('nvt_selection'), command.find('family_selection')
+            if families is not None:  # a family named with all=1 is selected whole, every other one is emptied
+                self.selection = {f.findtext('name'): set(self.feed.get(f.findtext('name'), ())) if f.findtext('all') == '1' else set()
+                                  for f in families.findall('family')}
+                self.growing = {f.findtext('name') for f in families.findall('family') if f.findtext('growing') == '1'}
+            if chosen is not None:
+                self.selection[chosen.findtext('family')] = {n.get('oid') for n in chosen.findall('nvt')}
             option = command.find('preference')
             if option is not None:  # gvmd keeps an option of a test under its full name only (``modify_config_preference``)
                 name, value = option.findtext('name'), base64.b64decode(option.findtext('value')).decode()
@@ -168,7 +197,7 @@ class GmpTestCase(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop('CVENGINE_OPENVAS_KEEP_TASKS', None)
-        config.set_server_contract({'contract': {'version': 16, 'min_supported': 1}})  # an older server gets every result as partial (test_safe_tools)
+        config.set_server_contract({'contract': {'version': 16, 'min_supported': 1}})
         self.addCleanup(config.set_server_contract, {})
         own = mock.patch('client.scope.own_addresses', return_value=frozenset())
         own.start()
@@ -189,37 +218,93 @@ class RunXmlTests(GmpTestCase):
         self.assertEqual(target.findtext('hosts'), HOST)
         self.assertTrue(target.findtext('name').startswith(openvas.NAME_PREFIX))
 
-    def test_family_selection_xml_keeps_growing_all_vts_families_and_leaves_out_the_excluded_ones(self):
+    def test_family_selection_xml_selects_no_family_whole_and_names_no_excluded_one(self):
         gvmd = ScriptedGvmd()
         self.run_scan(gvmd, excluded_families=['web APPLICATION abuses'])  # matched without regard to case
-        selection = gvmd.commands('modify_config')[0].find('family_selection')
+        selection = gvmd.commands('modify_config')
+        selection = next(c.find('family_selection') for c in selection if c.find('family_selection') is not None)
         self.assertEqual(selection.findtext('growing'), '0')  # new families are not added on their own
         families = {f.findtext('name'): (f.findtext('all'), f.findtext('growing')) for f in selection.findall('family')}
-        self.assertEqual(families, {'General': ('1', '1')})  # minus the local minimum and the server's own exclusion
+        self.assertEqual(families, {'General': ('0', '0')})  # minus the local minimum and the server's own exclusion
 
     def selected(self, gvmd):
-        """The family names of the last family selection sent."""
-        sent = [c.find('family_selection') for c in gvmd.commands('modify_config') if c.find('family_selection') is not None]
-        return {f.findtext('name') for f in sent[-1].findall('family')}
+        """The families the configuration selects tests of."""
+        return {family for family, tests in gvmd.selection.items() if tests}
 
-    def test_default_accounts_and_the_test_that_writes_are_out_of_a_configuration_that_already_has_them(self):
-        """The configuration is found by name (an older Sentinel made it): the family is left out although the server did not name it, and the test 10498 is
-        taken out by naming the family's other tests."""
+    def test_the_owner_s_switch_selects_every_other_family_whole(self):
         families = '<get_nvt_families_response status="200" status_text="OK"><families>' + ''.join(
             f'<family><name>{n}</name></family>' for n in (*FAMILIES, 'Default Accounts')) + '</families></get_nvt_families_response>'
         gvmd = ScriptedGvmd(get_nvt_families=families)
-        self.run_scan(gvmd, excluded_families=['Denial of Service'])
-        self.assertEqual(self.selected(gvmd), {'Web application abuses', 'General'})
-        self.assertEqual(gvmd.general, ['1.3.6.1.4.1.25623.1.0.1', '1.3.6.1.4.1.25623.1.0.2'])
+        gvmd.feed['Default Accounts'] = {'1.3.6.1.4.1.25623.1.0.6': '4'}
+        gvmd.selection['General'] = {'1.3.6.1.4.1.25623.1.0.1'}  # an earlier build took tests out of the family
+        self.run_scan(gvmd, excluded_families=['Denial of Service'], login_and_write_checks=True)
+        self.assertEqual(self.selected(gvmd), {'Web application abuses', 'General', 'Default Accounts'})
+        self.assertEqual(gvmd.selection['General'], set(gvmd.feed['General']))
+        self.assertEqual(gvmd.options, dict.fromkeys(openvas.ACCOUNT_OPTIONS, 'no'))
+        self.assertEqual(gvmd.dependencies, 'no')
+        self.assertEqual(gvmd.commands('create_task')[0].find('config').get('id'), 'cfg-2')  # never the configuration of a safe scan
+
+    def test_a_family_gvmd_kept_stops_a_scan_that_allows_everything_too(self):
+        gvmd = ScriptedGvmd()
+        gvmd.script['get_configs'] = lambda c: config_answer(FAMILIES, 'no', FAMILIES) if c.get('config_id') else gvmd._configs(c)
+        with self.assertRaises(openvas.OpenvasError) as raised:
+            self.run_scan(gvmd, login_and_write_checks=True)
+        self.assertIn('Brute force attacks', str(raised.exception))
+        self.assertEqual(gvmd.commands('start_task'), [])
+
+    def test_snmp_has_a_switch_of_its_own(self):
+        families = '<get_nvt_families_response status="200" status_text="OK"><families>' + ''.join(
+            f'<family><name>{n}</name></family>' for n in (*FAMILIES, 'SNMP', 'Default Accounts')) + '</families></get_nvt_families_response>'
+        for word, chosen in ((True, True), (1, False), (None, False)):
+            gvmd = ScriptedGvmd(get_nvt_families=families)
+            gvmd.feed.update({'SNMP': {'1.3.6.1.4.1.25623.1.0.7': '3'}, 'Default Accounts': {'1.3.6.1.4.1.25623.1.0.6': '3'}})
+            self.run_scan(gvmd, snmp_public=word)
+            self.assertEqual('SNMP' in self.selected(gvmd), chosen)
+            self.assertNotIn('Default Accounts', self.selected(gvmd))
+            self.assertEqual(gvmd.commands('create_port_list')[0].findtext('name'), openvas.port_list_name(False, chosen))
+        self.assertEqual(len({openvas.port_list_name(a, b) for a in (True, False) for b in (True, False)}), 4)
+
+    def test_only_a_plain_true_allows_them(self):
+        for word in (None, 1, 'true', {}):
+            gvmd = ScriptedGvmd()
+            self.run_scan(gvmd, login_and_write_checks=word)
+            self.assertEqual(gvmd.selection['General'], SAFE_GENERAL, word)
+
+    def test_a_configuration_selects_exactly_the_tests_that_may_run(self):
+        """Every category that attacks, a missing and an unknown one, and a test of the list: none is selected. The older name of the family left out whole
+        and the families of the minimum end up empty."""
+        gvmd = ScriptedGvmd()
+        extra = {f'1.3.6.1.4.1.25623.1.0.99999{n}': category for n, category in enumerate(('4', '5', '6', '7', '8', '9', '0', None, '42'))}
+        gvmd.feed['General'].update(extra)
+        gvmd.selection['General'] |= set(extra)
+        self.run_scan(gvmd, excluded_families=[])
+        self.assertEqual({f: tests for f, tests in gvmd.selection.items() if tests},
+                         {'General': SAFE_GENERAL, 'Web application abuses': {'1.3.6.1.4.1.25623.1.0.5'}})
         order = [c.tag for c in gvmd.sent]
         self.assertLess(max(i for i, tag in enumerate(order) if tag == 'modify_config'), order.index('create_task'))
-        allowed = ScriptedGvmd(get_nvt_families=families)
-        allowed.general = ['1.3.6.1.4.1.25623.1.0.1']  # an earlier build took tests out under this name: the family is selected whole again
-        self.run_scan(allowed, excluded_families=['Denial of Service'], login_and_write_checks=True)
-        self.assertEqual(self.selected(allowed), {'Web application abuses', 'General', 'Default Accounts'})
-        self.assertEqual(allowed.general, list(GENERAL))
-        self.assertEqual(allowed.options, dict.fromkeys(openvas.ACCOUNT_OPTIONS, 'no'))
-        self.assertEqual([gvmd.commands('create_task')[0].find('config').get('id'), allowed.commands('create_task')[0].find('config').get('id')], ['cfg-1', 'cfg-2'])
+
+    def test_a_second_scan_asks_for_the_categories_again_and_writes_nothing(self):
+        gvmd = ScriptedGvmd()
+        self.run_scan(gvmd)
+        gvmd.feed['General']['1.3.6.1.4.1.25623.1.0.2'] = '4'  # a later feed files it as an attack
+        gvmd.sent.clear()
+        self.run_scan(gvmd)
+        self.assertNotIn('1.3.6.1.4.1.25623.1.0.2', gvmd.selection['General'])
+        gvmd.sent.clear()
+        self.run_scan(gvmd)
+        self.assertEqual([c for c in gvmd.commands('modify_config') if c.find('nvt_selection') is not None or c.find('family_selection') is not None], [])
+
+    def test_a_large_feed_with_3700_tests_to_leave_out_is_selected_in_one_command_per_family(self):
+        gvmd = ScriptedGvmd()
+        gather = {f'1.3.6.1.4.1.25623.1.1.{n}': '3' for n in range(29300)}
+        attack = {f'1.3.6.1.4.1.25623.1.2.{n}': '4' for n in range(3700)}
+        gvmd.feed['General'].update({**gather, **attack})
+        gvmd.selection['General'] = set(gvmd.feed['General'])
+        started = time.monotonic()
+        self.run_scan(gvmd)
+        self.assertLess(time.monotonic() - started, 60)  # this side only: parsing and writing, no gvmd behind it
+        self.assertEqual(gvmd.selection['General'], SAFE_GENERAL | set(gather))
+        self.assertEqual(len([c for c in gvmd.commands('modify_config') if c.find('nvt_selection') is not None]), 2)
 
     def test_greenbones_options_are_set_under_their_full_name_and_read_back(self):
         gvmd = ScriptedGvmd()
@@ -232,7 +317,7 @@ class RunXmlTests(GmpTestCase):
 
     def test_no_scan_starts_when_the_options_cannot_be_shown_to_be_set(self):
         none = '<get_preferences_response status="200" status_text="OK"/>'
-        for text, script, excluded in (('does not show the option', {'get_preferences': none}, []), ('take that family off', {}, ['General'])):
+        for text, script, excluded in (('does not show the option', {'get_preferences': none}, []), ('take its family', {}, ['General'])):
             gvmd = ScriptedGvmd(**script)
             with self.subTest(text), self.assertRaises(openvas.OpenvasError) as raised:
                 self.run_scan(gvmd, excluded_families=excluded)
@@ -242,7 +327,7 @@ class RunXmlTests(GmpTestCase):
 
     def test_the_scanner_does_not_bring_a_left_out_test_back_as_a_dependency(self):
         gvmd = ScriptedGvmd()
-        self.run_scan(gvmd, login_and_write_checks=True, snmp_public=True)  # Denial of Service and Brute force attacks are never allowed
+        self.run_scan(gvmd)
         self.assertEqual(gvmd.dependencies, 'no')
         stuck = ScriptedGvmd(get_configs=lambda c: config_answer(('Web application abuses', 'General'), '1') if c.get('config_id') else gvmd._configs(c))
         with self.assertRaises(openvas.OpenvasError) as raised:
@@ -250,48 +335,108 @@ class RunXmlTests(GmpTestCase):
         self.assertIn(openvas.DEPENDENCIES_PREFERENCE, str(raised.exception))
         self.assertEqual(stuck.commands('start_task'), [])
 
-    def test_snmp_has_a_switch_of_its_own(self):
+    def test_no_scan_starts_when_a_setting_cannot_be_read_back(self):
+        nothing = '<get_configs_response status="200" status_text="OK"><config id="cfg-1"><nvt_count>10</nvt_count></config></get_configs_response>'
+        stuck = ScriptedGvmd()
+        stuck.script['get_configs'] = lambda c: nothing if c.get('config_id') else stuck._configs(c)
+        checks = config_answer(('General',), 'no').replace('<name>safe_checks</name><value>yes</value>', '<name>safe_checks</name><value>no</value>')
+        unsafe = ScriptedGvmd()
+        unsafe.script['get_configs'] = lambda c: checks if c.get('config_id') else unsafe._configs(c)
+        families = ('<get_nvt_families_response status="200" status_text="OK"><families><family><name>General</name></family>'
+                    '<family><name>Web application abuses</name></family></families></get_nvt_families_response>')
+        kept = ScriptedGvmd(get_nvt_families=families)  # gvmd says the selection was taken and still shows "Denial of Service"
+        kept.script['get_configs'] = lambda c: config_answer(FAMILIES, 'no') if c.get('config_id') else kept._configs(c)
+        for text, gvmd in (('safe_checks', stuck), ('safe_checks', unsafe), ('which is left out', kept)):
+            with self.subTest(text), self.assertRaises(openvas.OpenvasError) as raised:
+                self.run_scan(gvmd)
+            self.assertIn(text, str(raised.exception))
+            self.assertEqual(gvmd.commands('start_task'), [])
+
+    def test_snmp_and_default_accounts_are_left_out_and_the_names_are_new(self):
         families = '<get_nvt_families_response status="200" status_text="OK"><families>' + ''.join(
-            f'<family><name>{n}</name></family>' for n in (*FAMILIES, 'SNMP', 'Default Accounts')) + '</families></get_nvt_families_response>'
-        for word, chosen in ((True, True), (1, False), (None, False)):
+            f'<family><name>{n}</name></family>' for n in (*FAMILIES, 'SNMP', 'Default Accounts', 'Debian Local Security Checks')) + '</families></get_nvt_families_response>'
+        gvmd = ScriptedGvmd(get_nvt_families=families)
+        self.run_scan(gvmd, excluded_families=[])
+        self.assertEqual({f for f, tests in gvmd.selection.items() if tests}, {'Web application abuses', 'General'})
+        asked = {c.get('family') for c in gvmd.commands('get_nvts')}
+        self.assertEqual(asked, {'Web application abuses', 'General'})  # what is left out whole is not even listed
+        self.assertEqual(gvmd.commands('create_port_list')[0].findtext('name'),
+                         'cvengine-sentinel IANA TCP and UDP without print, industrial and SNMP ports')
+        self.assertEqual(openvas.CONFIG_NAME, 'cvengine-sentinel scan of tests that do not attack')
+
+    def test_host_details_go_only_to_a_server_that_asks_which_tests_answered(self):
+        """A server that does not ask takes them as the whole inventory of a host."""
+        report = REPORT.replace('</host>', '<detail><name>App</name><value>cpe:/a:apache:http_server:2.4.52</value></detail></host>')
+        self.assertTrue(openvas.host_inventory(ET.fromstring(report), {HOST}))  # gvmd did record some
+        self.assertNotIn('host_details', self.run_scan(ScriptedGvmd(get_reports=report)))
+        self.assertIn('host_details', self.run_scan(ScriptedGvmd(get_reports=report), known_tests=[]))
+
+    def test_a_scan_is_partial_for_a_server_that_does_not_ask_which_tests_answered(self):
+        result = self.run_scan(ScriptedGvmd())
+        self.assertIs(result['partial'], True)
+        self.assertEqual(result['scanned_addresses'], [HOST])
+        self.assertEqual(set(result), {'results', 'scanned_addresses', 'without_cve', 'unusable', 'partial', 'nvt_cache_stale'})
+        asked = self.run_scan(ScriptedGvmd(), known_tests=[])
+        self.assertEqual((asked['partial'], asked['tests_ran'], asked['tests_ran_without_snmp']), (False, [], []))
+        config.set_server_contract({'contract': {'version': 15, 'min_supported': 1}})
+        self.assertIs(self.run_scan(ScriptedGvmd(), known_tests=[])['partial'], True)
+
+    def answered(self, gvmd, known, **kwargs):
+        result = self.run_scan(gvmd, known_tests=known, **kwargs)
+        return result['tests_ran'], result['tests_ran_without_snmp']
+
+    def test_the_result_names_the_tests_that_answered(self):
+        plain, over_snmp, cut_off = '1.3.6.1.4.1.25623.1.0.1', min(openvas_reach.THROUGH_SNMP), min(openvas_reach.CUT_OFF)
+        later, unknown, listed = '1.3.6.1.4.1.25623.1.0.2', '1.3.6.1.4.1.25623.1.0.77', openvas_left_out.OIDS[0]
+
+        def gvmd():
+            out = ScriptedGvmd()
+            out.feed['General'].update({over_snmp: '3', cut_off: '3', listed: '3'})
+            out.changed[later] = '2027-02-01T00:00:00Z'  # a later feed changed it: nobody looked at what it needs now
+            return out
+        known = [plain, over_snmp, cut_off, later, unknown, listed, ATTACK, '1.3.6.1.4.1.25623.1.0.3', 'not an OID', 7]
+        self.assertEqual(self.answered(gvmd(), known), ([plain], [over_snmp]))
+        self.assertEqual(self.answered(gvmd(), known, snmp_public=True), ([plain, over_snmp], []))
+        both = self.answered(gvmd(), known, login_and_write_checks=True, snmp_public=True)
+        self.assertEqual(both, ([plain, over_snmp, cut_off, later, listed, ATTACK], []))  # every test but the one of Denial of Service
+
+    def test_no_test_is_named_when_a_detection_others_need_is_left_out(self):
+        plain = '1.3.6.1.4.1.25623.1.0.1'
+        self.assertEqual(self.answered(ScriptedGvmd(), [plain], excluded_families=['Web application abuses']), ([], []))  # the server left out a family more
+        self.assertEqual(self.answered(ScriptedGvmd(), [plain], excluded_families=['Default Accounts', 'SNMP']), ([plain], []))  # control
+        families = '<get_nvt_families_response status="200" status_text="OK"><families>' + ''.join(
+            f'<family><name>{n}</name></family>' for n in (*FAMILIES, 'Product detection')) + '</families></get_nvt_families_response>'
+        for category, named in (('3', [plain]), ('4', [])):  # a later feed files a detection as an attack
             gvmd = ScriptedGvmd(get_nvt_families=families)
-            self.run_scan(gvmd, snmp_public=word)
-            self.assertEqual('SNMP' in self.selected(gvmd), chosen)
-            self.assertNotIn('Default Accounts', self.selected(gvmd))
-            self.assertEqual(gvmd.commands('create_port_list')[0].findtext('name'), openvas.port_list_name(False, chosen))
-        self.assertEqual(len({openvas.port_list_name(a, b) for a in (True, False) for b in (True, False)}), 4)
+            gvmd.feed['Product detection'] = {'1.3.6.1.4.1.25623.1.0.8': category, '1.3.6.1.4.1.25623.1.0.9': '3'}
+            self.assertEqual(self.answered(gvmd, [plain]), (named, []))
 
-    def test_only_a_plain_true_allows_them(self):
-        for word in (None, 1, 'true', {}):
-            gvmd = ScriptedGvmd()
-            self.run_scan(gvmd, login_and_write_checks=word)
-            self.assertNotIn(openvas.WRITING_OID, gvmd.general, word)
+    def test_no_scan_starts_when_gvmd_keeps_a_test_that_may_not_run(self):
+        def ignores(status):
+            def reply(command):
+                if command.find('nvt_selection') is None:
+                    return '<modify_config_response status="200" status_text="OK"/>'
+                return f'<modify_config_response status="{status}" status_text="{"OK" if status == 200 else "Scan config is in use"}"/>'
+            return reply
+        for text, status in (('in use', 400), ('may not run', 200)):
+            gvmd = ScriptedGvmd(modify_config=ignores(status))
+            gvmd.growing, gvmd.dependencies = set(), 'no'
+            del gvmd.selection['Denial of Service'], gvmd.selection['Brute force attacks']
+            with self.subTest(text), self.assertRaises(openvas.OpenvasError) as raised:
+                self.run_scan(gvmd)
+            self.assertIn(text, str(raised.exception))
+            self.assertEqual(gvmd.commands('start_task'), [])
 
-    def test_no_scan_starts_when_the_test_that_writes_cannot_be_taken_out(self):
-        def in_use(command):
-            if command.find('nvt_selection') is None:
-                return '<modify_config_response status="200" status_text="OK"/>'
-            return '<modify_config_response status="400" status_text="Scan config is in use"/>'
-        cases = {'in use': {'modify_config': in_use},
-                 'kept the test': {'modify_config': '<modify_config_response status="200" status_text="OK"/>'},
-                 'which family': {'get_nvts': '<get_nvts_response status="200" status_text="OK"/>'}}
-        for text, script in cases.items():
-            with self.subTest(text):
-                gvmd = ScriptedGvmd(**script)
-                gvmd.modified, gvmd.dependencies = True, 'no'
-                with self.assertRaises(openvas.OpenvasError) as raised:
-                    self.run_scan(gvmd)
-                self.assertIn(text, str(raised.exception))
-                self.assertEqual(gvmd.commands('start_task'), [])
-
-    def test_a_feed_without_the_tests_scans_as_before(self):
-        def nvts(command):
-            if command.get('nvt_oid') in (None, openvas.ACCOUNT_OPTIONS_OID):
-                return gvmd._nvts(command)
-            return f'<get_nvts_response status="404" status_text="Failed to find NVT \'{command.get("nvt_oid")}\'"/>'
-        gvmd = ScriptedGvmd(get_nvts=nvts)
-        self.run_scan(gvmd)
-        self.assertEqual(len(gvmd.commands('start_task')), 1)
+    def test_no_scan_starts_when_the_categories_cannot_be_read(self):
+        cases = {'did not list the tests': '<get_nvts_response status="400" status_text="Bad request"/>',
+                 'names no category': '<get_nvts_response status="200" status_text="OK"><nvt oid="1.1"><name>a</name></nvt></get_nvts_response>',
+                 'no test that may run': '<get_nvts_response status="200" status_text="OK"/>'}
+        for text, reply in cases.items():
+            gvmd = ScriptedGvmd(get_nvts=reply)
+            with self.subTest(text), self.assertRaises(openvas.OpenvasError) as raised:
+                self.run_scan(gvmd)
+            self.assertIn(text, str(raised.exception))
+            self.assertEqual(gvmd.commands('start_task'), [])
 
     def test_the_report_is_read_with_details_and_every_host_listed(self):
         gvmd = ScriptedGvmd()
@@ -330,7 +475,7 @@ class RunXmlTests(GmpTestCase):
         result = self.run_scan(ScriptedGvmd())
         self.assertEqual(result['scanned_addresses'], [HOST])
         self.assertEqual(result['results'], [])
-        self.assertIs(result['partial'], False)
+        self.assertIs(result['partial'], True)
 
     def test_a_result_gvmd_sends_is_read_and_reported(self):
         result = self.run_scan(ScriptedGvmd(get_results=results_answer(RESULT)))
