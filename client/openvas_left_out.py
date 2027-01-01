@@ -31,7 +31,7 @@ SIGN_IN = (
     # 100099 801069 141987), or one the target hands to anybody and the test then uses where a sign-in belongs (10755 16227 111065 146034), a request shaped to
     # get past a sign-in (10953 12078 80067 100005 117531 141061), a protected list read without signing in (103827 103828 103832), and 80025, which sends a
     # sign-in even when no login is configured
-    '10755 10953 12078 16227 80025 80067 100005 100099 100246 103827 103828 103832 106798 108434 111065 114050 117531 140443 141061 141987 146034 801069 '
+    '10755 10953 12078 16227 80025 80067 100005 100099 100246 103827 103828 103832 106798 108434 111065 113547 114050 117531 140443 141061 141987 146034 801069 '
     '803753').split()
 
 # Uploads, creates, changes or deletes something, sends mail or a comment, or sets an option of a device. 10498 writes a file to a web server with PUT and tries to
