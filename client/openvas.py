@@ -13,6 +13,7 @@ runs for hours costs a retry, not the run.
 
 ``python-gvm`` is only imported inside the functions that need it, so importing this module (and running the test
 suite) never requires it to be installed."""
+import fcntl
 import json
 import logging
 import math
@@ -118,6 +119,8 @@ _BOOTSTRAP_LOCK = threading.RLock()
 # The gvmd task and target ids of the runs in this process, which the orphan sweep never touches.
 _ACTIVE_IDS = set()
 _ACTIVE_LOCK = threading.Lock()
+STARTED = datetime.now(timezone.utc)  # when this process started: what gvmd holds from before is not of a run here
+_LOGIN_LOCK = None  # the open login file this process holds the lock of (``_only_user_of_login``)
 
 
 class OpenvasError(RuntimeError):
@@ -1390,15 +1393,40 @@ def _age_hours(text, now):
     return (now - created).total_seconds() / 3600
 
 
+def _only_user_of_login(path=None):
+    """Whether no other running Sentinel works with this gvmd login file: this process takes a lock on it and holds it until it ends. As shipped there is never a
+    second one (the compose file runs one Sentinel per gvmd and replaces gvmd's default login at the first use; a fleet node makes a gvmd user per server and
+    runs one worker for it). Someone can still point two Sentinels at one file by hand. A login copied into a second file is not noticed."""
+    global _LOGIN_LOCK
+    if _LOGIN_LOCK is None:
+        try:
+            handle = open(path or credentials_path(), 'rb')  # noqa: SIM115 - held until the process ends
+        except OSError:
+            return False
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            return False
+        _LOGIN_LOCK = handle
+    return True
+
+
 def cleanup_orphans(max_age_hours=None, connection_factory=None, now=None):
-    """Remove what earlier runs left in gvmd (a crash, a restart mid-scan): tasks and targets named ``cvengine-sentinel-...`` that are not part
-    of a run in this process. A task that is not running is deleted; a running one is stopped and deleted only once it is older than
-    ``max_age_hours`` (default: this machine's ``max_hours()``), since no run of this Sentinel lasts longer. With
-    ``CVENGINE_OPENVAS_KEEP_TASKS`` set, finished tasks are kept for inspection and old running ones are only stopped. Objects without the
+    """Remove what earlier runs left in gvmd (a crash, a restart mid-scan): tasks and targets named ``cvengine-sentinel-...`` from before this process started,
+    and none of a run in this process. Nobody waits for such a task any more, and it may be one of an earlier release that still attacks, so a running one is
+    stopped and deleted too, however young. Only when another running Sentinel uses the same gvmd login (``_only_user_of_login``) a running task is left alone
+    until it is older than this machine's ``max_hours()``, because it may be the other one's. ``max_age_hours`` sets that age by hand. With
+    ``CVENGINE_OPENVAS_KEEP_TASKS`` set, finished tasks are kept for inspection and running ones are only stopped. Objects without the
     prefix are never touched. Never raises; returns how many tasks and targets it removed."""
     removed = {'tasks': 0, 'targets': 0}
-    limit = max_hours() if max_age_hours is None else max_age_hours
+    limit = max_age_hours if max_age_hours is not None else 0 if _only_user_of_login() else max_hours()
     now = now or datetime.now(timezone.utc)
+
+    def made_here(item):
+        """Made since this process started: a run that is just being set up is not in ``_ACTIVE_IDS`` yet."""
+        before_start = _age_hours(_text(item, 'creation_time'), STARTED)
+        return before_start is not None and before_start <= 0
     keep = keep_tasks()
     try:
         with _ACTIVE_LOCK:
@@ -1409,7 +1437,7 @@ def cleanup_orphans(max_age_hours=None, connection_factory=None, now=None):
                 task_id, name = task.get('id'), _text(task, 'name')
                 target = task.find('target')
                 target_id = target.get('id') if target is not None else None
-                if not task_id or not name.startswith(NAME_PREFIX) or task_id in active:
+                if not task_id or not name.startswith(NAME_PREFIX) or task_id in active or made_here(task):
                     in_use.add(target_id)
                     continue
                 running = _text(task, 'status') in ACTIVE_STATUSES
@@ -1432,7 +1460,7 @@ def cleanup_orphans(max_age_hours=None, connection_factory=None, now=None):
                     logger.info('could not remove the leftover GVM task %s (%s)', task_id, reason(exc))
             for target in gmp.get_targets(filter_string=ALL_ROWS).findall('target'):
                 target_id, name = target.get('id'), _text(target, 'name')
-                if not target_id or not name.startswith(NAME_PREFIX) or target_id in active or target_id in in_use:
+                if not target_id or not name.startswith(NAME_PREFIX) or target_id in active or target_id in in_use or made_here(target):
                     continue
                 try:
                     gmp.delete_target(target_id, ultimate=True)
