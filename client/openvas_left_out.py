@@ -22,7 +22,11 @@ SIGN_IN = (
     '900885 902052 902135 902315 902368 902432 902475 902902 902928 9999996 '
     # a second reading (2026-12-31): 100489 registers an account on an open XMPP server and signs in with it, 901215 runs a command over rsh as root, 103858 signs
     # in with what it read from the router, 106017 as root with an empty password, 803792 and 108305 use a made-up session cookie, the rest put SQL into a sign-in
-    '100489 103858 103976 106017 108305 143506 802302 803006 803792 901215 902772').split()
+    '100489 103858 103976 106017 108305 143506 802302 803006 803792 901215 902772 '
+    # a third reading (2026-12-31) of every test that runs and sends something itself. 10267 is the detection of SSH: it tries a made-up name and password on every
+    # SSH server, and 100259 105586 105788 106845 108350 do it when 10267 did not. 103844 (Redis) and 107040 try a default password, 108478 113763 113765 sign in over
+    # rsh, rexec and rlogin, 14274 asks SNMP with "public", 141533 opens the page that signs its caller in, the rest use made-up names
+    '10267 10990 14274 14773 80063 100254 100259 100517 103844 105586 105788 106845 107040 108350 108478 113763 113765 140129 141533').split()
 
 # Uploads, creates, changes or deletes something, sends mail or a comment, or sets an option of a device. 10498 writes a file to a web server with PUT and tries to
 # delete it, 140054 changes the time servers of a modem, 103172 switches power outlets, 11829 announces a false route, 106614 drops a table of dotCMS, 900816 and 900913
@@ -39,11 +43,19 @@ WRITES = (
     '805539 805592 805602 805665 806059 806170 806806 807614 807626 809306 809731 811771 811845 811854 812040 813215 900816 900913 902519 902585 902592 902600 '
     '903313 903512 '
     # a second reading (2026-12-31): each writes a file into the web folder; 103601, 103401 and 103762 leave it there
-    '103401 103582 103601 103762 145288').split()
+    '103401 103582 103601 103762 145288 '
+    # a third reading (2026-12-31): 146116 writes a file to a Lucee server, 108708 sends an empty PUT for the home page, 108036 sets the clock of a router, 11033 posts
+    # to a newsgroup, 11134 and 105974 hand in a mail, 11080 forges a line of the mail log, 11222 writes to the terminal of root, 18225 lets the server store a file,
+    # 106795 and 140285 start the set-up of the database, 100403 108524 108546 can enroll a host, a player or an agent
+    '11033 11080 11134 11222 18225 100403 105974 106795 108036 108524 108546 108708 140285 146116 '
+    # and these run a command on the target
+    '10351 10760 12638 13644 100128 140086').split()
 
 # Sends what ends or hangs a service that has the flaw.
 CRASHES = (
     '10659 10821 10928 11075 11167 11372 11373 11540 11544 14256 14361 14707 17602 80029 100210 100223 100342 100528 100534 101016 103040 103072 103373 105188 '
-    '105192 105627 106489 200050 800195 801120 802529 810773 900260 900965 902725').split()
+    '105192 105627 106489 200050 800195 801120 802529 810773 900260 900965 902725 '
+    # a third reading (2026-12-31): both send what triggers the flaw itself, in the telnet and the WINS service of Windows
+    '802260 805039').split()
 
 OIDS = tuple(OID_PREFIX + number for number in (*SIGN_IN, *WRITES, *CRASHES))

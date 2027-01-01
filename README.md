@@ -671,7 +671,7 @@ can scan and why not (for example `GVM is still syncing its ... feed(s)`).
   "Default Accounts" and "SNMP" are excluded until the owner of the server allows them. The task can exclude more; a name that matches no family is logged as a
   warning.
 - **Nothing that attacks:** until the owner of the server allows it (`login_and_write_checks`), the Sentinel selects the tests one by one. It leaves out every test
-  whose category says that it attacks, every test whose category is unknown, and 398 more by number. Greenbone's two options against known passwords are set, and
+  whose category says that it attacks, every test whose category is unknown, and 439 more by number. Greenbone's two options against known passwords are set, and
   the scanner may not pull a left-out test back in. A scan does not start when one of these settings cannot be read back. What this covers and what it cannot
   promise: [docs/OPENVAS.md](docs/OPENVAS.md).
 - **Which tests spoke:** the task names the tests of the findings the server holds (`known_tests`), and the result says which of them ran and could speak. The
@@ -693,8 +693,11 @@ can scan and why not (for example `GVM is still syncing its ... feed(s)`).
   its results could not be read, above). A
   task cvENGINE takes back, or a shutdown, stops and deletes the GVM task.
 - **Leftovers:** once per start, when the stack first reports ready, the Sentinel sweeps `cvengine-sentinel-...` tasks
-  and targets an earlier run left in gvmd. Finished ones are deleted; running ones are stopped and deleted only once
-  they are older than the time budget ceiling. With `CVENGINE_OPENVAS_KEEP_TASKS=1`, finished ones are kept.
+  and targets an earlier run left in gvmd. Finished ones are deleted, running ones are stopped and deleted, however young:
+  nobody waits for them any more, and one of an earlier release may hold tests that attack. If another running Sentinel
+  uses the same login file, running ones are left alone until they are older than the time budget ceiling. Do not copy the
+  GVM login to a second Sentinel: its start would stop the scan of the first. With `CVENGINE_OPENVAS_KEEP_TASKS=1`,
+  finished ones are kept.
 
 ### The GVM login
 

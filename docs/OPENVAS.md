@@ -5,7 +5,7 @@ switches of the cvENGINE server, all off as shipped. A Sentinel's own `.env` can
 
 | Switch on the server | Field of the task | What it brings back |
 | --- | --- | --- |
-| `CVENGINE_OPENVAS_LOGINS_AND_WRITES=1` | `login_and_write_checks` | attack and mixed attack tests, tests of unknown category, the family "Default Accounts", the 398 and the local security checks. Greenbone's two options against known passwords are no longer set. Still out: the two families that always are, and every test filed as destructive attack, denial, kill host or flood, because `safe_checks` stays on |
+| `CVENGINE_OPENVAS_LOGINS_AND_WRITES=1` | `login_and_write_checks` | attack and mixed attack tests, tests of unknown category, the family "Default Accounts", the 439 and the local security checks. Greenbone's two options against known passwords are no longer set. Still out: the two families that always are, and every test filed as destructive attack, denial, kill host or flood, because `safe_checks` stays on |
 | `CVENGINE_SNMP_PUBLIC=1` | `snmp_public` | the family "SNMP" and UDP 161, asked with the community name `public` only. The list of default names is tried only when `CVENGINE_OPENVAS_LOGINS_AND_WRITES` is on too |
 | `CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1` | `industrial_scripts` | the ports of industrial and building controllers. Tests that attack stay out |
 
@@ -22,7 +22,7 @@ selects the tests one by one (`client/openvas_rule.py`), so a test a later feed 
 | Family "Default Accounts" | signs in with the passwords vendors ship, which can lock an account |
 | Family "SNMP" and UDP 161 | tries default community names; everything that reads SNMP needs one |
 | The "... Local Security Checks" families | judge packages listed over a login, which no target has; gvmd selects them whole only |
-| 398 tests by OID (`client/openvas_left_out.py`), whatever their category | 155 sign in, 208 write to the target, 35 can crash a service |
+| 439 tests by OID (`client/openvas_left_out.py`), whatever their category | 174 sign in, 228 write to the target or run a command on it, 37 can crash a service |
 | Options of test 1.3.6.1.4.1.25623.1.0.103697 | "Disable brute force checks" and "Disable default account checks" are set to yes |
 | `auto_enable_dependencies` = no (always) | by default the scanner runs left-out tests again when another test depends on them |
 | TCP 102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818 and UDP 3671, 9600, 44818, 47808 | industrial and building controllers |
@@ -36,7 +36,7 @@ A task fails, and no scan starts, when gvmd does not show one of these as set, o
 
 ## Coverage that is lost
 
-Counted in the Community Feed 202612310547 (95,109 tests). 29,609 are selected.
+Counted in the Community Feed 202612310547 (95,109 tests). 29,568 are selected.
 
 | Category | In the feed | Run | Left out |
 | --- | --- | --- | --- |
@@ -47,13 +47,15 @@ Counted in the Community Feed 202612310547 (95,109 tests). 29,609 are selected.
 | kill host | 17 | 0 | 17 |
 | flood | 4 | 0 | 4 |
 | init (0) | 178 | 1 | 177 |
-| gather information | 91,184 | 29,544 | 61,640 (59,414 local security checks, 2,198 excluded families, 28 listed) |
+| gather information | 91,184 | 29,504 | 61,680 (59,414 local security checks, 2,198 excluded families, 68 listed) |
 | settings | 35 | 32 | 3 |
-| scanner | 12 | 12 | 0 |
+| scanner | 12 | 11 | 1 |
 | end | 20 | 20 | 0 |
 
 So OpenVAS no longer proves by an attack that a web application or service is vulnerable; it reports what versions and configuration show. The Nmap NSE tests are
-gone with "init". PostgreSQL is not read at all, because its detection signs in.
+gone with "init". Three detections are out because they try a password, and much goes with them: SSH (a made-up name and password on every server, so nothing is read
+from an SSH banner), Redis and PostgreSQL (default passwords). Of the tests that still run and name a CVE, 717 depend on a left-out test and find nothing or less, 486
+of them because of SSH. About 780 depend on SNMP; some are in both groups.
 
 ## What the server may read from silence
 
@@ -87,8 +89,11 @@ nothing. It words the run as "stopped at its time budget" although it finished.
 ## What this cannot promise
 
 - The rule trusts the category a test declares. A test filed as "gather information" that signs in or writes runs unless it is on the list. An AI model made the
-  list with a search by pattern and by reading lines; a review found misses once and may again. Tests added later to that category are not judged.
-- Tests that stay still send requests that probe, and some sign in to FTP as `anonymous`.
+  list with a search by pattern and by reading lines. Reviews found misses twice. After that it read the 1,114 running tests that send something themselves, half of
+  them only by the addresses they ask for, and left out 41 more. Tests added later to that category are not judged.
+- Tests that stay still send requests that probe. Some sign in to FTP as `anonymous`, some open a Windows share without a name.
+- One asks a web server for a long list of folder names, among them `/install/` and `/cron/`, and one follows the links of a site. Both only send GET, but a badly made
+  page can start something when it is opened.
 - The lists of what depends on what were made by a search over the text of the tests. A dependency written in an unusual way can be missing from them, and then a
   finding is closed although its test could not speak.
 - The rule was checked against the source of gvmd 26.48.0, openvas-scanner 23.53.1 and python-gvm 27.12.0 and a scripted gvmd, not a running gvmd. How long gvmd

@@ -37,7 +37,16 @@ class MayRunTests(unittest.TestCase):
 
     def test_the_misses_the_review_named_are_on_the_list(self):
         self.assertEqual([n for n in REVIEW if PREFIX + n not in openvas_left_out.OIDS], [])
-        self.assertEqual((len(openvas_left_out.OIDS), len(set(openvas_left_out.OIDS))), (398, 398))
+        self.assertEqual((len(openvas_left_out.OIDS), len(set(openvas_left_out.OIDS))), (439, 439))
+
+    def test_tests_filed_as_information_gathering_that_act_are_left_out(self):
+        """Found by reading every test that runs and sends something itself (2026-12-31)."""
+        for number, why in (('146116', 'writes a file'), ('140129', 'signs in'), ('108708', 'PUT for the home page'), ('11033', 'posts a message'),
+                            ('10267', 'tries a password on every SSH server'), ('103844', 'tries the default password of Redis'), ('100128', 'runs a command'),
+                            ('805039', 'sends the overflow')):
+            self.assertFalse(may_run(PREFIX + number, '3'), why)
+        for number in ('100259', '105586', '105788', '106845', '108350'):  # each signs in over SSH by itself when 10267 left no answer behind
+            self.assertFalse(may_run(PREFIX + number, '3'), number)
 
 
 if __name__ == '__main__':
