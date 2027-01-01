@@ -915,31 +915,51 @@ def _select_tests(gmp, config_id, wanted, lowered, gaps):
     return current
 
 
-def tests_that_ran(gmp, config_id, known_tests, excluded, writes=False, snmp=False, gaps=()):
-    """``{'tests_ran': [oid], 'tests_ran_without_snmp': [oid]}``: which of ``known_tests``, the tests of the findings the server holds on these hosts, are selected
-    in the configuration and can still speak (``openvas_reach``). Nothing is named when that cannot be told: the server left out more families than this
-    Sentinel does, or a later feed changed which detections run. Never raises: a test that is not named proves nothing, and its finding stays open."""
+def _why_not_selected(family, category, snmp):
+    """Why a test of the feed is not in the configuration (``openvas_reach``). No switch helps a local security check: it needs a login, which no target has."""
+    if family.lower() in {name.lower() for name in (*MIN_EXCLUDED_FAMILIES, *WHOLE_ONLY_FAMILIES)} or category in openvas_reach.SKIPPED_CATEGORIES:
+        return openvas_reach.NEVER
+    return openvas_reach.SNMP if family in SNMP_FAMILIES and not snmp else openvas_reach.ATTACKS
+
+
+def tests_that_ran(gmp, config_id, known_tests, excluded, writes=False, snmp=False, industrial=False, gaps=()):
+    """``{'tests_ran': [oid], 'tests_ran_without_snmp': [oid], 'tests_silent': [{'oid', 'why'}]}``: which of ``known_tests``, the tests of the findings the server
+    holds on these hosts, are selected in the configuration and can still speak (``openvas_reach``), and why the others cannot. Nothing is named as answered when
+    that cannot be told: the server left out more families than this Sentinel does, or a later feed changed which detections run. Never raises: a test that did
+    not answer proves nothing, and its finding stays open."""
     from gvm.errors import GvmError
-    out = {openvas_reach.RAN: [], openvas_reach.WITHOUT_SNMP: []}
+    out = {openvas_reach.RAN: [], openvas_reach.WITHOUT_SNMP: [], openvas_reach.SILENT: []}
+
+    def silent(oid, *why):
+        out[openvas_reach.SILENT].append({'oid': oid, 'why': list(why)})
     more = {name.lower() for name in excluded} - {name.lower() for name in (*MIN_EXCLUDED_FAMILIES, *LOGIN_FAMILIES, *SNMP_FAMILIES, *WHOLE_ONLY_FAMILIES)}
     if gaps or more:
         logger.warning('which OpenVAS tests answered is not reported (%s), so the server closes none of their findings',
                        f'the family "{clean(gaps[0], 100)}" leaves out a detection this release does not know' if gaps else 'the server left out more families')
+        for oid in known_tests:
+            silent(oid, openvas_reach.UNKNOWN)
         return out
     selected = {}
     for oid in known_tests:
         try:
             test = gmp.get_scan_config_nvt(oid).find('.//nvt')
             family = _text(test, 'family') if test is not None else ''
-            if not family:
-                continue
-            if family not in selected:
+            if family and family not in selected:
                 selected[family] = _selected_tests(gmp, config_id, family)
         except GvmError:  # not in this feed any more, or not readable: no answer
+            family = ''
+        if not family:
+            silent(oid, openvas_reach.GONE)
             continue
-        said = openvas_reach.answer_of(oid, _text(test, 'modification_time'), writes, snmp) if oid in selected[family] else ''
+        category, modified = _text(test, 'category'), _text(test, 'modification_time')
+        if oid not in selected[family] or category in openvas_reach.SKIPPED_CATEGORIES:
+            silent(oid, _why_not_selected(family, category, snmp))
+            continue
+        said = openvas_reach.answer_of(oid, modified, writes, snmp, industrial)
         if said:
             out[said].append(oid)
+        else:
+            silent(oid, *openvas_reach.why_silent(oid, modified, writes, snmp, industrial))
     return out
 
 
@@ -1345,7 +1365,7 @@ def _start(run, gmp, addresses, excluded, preferences, writes=False, industrial=
     gaps = []
     config_id = ensure_config(gmp, excluded, writes, gaps)
     if known_tests is not None:
-        run.answers = tests_that_ran(gmp, config_id, known_tests, excluded, writes, snmp, gaps)
+        run.answers = tests_that_ran(gmp, config_id, known_tests, excluded, writes, snmp, industrial, gaps)
     scanner = _find(gmp.get_scanners(filter_string=ALL_ROWS), OPENVAS_SCANNER, 'scanner')
     if scanner is None:
         raise OpenvasError('gvmd does not list the OpenVAS scanner yet')
@@ -1452,8 +1472,10 @@ def _execute(run, addresses, excluded, hours, preferences, writes=False, industr
                           'it closes nothing for a partial run')
     if incomplete:
         logger.warning('GVM task %s is reported as partial: %s', run.task_id, '; '.join(incomplete))
+    named = {host['address'] for host in host_inventory(run.detail, scanned) if host['os_cpe']}  # the hosts whose system something recognized
+    answers = openvas_reach.for_systems(run.answers, scanned <= named or (writes and industrial and snmp))
     out = {'results': results, 'scanned_addresses': sorted(scanned), 'without_cve': no_cve, 'unusable': unusable,
-           'partial': partial or bool(dropped_cve) or bool(incomplete), 'nvt_cache_stale': stale, **run.answers}
+           'partial': partial or bool(dropped_cve) or bool(incomplete), 'nvt_cache_stale': stale, **answers}
     # the OS and application CPEs gvmd's own detection recorded per host: a second software inventory for CVE matching. Such a server takes them as the whole
     # inventory of a host, drops the reading of a port they do not name, and can then close a match that rested on it
     inventory = None if unaware else host_inventory(run.detail, scanned)

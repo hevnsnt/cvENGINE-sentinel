@@ -835,7 +835,7 @@ RECORDED_SHAPES = {
     13: 'ed6ad3911f75936098ebddd4d864ce2655b91dbef975fefd6ec132d29ad273a1',  # 12's shape plus the evidence items (recorded again after merging main: the network tools in 12)
     14: 'c0cfd50ff434a872473f5a5328735abb8e3ed390ea7eec95fc18708d2269d32a',  # 13's shape plus the source_scan kind (its target and result)
     15: '7118a7d71dd650bfcec3c8e5cfdcf9155a1845fa1725502fe2d76a0ebbdf465a',  # 14's shape plus the optional key_exchange object of a testssl result
-    16: 'eae5b024c84b60f9034bb835486a6aeaa894a3f6c43cb224ea58099b711bc5c5',  # 15's shape plus what a nuclei result says of its targets (answered, callbacks), what an OpenVAS task asks and its result answers about single tests (known_tests, tests_ran, tests_ran_without_snmp), and the optional reviewed object of a nuclei task's template_policy, own_port of the web version reads, and the switches of the risky checks (active_checks, login_checks, industrial_scripts, login_and_write_checks, snmp_public; industrial_scripts for nmap, nmap_udp and openvas)
+    16: '493704214416a057a1c2cca2e1f777e59ce7b6683802c676f0c02e85a8c82b77',  # 15's shape plus what a nuclei result says of its targets (answered, callbacks), what an OpenVAS task asks and its result answers about single tests (known_tests, tests_ran, tests_ran_without_snmp, tests_silent), and the optional reviewed object of a nuclei task's template_policy, own_port of the web version reads, and the switches of the risky checks (active_checks, login_checks, industrial_scripts, login_and_write_checks, snmp_public; industrial_scripts for nmap, nmap_udp and openvas)
 }
 
 

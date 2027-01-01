@@ -2234,7 +2234,34 @@
                   "type": "string",
                   "maxLength": 64
                 },
-                "description": "Optional, contract 16: the known_tests that ran and could speak, but that may have known the product only from SNMP, which was not asked."
+                "description": "Optional, contract 16: the known_tests that ran and could speak, but that may have known the product only from SNMP, which was not asked in full. With snmp_public alone only the community public is tried; the list of default names needs login_and_write_checks as well."
+              },
+              "tests_silent": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "oid",
+                    "why"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "oid": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "why": {
+                      "type": "array",
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string",
+                        "maxLength": 20
+                      }
+                    }
+                  }
+                },
+                "description": "Optional, contract 16: the other known_tests, and why their silence says nothing. attacks, controllers and snmp: the test, or one it needs, was left out, and login_and_write_checks, industrial_scripts, or snmp_public together with login_and_write_checks brings it back. No switch helps for the others: changed (Greenbone changed the test after the feed this Sentinel's lists were made from), gone (not in the loaded feed), never (a test that can crash a service), no_system (nothing recognized the operating system of a scanned host, and the test is for Windows), unknown."
               },
               "host_details": {
                 "type": "array",
@@ -7703,7 +7730,7 @@
           },
           "snmp_public": {
             "const": true,
-            "description": "Optional, contract 16: the owner of the server allows SNMP reads with default community names. Without it the NVT family SNMP does not run and the target's port list has no UDP 161. An older Sentinel ignores the field and always asks."
+            "description": "Optional, contract 16: the owner of the server allows SNMP reads with the default community name public. The list of other default names needs login_and_write_checks as well. Without it the NVT family SNMP does not run and the target's port list has no UDP 161. An older Sentinel ignores the field and always asks."
           },
           "industrial_scripts": {
             "const": true,

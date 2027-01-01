@@ -3,16 +3,21 @@
 cvENGINE closes an OpenVAS finding when a complete scan does not report it any more. That is right only when the test that found it ran, and could still speak: many
 tests start only when a detection named the product first, and a detection that is left out names nothing. The server keeps no list of its own. Its task names
 the tests of the findings it holds on these hosts (``known_tests``), and the result says which of them answered (``tests_ran``, and ``tests_ran_without_snmp`` for a
-test that ran but may have known the product only from SNMP, which was not asked). A test in neither list proves nothing, and its finding stays open.
+test that ran but may have known the product only from SNMP, which was not asked in full) and why the others did not (``tests_silent``). A test that is not in the
+first two proves nothing, and its finding stays open.
 
-gvmd does not say on which test another one depends, so the two lists below were worked out from Greenbone's public community feed 202612310547 (95,109 tests): the
-running tests that name a CVE and need a knowledge base entry (``script_mandatory_keys``, ``script_require_keys``) which a left-out test writes, directly or
-through a detection that needs one itself. A test changed after that day is not claimed: nobody looked at what it needs now.
+gvmd does not say on which test another one depends, so the lists (``openvas_reach_lists``) are worked out from Greenbone's public community feed by cause: what a
+test needs, who writes that, and whether one of those belongs to a part that is off (``scripts/openvas_reach_lists.py``, which also says what it cannot see). A
+test changed after the day of that feed is not claimed: nobody looked at what it needs now.
+
+SNMP counts as asked only when the owner allowed logins as well. With ``CVENGINE_SNMP_PUBLIC`` alone Greenbone's option "Disable brute force checks" stays set, the
+test with the list of default community names does not start, and only the name "public" is tried: a device with another name from that list is silent.
 """
-from . import openvas_left_out
+from . import openvas_left_out, openvas_reach_lists
 
 OID_PREFIX = openvas_left_out.OID_PREFIX
-MADE = '2026-12-31T05:47:00Z'  # the version of the feed the lists were made from, as gvmd writes a time
+_FEED = openvas_reach_lists.FEED
+MADE = f'{_FEED[:4]}-{_FEED[4:6]}-{_FEED[6:8]}T{_FEED[8:10]}:{_FEED[10:12]}:00Z'  # the version of the feed the lists were made from, as gvmd writes a time
 
 # The families that hold the detections others rely on. The category rule leaves none of their tests out today, only ``openvas_left_out`` does. When a later feed
 # changes that, the lists below no longer tell everything, and nothing is claimed.
@@ -22,48 +27,23 @@ RELIED_ON = frozenset(OID_PREFIX + n for n in (
     '10394 10400 10401 10662 10677 10678 10870 12288 14259 14726 90022 100509 103118 103591 103692 105531 105782 108205 108474 108765 117537 810000 900012 '
     '900239').split())
 
-# Need what a test of ``openvas_left_out`` or of an attack category writes. Most are about PostgreSQL, whose detection signs in.
-CUT_OFF = frozenset(OID_PREFIX + n for n in (
-    '12265 14313 15417 100157 100273 100289 100400 100470 100645 100648 100722 100843 100952 100980 100981 103054 104742 104743 108614 112397 112398 112428 '
-    '112429 113791 113792 114331 114332 117685 117686 127333 127334 141083 141084 142532 142533 142686 142687 142688 142689 143610 143611 144707 144708 '
-    '144709 144710 146061 146062 146879 146880 147148 147149 148120 148121 148596 148597 150850 150851 150852 150853 152210 152211 152847 152848 153446 '
-    '153447 154018 154019 154470 154471 155168 155169 155796 155797 803219 803474 803475 803761 803763 804710 804711 804712 805194 805805 807085 807321 '
-    '807518 807913 808664 808665 810990 810991 810992 810993 811579 811580 811581 811582 812309 812310 812311 812312 812313 812314 812954 812955 812956 '
-    '812957 813009 813010 813751 813752 813753 813754 814221 814222 902139').split())
 
-# Need a product that SNMP is one of the ways to read.
-THROUGH_SNMP = frozenset(OID_PREFIX + n for n in (
-    '11317 100485 103571 103584 103613 103635 103768 103800 103801 103802 103815 103818 103832 103846 103847 103848 103849 103850 103864 103878 103879 103885 '
-    '103888 103889 103894 103916 104225 104255 104480 104507 104917 105019 105022 105026 105038 105040 105045 105069 105080 105081 105087 105109 105126 105134 '
-    '105191 105245 105272 105273 105275 105309 105329 105343 105349 105351 105377 105384 105385 105394 105401 105405 105416 105454 105468 105470 105509 105511 '
-    '105529 105538 105547 105561 105588 105620 105644 105645 105646 105647 105657 105687 105688 105689 105691 105692 105693 105695 105696 105697 105698 105699 '
-    '105700 105701 105702 105703 105704 105705 105706 105707 105708 105709 105710 105711 105712 105713 105714 105715 105722 105729 105733 105734 105736 105738 '
-    '105740 105741 105742 105768 105769 105770 105771 105783 105792 105798 105836 105837 105841 105846 105847 105850 105975 105976 105977 105978 105979 105980 '
-    '105981 105982 105983 105984 105985 105986 105987 105998 105999 106000 106011 106012 106026 106027 106028 106029 106037 106049 106050 106051 106052 106053 '
-    '106054 106055 106072 106073 106079 106081 106110 106130 106140 106157 106177 106183 106184 106197 106215 106218 106219 106241 106248 106251 106256 106261 '
-    '106284 106313 106331 106332 106337 106338 106339 106340 106341 106368 106394 106412 106425 106426 106427 106428 106448 106450 106460 106476 106528 106543 '
-    '106554 106571 106576 106578 106583 106609 106619 106625 106626 106654 106655 106657 106658 106665 106701 106709 106721 106722 106727 106728 106729 106730 '
-    '106731 106766 106767 106768 106769 106770 106800 106803 106805 106806 106808 106812 106813 106857 106858 106862 106889 106893 106894 106927 106928 106980 '
-    '106994 107002 107065 107066 107097 107253 107821 107822 107823 107825 107827 107831 107832 107838 107841 107842 107844 107845 107846 107847 107848 107849 '
-    '107850 108169 108254 108620 108663 108736 108743 108772 108773 108776 108780 108800 108801 108812 108917 108918 108919 108920 108923 108924 108925 108926 '
-    '108928 108929 108930 108931 108933 112135 112644 112759 112762 113056 113083 113092 113093 113095 113096 113151 113156 113194 113195 113857 114121 114299 '
-    '114304 114305 114459 114460 114944 114945 117236 117567 117657 117762 117917 118415 118680 124040 124147 125114 125115 125474 125538 125539 125546 125547 '
-    '125548 125549 125674 125675 126117 126126 126195 127290 127317 127709 127710 128083 128128 128181 128182 128183 128192 138016 138017 140036 140059 140060 '
-    '140101 140144 140153 140187 140231 140270 140271 140277 140294 140312 140346 140433 140471 140472 140473 140482 140625 140895 141380 141395 141573 141621 '
-    '141826 141884 141985 142020 142239 142318 142397 142505 142513 142515 142599 142803 142830 142852 143081 143088 143107 143121 143268 143269 143343 143348 '
-    '143349 143397 143413 143415 143505 143567 143928 143936 143942 143943 143944 143945 143946 143947 143948 143949 143950 143951 143952 143969 143970 143971 '
-    '143972 143973 143974 143976 143977 143978 143979 143980 143981 143982 143983 143984 143985 143986 143987 143988 143989 143990 143991 143992 143993 144094 '
-    '144095 144122 144162 144163 144309 144502 144847 144870 144909 144986 145065 145190 145191 145192 145193 145463 145609 145610 145664 145665 145666 145667 '
-    '145668 145669 146039 146040 146041 146166 146167 146193 146194 146340 146547 146548 147027 147072 147114 147211 147218 147219 147246 147247 147339 147448 '
-    '147549 147550 147724 147811 147844 147845 149047 149051 149144 149519 149651 149702 149825 150307 150308 150774 150776 151303 151436 151437 151438 151439 '
-    '151440 151441 151442 151443 151444 151445 151446 151447 151712 151893 151894 152735 152736 153699 153886 153887 154037 154073 154074 154290 154438 155025 '
-    '155026 155027 155472 170224 170225 170227 170228 170231 170232 170233 170234 170235 170236 170237 170238 170239 170240 170241 170271 170273 170286 170287 '
-    '170288 170289 170290 170291 170292 170293 170347 170504 170507 170508 170521 170532 170545 170546 170547 170612 170613 170614 170617 170785 170786 170787 '
-    '170788 170789 170790 170791 170792 170793 170794 170795 170911 170912 170989 170990 171146 171153 171234 171235 171371 171526 171547 171548 171656 171662 '
-    '171663 171724 804440 805970 805971 806637 806682 806686 806690 807093 807094 807524 809729 809795 810609 810675 811051 811084 811276 811656 811738 812359 '
-    '813155 813391').split())
+def _oids(numbers):
+    return frozenset(OID_PREFIX + n for n in numbers.split())
 
-RAN, WITHOUT_SNMP = 'tests_ran', 'tests_ran_without_snmp'  # the keys of the result
+
+CUT_OFF = _oids(openvas_reach_lists.NEEDS_ATTACKS)  # need what a left-out test or one of an attack category writes, or stop at the options against known passwords
+NEEDS_CONTROLLERS = _oids(openvas_reach_lists.NEEDS_CONTROLLERS)  # need a product that is read on a port of an industrial or building controller
+ONLY_THROUGH_SNMP = _oids(openvas_reach_lists.ONLY_THROUGH_SNMP)  # need a product that nothing but SNMP names
+THROUGH_SNMP = _oids(openvas_reach_lists.THROUGH_SNMP)  # need a product that SNMP is one of the ways to read
+NEEDS_WINDOWS = _oids(openvas_reach_lists.NEEDS_WINDOWS)  # start only on a host something recognized as Windows, which may have been SNMP
+UNSEEN = _oids(openvas_reach_lists.UNSEEN)  # need something no test of the feed seems to write: what they depend on is not known
+
+RAN, WITHOUT_SNMP, SILENT = 'tests_ran', 'tests_ran_without_snmp', 'tests_silent'  # the keys of the result
+# Why a test is silent, as the result says it. A switch of the server brings back the first three; none brings back the others.
+ATTACKS, CONTROLLERS, SNMP = 'attacks', 'controllers', 'snmp'
+CHANGED, GONE, NEVER, NO_SYSTEM, UNKNOWN = 'changed', 'gone', 'never', 'no_system', 'unknown'
+SKIPPED_CATEGORIES = frozenset('6789')  # destructive, denial, kill host, flood: ``safe_checks`` keeps them from running whatever the owner allows
 
 
 def table_fits(family, left_out):
@@ -73,11 +53,32 @@ def table_fits(family, left_out):
     return not (left_out & RELIED_ON) and not (family in DETECTION_FAMILIES and left_out - set(openvas_left_out.OIDS))
 
 
-def answer_of(oid, modified, writes=False, snmp=False):
-    """What the silence of the test ``oid``, which was selected, says: ``RAN``, ``WITHOUT_SNMP`` or '' (nothing). ``modified``: gvmd's modification time of it.
-    ``writes`` and ``snmp``: what the owner of the server allowed."""
-    if writes and snmp:
-        return RAN  # no detection was left out
-    if not modified or modified[:19] > MADE[:19] or (not writes and oid in CUT_OFF):
+def why_silent(oid, modified, writes=False, snmp=False, industrial=False):
+    """Why the silence of the test ``oid``, which was selected, says nothing: a tuple of causes, empty when it says something. ``modified``: gvmd's modification
+    time of it. The others: what the owner of the server allowed."""
+    if writes and snmp and industrial:
+        return ()  # nothing was left out
+    if not modified or modified[:19] > MADE[:19]:
+        return (CHANGED,)  # no switch helps: what it needs now is not known
+    if oid in UNSEEN:
+        return (UNKNOWN,)
+    off = ((ATTACKS, not writes and oid in CUT_OFF), (CONTROLLERS, not industrial and oid in NEEDS_CONTROLLERS),
+           (SNMP, not (snmp and writes) and oid in ONLY_THROUGH_SNMP))
+    return tuple(cause for cause, applies in off if applies)
+
+
+def answer_of(oid, modified, writes=False, snmp=False, industrial=False):
+    """What the silence of the test ``oid`` says: ``RAN``, ``WITHOUT_SNMP`` or '' (nothing, see ``why_silent``)."""
+    if why_silent(oid, modified, writes, snmp, industrial):
         return ''
-    return WITHOUT_SNMP if not snmp and oid in THROUGH_SNMP else RAN
+    return WITHOUT_SNMP if not (snmp and writes) and oid in THROUGH_SNMP else RAN
+
+
+def for_systems(answers, recognized):
+    """``answers`` after the scan. ``recognized``: whether something named the system of every scanned host. When it did not, the scanner takes the host for
+    Unix-like, the tests for Windows do not start, and it may have been SNMP that knew the system before."""
+    if recognized or not answers:
+        return answers
+    lost = [oid for key in (RAN, WITHOUT_SNMP) for oid in answers[key] if oid in NEEDS_WINDOWS]
+    return {**{key: [oid for oid in answers[key] if oid not in NEEDS_WINDOWS] for key in (RAN, WITHOUT_SNMP)},
+            SILENT: answers[SILENT] + [{'oid': oid, 'why': [NO_SYSTEM]} for oid in lost]}

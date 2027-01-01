@@ -383,22 +383,34 @@ class RunXmlTests(GmpTestCase):
 
     def answered(self, gvmd, known, **kwargs):
         result = self.run_scan(gvmd, known_tests=known, **kwargs)
+        self.silent = {entry['oid']: entry['why'] for entry in result['tests_silent']}
         return result['tests_ran'], result['tests_ran_without_snmp']
 
     def test_the_result_names_the_tests_that_answered(self):
         plain, over_snmp, cut_off = '1.3.6.1.4.1.25623.1.0.1', min(openvas_reach.THROUGH_SNMP), min(openvas_reach.CUT_OFF)
-        later, unknown, listed = '1.3.6.1.4.1.25623.1.0.2', '1.3.6.1.4.1.25623.1.0.77', openvas_left_out.OIDS[0]
+        later, unknown, listed, denial = '1.3.6.1.4.1.25623.1.0.2', '1.3.6.1.4.1.25623.1.0.77', openvas_left_out.OIDS[0], '1.3.6.1.4.1.25623.1.0.3'
 
         def gvmd():
             out = ScriptedGvmd()
             out.feed['General'].update({over_snmp: '3', cut_off: '3', listed: '3'})
             out.changed[later] = '2027-02-01T00:00:00Z'  # a later feed changed it: nobody looked at what it needs now
             return out
-        known = [plain, over_snmp, cut_off, later, unknown, listed, ATTACK, '1.3.6.1.4.1.25623.1.0.3', 'not an OID', 7]
+        known = [plain, over_snmp, cut_off, later, unknown, listed, ATTACK, denial, 'not an OID', 7]
         self.assertEqual(self.answered(gvmd(), known), ([plain], [over_snmp]))
-        self.assertEqual(self.answered(gvmd(), known, snmp_public=True), ([plain, over_snmp], []))
-        both = self.answered(gvmd(), known, login_and_write_checks=True, snmp_public=True)
-        self.assertEqual(both, ([plain, over_snmp, cut_off, later, listed, ATTACK], []))  # every test but the one of Denial of Service
+        self.assertEqual(self.silent, {cut_off: ['attacks'], later: ['changed'], unknown: ['gone'], listed: ['attacks'], ATTACK: ['attacks'], denial: ['never']})
+        self.assertEqual(self.answered(gvmd(), known, snmp_public=True), ([plain], [over_snmp]))  # only the name "public" is tried
+        self.assertEqual(self.answered(gvmd(), known, login_and_write_checks=True, snmp_public=True), ([plain, over_snmp, cut_off, listed, ATTACK], []))
+        self.assertEqual(self.silent, {later: ['changed'], unknown: ['gone'], denial: ['never']})
+        every = self.answered(gvmd(), known, login_and_write_checks=True, snmp_public=True, industrial_scripts=True)
+        self.assertEqual(every, ([plain, over_snmp, cut_off, later, listed, ATTACK], []))  # every test but the one of Denial of Service
+
+    def test_a_test_for_windows_answers_only_when_the_system_of_the_host_was_recognized(self):
+        windows = min(openvas_reach.NEEDS_WINDOWS - openvas_reach.CUT_OFF - openvas_reach.THROUGH_SNMP)
+        for system, named in (('', []), ('<detail><name>best_os_cpe</name><value>cpe:/o:microsoft:windows</value></detail>', [windows])):
+            gvmd = ScriptedGvmd(get_reports=REPORT.replace('</ip></host>', f'</ip>{system}</host>'))
+            gvmd.feed['General'][windows] = '3'
+            self.assertEqual(self.answered(gvmd, [windows]), (named, []))
+            self.assertEqual(self.silent, {} if named else {windows: ['no_system']})
 
     def test_no_test_is_named_when_a_detection_others_need_is_left_out(self):
         plain = '1.3.6.1.4.1.25623.1.0.1'

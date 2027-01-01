@@ -5,9 +5,9 @@ switches of the cvENGINE server, all off as shipped. A Sentinel's own `.env` can
 
 | Switch on the server | Field of the task | What it brings back |
 | --- | --- | --- |
-| `CVENGINE_OPENVAS_LOGINS_AND_WRITES=1` | `login_and_write_checks` | every family but the two that are always out, with all its tests |
-| `CVENGINE_SNMP_PUBLIC=1` | `snmp_public` | the family "SNMP" and UDP 161 |
-| `CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1` | `industrial_scripts` | the ports of industrial and building controllers |
+| `CVENGINE_OPENVAS_LOGINS_AND_WRITES=1` | `login_and_write_checks` | attack and mixed attack tests, tests of unknown category, the family "Default Accounts", the 398 and the local security checks. Greenbone's two options against known passwords are no longer set. Still out: the two families that always are, and every test filed as destructive attack, denial, kill host or flood, because `safe_checks` stays on |
+| `CVENGINE_SNMP_PUBLIC=1` | `snmp_public` | the family "SNMP" and UDP 161, asked with the community name `public` only. The list of default names is tried only when `CVENGINE_OPENVAS_LOGINS_AND_WRITES` is on too |
+| `CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1` | `industrial_scripts` | the ports of industrial and building controllers. Tests that attack stay out |
 
 ## What a scan leaves out as shipped
 
@@ -61,12 +61,25 @@ cvENGINE closes an OpenVAS finding when a complete scan does not report it any m
 tests of the findings the server holds on these hosts (`known_tests`). The result answers for each of them (`client/openvas_reach.py`):
 
 - `tests_ran`: it ran, and everything it needs ran too.
-- `tests_ran_without_snmp`: it ran, but it may have known the product only from SNMP, which was not asked.
-- in neither: it was left out, needs what a left-out test finds, was changed after 2026-12-31, or is not in this feed. Its silence says nothing, and the finding
-  stays open until a person closes it or the owner allows the tests.
+- `tests_ran_without_snmp`: it ran, but it may have known the product only from SNMP, and not every default community name was tried.
+- `tests_silent`: its silence says nothing, and the finding stays open until a person closes it or a switch brings the test back. Each comes with the reason:
 
-gvmd does not say which test another one depends on. The two lists in `client/openvas_reach.py` were made from the feed named above. When a later feed files one of
-the detections under another category, the Sentinel names no test at all.
+| Reason | Meaning | What brings it back |
+| --- | --- | --- |
+| `attacks` | it was left out, or needs what a left-out test finds, or stops at the options against known passwords | `CVENGINE_OPENVAS_LOGINS_AND_WRITES` |
+| `controllers` | its product is read on a port of an industrial or building controller | `CVENGINE_NMAP_INDUSTRIAL_SCRIPTS` |
+| `snmp` | only SNMP names its product | `CVENGINE_SNMP_PUBLIC` and `CVENGINE_OPENVAS_LOGINS_AND_WRITES` together |
+| `changed` | Greenbone changed it after the feed the lists were made from | a newer Sentinel |
+| `no_system` | it is for Windows, and nothing recognized the system of a scanned host | nothing |
+| `gone`, `never`, `unknown` | not in the feed, can crash a service, or what it needs is not known | nothing |
+
+gvmd does not say which test another one depends on. `scripts/openvas_reach_lists.py` works that out from a copy of the feed: what each test needs, who writes it,
+and whether one of those belongs to a part that is off. It follows that through any number of tests. Run it for every Sentinel release, because a test changed
+after the feed is not vouched for: 723 of the 22,464 running tests that name a CVE were changed in December 2026 alone. When a later feed files one of the
+detections under another category, the Sentinel names no test as answered at all.
+
+The script cannot see everything. Not seen: an entry whose name is put together at run time from nothing but variables, one a test reads without declaring that it
+needs it, and a host that SNMP called Windows and something else calls another system now.
 
 A server that does not send `known_tests`, or that is older than contract 16, gets every such scan as `partial: true` and without `host_details`, and closes
 nothing. It words the run as "stopped at its time budget" although it finished.
