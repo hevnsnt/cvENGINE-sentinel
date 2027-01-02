@@ -164,6 +164,21 @@ class BuiltinScannerTests(unittest.TestCase):
             with self.assertRaises(tools.Refused):
                 run(**asked)
 
+    def test_an_installed_read_only_template_runs_on_every_sentinel(self):
+        """The rule for a text nobody judged is not for an installed template, which carries a query more often than not. One changed byte and it is asked."""
+        text = next(c for c in CORPUS if c['name'] == 'unjudged_control_delete_first_word')['template']
+        sha, targets = checks.digest(text), ['https://93.184.215.14']
+        changed = text + '# x\n'
+        other = checks.digest(changed)
+        self.assertTrue(request_rule.problem(text), 'the sample must be one the rule refuses, or this test proves nothing')
+        for builtin in (True, False):
+            with self.subTest(builtin=builtin), mock.patch.object(tools, '_run_status', return_value=(0, '', '')) as started, \
+                    mock.patch.object(template_index, 'by_sha256', side_effect=lambda digest: [('http/x.yaml', {})] if digest == sha else []):
+                self.assertEqual(len(run(mode='test', text=text, targets=targets, sha=sha, approved=(sha, 'test', targets), builtin=builtin)['outcomes']), 1)
+                started.assert_called()
+                with self.assertRaises(tools.Refused):
+                    run(mode='test', text=changed, targets=targets, sha=other, approved=(other, 'test', targets), builtin=builtin)
+
     def test_a_text_nobody_judged_runs_on_no_sentinel_whoever_approved_it(self):
         for case in (c for c in CORPUS if c.get('unjudged') is False):
             text, sha = case['template'], checks.digest(case['template'])

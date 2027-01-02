@@ -2275,9 +2275,9 @@ def _verified_template(path, text, template_sha256, approved, mode, builtin, tar
         problem = checks.check_problem(on_disk)
         if problem:
             raise Refused(f'refused: {problem}'[:280])
-    # Whoever approved it: a text nobody judged sends one plain page and nothing else. An installed template has judgments of its own; only an older server
-    # sends one as text, and only to its built-in scanner.
-    if not builtin or not template_index.by_sha256(checks.digest(on_disk or '')):
+    # Whoever approved it, on every Sentinel: a text nobody judged sends one plain page and nothing else. An installed template, told by the sha256 of its
+    # exact text, has judgments of its own (the index) and is not asked; ``check_problem`` above still is.
+    if not template_index.by_sha256(checks.digest(on_disk or '')):
         problem = request_rule.problem(on_disk)
         if problem:
             raise Refused(f'refused: {problem}'[:280])
