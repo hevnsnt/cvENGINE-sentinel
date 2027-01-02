@@ -2242,13 +2242,14 @@ def _verified_template(path, text, template_sha256, approved, mode, builtin, tar
     the bytes on disk, read back, hash to it; and the text passes this Sentinel's own rules (``cvengine_scanner.checks.check_problem``: read-only,
     only the task's own target and port, and the whole-document allowlist). The built-in scanner runs with the server's own trust, as before (an
     older server sends no hash, the all-templates setting may send an installed template that is not read-only), but a hash or an answer it is
-    given is still checked. The file is left read-only for the run.
+    given is still checked. On every Sentinel a text that is no installed template and that nobody judged sends one plain page and nothing else
+    (``cvengine_scanner.request_rule``). The file is left read-only for the run.
 
     What the hash does and does not protect (review D4): it catches a check changed in transit, a task edited after the server made it (the server
     hashes its stored text again before it answers), and a file changed on disk between this write and the run. It does NOT protect against a
     compromised or malicious server: the task and the answer come from the same server, which can name any hash it likes. Against that, this
     Sentinel's own allowlist (``check_problem``) and its target limit (scope, one task's own hosts and ports, ``_template_test``) are the defence."""
-    from cvengine_scanner import checks
+    from cvengine_scanner import checks, request_rule, template_index
     if not builtin or template_sha256 is not None:
         if not isinstance(template_sha256, str) or not checks.SHA256.fullmatch(template_sha256):
             raise Refused('refused: the check names no valid template hash, so this Sentinel cannot tell it is the one the server approved')
@@ -2274,6 +2275,13 @@ def _verified_template(path, text, template_sha256, approved, mode, builtin, tar
         problem = checks.check_problem(on_disk)
         if problem:
             raise Refused(f'refused: {problem}'[:280])
+    # Whoever approved it, on every Sentinel: a text nobody judged sends one plain page and nothing else. An installed template, told by the sha256 of its
+    # exact text, has judgments of its own (the index) and is not asked; ``check_problem`` above still is.
+    if not template_index.by_sha256(checks.digest(on_disk or '')):
+        problem = request_rule.problem(on_disk)
+        if problem:
+            raise Refused(f'refused: {problem}'[:280])
+    if not builtin:
         problem = nuclei_floor_problem()
         if problem:
             raise Refused(problem[:280])

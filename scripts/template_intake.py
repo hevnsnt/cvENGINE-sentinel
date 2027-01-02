@@ -5,7 +5,7 @@
 
 It compares upstream's list of CVE templates (``cves.json`` on its main branch) with the template index and the supplement, and keeps the CVEs on the CISA
 list of known exploited vulnerabilities. Each new file is read at a full commit and judged by the rules the Sentinel itself applies: the template policy
-(``template_index.policy_problem``) and the strict rule of a check that is sent as text (``checks.check_problem``). What it asks the host is written out as
+(``template_index.policy_problem``) and the strict rule of a check that is sent as text (``checks.check_problem``, ``request_rule.problem``). What it asks the host is written out as
 plain request lines, with the signs that a request uses the flaw itself and does not only look at a page.
 
 --write puts the files the default policy would run under ``docker/nuclei-supplement/held/`` with a manifest entry that says PREPARED, NOT REVIEWED. A held
@@ -31,7 +31,7 @@ for _place in (str(ROOT), str(ROOT / 'scripts')):
 
 import generate_template_index as generator  # noqa: E402
 import template_supplement as supplement  # noqa: E402
-from cvengine_scanner import checks, template_index  # noqa: E402
+from cvengine_scanner import checks, request_rule, template_index  # noqa: E402
 
 LIST = f'https://raw.githubusercontent.com/{supplement.REPOSITORY}/main/cves.json'
 COMMIT = f'https://api.github.com/repos/{supplement.REPOSITORY}/commits/main'
@@ -133,7 +133,7 @@ def judge(path, raw):
     index, text = {'reasons': reasons}, raw.decode('utf-8', 'replace')
     readonly, every = (template_index.policy_problem(entry, flag, False, index) for flag in (True, False))
     asked = requests_of(text)
-    return {'runs_under': 'readonly' if not readonly else 'all' if not every else '', 'problem': str(readonly or ''), 'strict': checks.check_problem(text), 'requests': asked, 'signs': signs(asked)}
+    return {'runs_under': 'readonly' if not readonly else 'all' if not every else '', 'problem': str(readonly or ''), 'strict': checks.check_problem(text) or request_rule.problem(text), 'requests': asked, 'signs': signs(asked)}
 
 
 def ai_reading(raw, ask=None):
