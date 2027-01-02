@@ -12,6 +12,56 @@
    "runs_under": "readonly",
    "reviewed": "2026-12-24",
    "review": "Two GET requests, no body, no write. The second is the authentication bypass itself: a path traversal to fwbcgi with a forged CgiInfo header that names the admin account, and it reads the system status as that administrator. It changes nothing on the device, but it uses the exploit. Both requests go to every host the run selects. The owner approved it for the default policy on 2026-12-24, knowing this (docs/template-supplement.md)."
+  },
+  {
+   "path": "http/cves/2026/CVE-2026-136858.yaml",
+   "commit": "6a3cfb4161422e60382294401b016c72e1c61469",
+   "sha256": "9c94a6ec25c4048f5edd39f4918c4d16cd17a1358cbadbc53461954decc11c37",
+   "kev_added": "2026-12-10",
+   "decision": "held",
+   "runs_under": "readonly",
+   "reviewed": "2027-01-02",
+   "review": "PREPARED, NOT REVIEWED. 1 request(s), and the default policy runs them. The rules saw no sign that a request uses the flaw."
+  },
+  {
+   "path": "http/cves/2026/CVE-2026-136716.yaml",
+   "commit": "6a3cfb4161422e60382294401b016c72e1c61469",
+   "sha256": "93b498197ae9750fbc3801e2fc9f26d0e80a301783ffa7d9b57393d759d270f0",
+   "kev_added": "2026-11-27",
+   "decision": "held",
+   "runs_under": "readonly",
+   "reviewed": "2027-01-02",
+   "review": "PREPARED, NOT REVIEWED. 1 request(s), and the default policy runs them. The rules saw no sign that a request uses the flaw."
+  },
+  {
+   "path": "http/cves/2026/CVE-2026-132165.yaml",
+   "commit": "6a3cfb4161422e60382294401b016c72e1c61469",
+   "sha256": "68a5970387acd568773f6e819a0161c46cb9ee3914c526724fe663b833aed326",
+   "kev_added": "2026-11-24",
+   "decision": "held",
+   "runs_under": "readonly",
+   "reviewed": "2027-01-02",
+   "review": "PREPARED, NOT REVIEWED. 1 request(s), and the default policy runs them. The rules saw no sign that a request uses the flaw."
+  },
+  {
+   "path": "http/cves/2026/CVE-2026-72530.yaml",
+   "commit": "6a3cfb4161422e60382294401b016c72e1c61469",
+   "sha256": "11a6652300a8fbb55581a514a532edff0b5123e262dd39dfb69df8b648e4bba8",
+   "kev_added": "2026-08-20",
+   "decision": "held",
+   "runs_under": "readonly",
+   "reviewed": "2027-01-02",
+   "review": "PREPARED, NOT REVIEWED. 1 request(s), and the default policy runs them. The rules saw no sign that a request uses the flaw."
+  },
+  {
+   "path": "http/cves/2026/CVE-2026-72529.yaml",
+   "commit": "6a3cfb4161422e60382294401b016c72e1c61469",
+   "sha256": "7996c758c5813d6cbfdc43cfaff7467fa2dd17f4b6e848c536362734b4292f7e",
+   "kev_added": "2026-08-20",
+   "decision": "held",
+   "runs_under": "readonly",
+   "reviewed": "2027-01-02",
+   "review": "PREPARED, NOT REVIEWED. 1 request(s), and the default policy runs them. The rules saw no sign that a request uses the flaw."
   }
  ]
 }
