@@ -56,6 +56,28 @@ jobs:
           assert nmap.parse_xml('<nmaprun><host><status state="up"/><address addr="192.0.2.1" addrtype="ipv4"/></host></nmaprun>') is not None
           PY
 
+  # The list of pages a check nobody judged may ask for (cvengine_scanner/data/read_pages.json) is made from the pinned nuclei-templates release. Nothing of
+  # the release is in this repository, so this job downloads it, checks its sha256 as the image build does, and makes the list again.
+  read-pages:
+    name: The list of pages known to be read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install ".[test]"
+      - name: The shipped list is what the script makes of the pinned release
+        run: |
+          set -euo pipefail
+          version=$(grep -m1 '^ARG NUCLEI_TEMPLATES_VERSION=' Dockerfile | cut -d= -f2)
+          sum=$(grep -m1 '^ARG NUCLEI_TEMPLATES_SHA256=' Dockerfile | cut -d= -f2)
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o templates.tgz "https://github.com/projectdiscovery/nuclei-templates/archive/refs/tags/$version.tar.gz"
+          echo "$sum  templates.tgz" | sha256sum --check
+          mkdir templates && tar -xzf templates.tgz -C templates --strip-components=1
+          python "$GITHUB_WORKSPACE/scripts/generate_read_pages.py" --templates templates --check
+
   # The cvENGINE server pins the library the way this job installs it: `cvengine-scanner @ git+https://...cvENGINE-sentinel@<tag>` in its
   # web/requirements.txt. A tag must give a package whose version is the tag, with the contract and the fixtures inside.
   install-from-tag:

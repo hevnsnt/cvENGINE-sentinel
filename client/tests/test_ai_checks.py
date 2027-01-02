@@ -17,7 +17,7 @@ from client.tests.test_daemon import FakeClient
 from cvengine_scanner import checks, contract, request_rule, template_index
 
 CORPUS = json.loads((contract.FIXTURES / 'checks' / 'corpus.json').read_text(encoding='utf-8'))['cases']
-TEXT = next(c for c in CORPUS if c['name'] == 'plain_get')['template']
+TEXT = next(c for c in CORPUS if c['name'] == 'unjudged_plain_version_page')['template']  # nobody judged it, and it asks for a page known to be read
 SHA = checks.digest(TEXT)
 OTHER = 'b' * 64
 REAL_NUCLEI_VERSION = tools.nuclei_version
@@ -59,7 +59,7 @@ class RefusedBeforeAnythingRunsTests(unittest.TestCase):
         self.assertRefused(mode='test', targets=['https://93.184.215.14'], approved=(SHA, 'validate', ['https://93.184.215.14']))
 
     def test_a_check_altered_in_transit_is_refused(self):
-        altered = TEXT.replace('marker-1.2.3', 'marker-9.9.9')
+        altered = TEXT.replace('marker-of-the-flaw', 'marker-9.9.9')
         why = self.assertRefused(text=altered)  # the hash and the server's answer are the original's; the text is not
         self.assertIn('hash', why)
 
@@ -187,6 +187,14 @@ class BuiltinScannerTests(unittest.TestCase):
                     with self.subTest(case=case['name'], builtin=builtin, mode=mode), mock.patch.object(tools, '_run_status') as started, self.assertRaises(tools.Refused):
                         run(mode=mode, text=text, targets=targets, sha=sha, approved=(sha, mode, targets), builtin=builtin)
                     started.assert_not_called()
+
+    def test_a_target_with_a_path_of_its_own_gets_no_check_nobody_judged(self):
+        targets = ['https://93.184.215.14/reboot']  # it would be put in front of the page the check names
+        for builtin in (True, False):
+            with self.subTest(builtin=builtin), mock.patch.object(tools, '_run_status') as started, self.assertRaises(tools.Refused) as refused:
+                run(mode='test', text=TEXT, targets=targets, approved=(SHA, 'test', targets), builtin=builtin)
+            self.assertIn('target', str(refused.exception))
+            started.assert_not_called()
 
     def test_a_judged_text_runs(self):
         text = next(c for c in CORPUS if c['name'] == 'unjudged_control_delete_first_word')['template']
