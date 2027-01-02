@@ -12,7 +12,7 @@ from cvengine_scanner import check_allowlist, checks, contract, request_rule
 CASES = [c for c in json.loads((contract.FIXTURES / 'checks' / 'corpus.json').read_text(encoding='utf-8'))['cases'] if 'unjudged' in c]
 # The sha256 of the five files both repositories ship, in this order. The test suite of the other repository holds the same line: change both together.
 SHARED = ('request_rule.py', 'check_allowlist.py', 'data/read_pages.json', 'data/check_judgments.json', 'corpus.json')
-SHARED_SHA256 = '7205769c914b62ea5c444839b508ec3da5d036243a69ec11c61405d8faf4f30b'
+SHARED_SHA256 = 'cd092205fd789f2c01177b95e0ff018609e70ab76b466bb25415b7e2fb19f291'
 
 
 class RuleTests(unittest.TestCase):
@@ -30,9 +30,11 @@ class RuleTests(unittest.TestCase):
 
     def test_a_target_with_a_path_of_its_own_is_refused(self):
         text = next(c['template'] for c in CASES if c['name'] == 'unjudged_plain_front_page')
-        for target in ('www.example.com', 'www.example.com:8443', 'https://www.example.com', 'https://www.example.com/', 'http://192.0.2.1:8080', '[2001:db8::1]:443'):
+        for target in ('www.example.com', 'www-1.example-2.com', '1-2.example.com', 'HTTPS://www.example.com', 'www.example.com:8443', 'https://www.example.com', 'https://www.example.com/', 'http://192.0.2.1:8080', '[2001:db8::1]:443'):
             self.assertEqual(request_rule.problem(text, [target]), '', target)
-        for target in ('https://www.example.com/reboot', 'www.example.com/reboot', 'https://www.example.com/?cmd=1', 'https://www.example.com#a', 'https://a@www.example.com', 'https://', '', None):
+        for target in ('https://www.example.com/reboot', 'www.example.com/reboot', 'https://www.example.com/?cmd=1', 'https://www.example.com#a', 'https://a@www.example.com', 'https://', '', None, 'gopher://www.example.com',
+                       'file://www.example.com', 'ftp://www.example.com:21', '//www.example.com', 'www.example.com,192.0.2.9', 'www.example.com;192.0.2.9', '192.0.2.1-192.0.2.254',
+                       '192.0.2.1-254', '192.0.2.0/24', 'https://192.0.2.1-9:443'):
             self.assertIn('target', request_rule.problem(text, ['www.example.com', target]), target)
 
     def test_every_case_of_the_shared_corpus(self):
