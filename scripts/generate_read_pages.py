@@ -16,16 +16,22 @@ A page is on the list when an installed template asks for it and all of this hol
   secrets (``/rom-0``, ``/elmah.axd``). A page that a template of another folder asks for as well is kept;
 * the request is a GET or HEAD without a body and without a header that could change what the page does, for one fixed path;
 * the word and file rules of ``request_rule`` pass it, and its last part is no name of stored data (``STORED``);
-* it is not in ``LEFT_OUT``, the pages a reading of the whole list took out, each with the reason.
+* it is not in ``LEFT_OUT``, the pages a reading of the whole list took out, each with the reason;
+* somebody read it: ``scripts/read_pages_read.json`` names the page, who read it and when.
+
+A page of which only the last one is missing is NOT added. It goes to ``scripts/read_pages_pending.json`` with the templates that ask for it. No gate uses that
+file, so a check nobody judged may not ask for the page. CI prints every such page as a warning.
 
 ``STANDARD`` adds the pages that exist only to be read, and ``SHAPES`` the two files every WordPress plugin and theme ships.
 
-After a new nuclei-templates release: regenerate, read every added line of the diff, and put a page that acts or hands out secrets in ``LEFT_OUT``.
+After a new nuclei-templates release: run --write, then read each pending page beside the templates that ask for it. Put one that acts or hands out secrets in
+``LEFT_OUT``, name the others in a new entry of ``read_pages_read.json`` and run --write again. Nothing adds a page to that file by itself, and no option does.
 
---write writes the list; --check makes it again and exits 1 when it differs from the shipped file. Needs PyYAML.
+--write writes the list and the pending pages; --check makes both again and exits 1 when one differs from the shipped file. Needs PyYAML.
 """
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -38,6 +44,10 @@ import yaml  # noqa: E402
 from cvengine_scanner import request_rule, template_index  # noqa: E402
 
 FILE = request_rule.PAGES
+READ = ROOT / 'scripts' / 'read_pages_read.json'  # who read which page
+PENDING = ROOT / 'scripts' / 'read_pages_pending.json'  # asked for by an installed read-only template, and read by nobody
+PENDING_ABOUT = ('Pages an installed read-only template asks for and nobody has read yet. No gate uses this file: a check nobody judged may not ask for them. Made by '
+                 'scripts/generate_read_pages.py, which also says how a page leaves it. Each page with the templates that ask for it.')
 ABOUT = ('The pages a check nobody judged may ask for (request_rule.py), matched exactly. Made by scripts/generate_read_pages.py of the Sentinel; the same file '
          'ships in the cvENGINE server. pages: an installed read-only template asks for it. standard: a page that exists only to be read. shapes: one part may be '
          'any name. noted: pages that stay although they show or do a little more on some product. held: read-only templates the server holds, so their pages do not '
@@ -284,10 +294,18 @@ def may_be_listed(page):
     return not request_rule.shape_problem(page) and not STORED.fullmatch(page.rstrip('/').rsplit('/', 1)[-1])
 
 
-def build(templates, held, index=None):
-    """The list as a dict. ``templates`` is the folder of the release, ``held`` the templates the server holds."""
+def read_pages(log=None):
+    """The pages somebody read. An entry without a name, a day and a list of pages counts for nothing."""
+    log = json.loads(READ.read_text(encoding='utf-8')) if log is None else log
+    return {page for row in log['readings'] if isinstance(row, dict) and str(row.get('by') or '').strip() and re.fullmatch(r'\d{4}-\d\d-\d\d', str(row.get('date') or ''))
+            for page in row.get('pages') or []}
+
+
+def build(templates, held, index=None, read=None):
+    """``(the list, the pending pages)`` as two dicts. ``templates`` is the folder of the release, ``held`` the templates the server holds, ``read`` the pages
+    somebody read."""
     index = index or template_index.load()
-    pages, kept = set(), set()
+    asked, kept = {}, set()
     for path, entry in index['templates'].items():
         if not clean(entry, index) or path.startswith(SECRET_FOLDERS):
             continue
@@ -296,16 +314,29 @@ def build(templates, held, index=None):
             continue
         file = Path(templates) / path
         if path.startswith('http/') and file.is_file():  # a template of the supplement is not in the release
-            pages |= {page for page in asked_pages(file.read_text(encoding='utf-8')) if may_be_listed(page)}
-    unused = sorted(set(LEFT_OUT) - pages)
+            for page in asked_pages(file.read_text(encoding='utf-8')):
+                if may_be_listed(page):
+                    asked.setdefault(page, set()).add(path)
+    unused = sorted(set(LEFT_OUT) - set(asked))
     if unused:
         raise SystemExit(f'LEFT_OUT names pages that would not be listed anyway: {" ".join(unused)}')
+    fit = set(asked) - set(LEFT_OUT) - set(STANDARD)
+    pages = fit & (read_pages() if read is None else set(read))
+    pending = {'about': PENDING_ABOUT, 'nuclei_templates': index['nuclei_templates'], 'pages': {page: sorted(asked[page]) for page in sorted(fit - pages)}}
     return {'about': ABOUT, 'nuclei_templates': index['nuclei_templates'], 'standard': STANDARD, 'shapes': SHAPES,
-            'pages': sorted(pages - set(LEFT_OUT) - set(STANDARD)), 'noted': dict(sorted(NOTED.items())), 'held': sorted(kept), 'left_out': dict(sorted(LEFT_OUT.items()))}
+            'pages': sorted(pages), 'noted': dict(sorted(NOTED.items())), 'held': sorted(kept), 'left_out': dict(sorted(LEFT_OUT.items()))}, pending
 
 
 def dump(listed):
     return json.dumps(listed, indent=1, ensure_ascii=True) + '\n'
+
+
+def say_pending(pending):
+    """Every page nobody read, as a warning on the pull request when GitHub runs this."""
+    for page, templates in pending['pages'].items():
+        print(f'{"::warning title=A page nobody read::" if os.environ.get("GITHUB_ACTIONS") else "  pending: "}{page} (asked for by {", ".join(templates[:3])})')
+    if pending['pages']:
+        print(f'{len(pending["pages"])} pages were read by nobody. They are NOT on the list, and no check nobody judged may ask for them. Read them: see the top of this script')
 
 
 def main(argv=None):
@@ -316,16 +347,18 @@ def main(argv=None):
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
     held = held_templates(args.judgments) if args.judgments else set(json.loads(FILE.read_text(encoding='utf-8'))['held'])
-    listed = build(args.templates, held)
+    listed, pending = build(args.templates, held)
     if len(listed['pages']) < 300:  # the wrong folder gives an empty list, never a shorter one that looks right
         raise SystemExit(f'only {len(listed["pages"])} pages: {args.templates} does not hold the release')
     print(f'{listed["nuclei_templates"]}: {len(listed["pages"])} pages, {len(STANDARD)} standard ones, {len(SHAPES)} shapes, {len(LEFT_OUT)} left out, {len(listed["held"])} held templates')
     if args.write:
         FILE.write_text(dump(listed), encoding='utf-8')
-        print(f'wrote {FILE}')
+        PENDING.write_text(dump(pending), encoding='utf-8')
+        print(f'wrote {FILE} and {PENDING}')
+    say_pending(pending)
     if args.check:
-        same = FILE.read_text(encoding='utf-8') == dump(listed)
-        print('the shipped list matches this release' if same else 'the shipped list DIFFERS: make it again and read every added page')
+        same = FILE.read_text(encoding='utf-8') == dump(listed) and PENDING.read_text(encoding='utf-8') == dump(pending)
+        print('the shipped list and the pending pages match this release' if same else 'the shipped list or the pending pages DIFFER: make them again (--write)')
         return 0 if same else 1
     return 0
 

@@ -1122,8 +1122,8 @@ import. The server keeps no copy of its own. It holds:
   files; a new nuclei-templates release is regenerated and reviewed before it ships;
 - `request_rule.py` and `data/read_pages.json`, what a check nobody judged may ask for: the list of pages known to be read. The server ships the same two
   files. `scripts/generate_read_pages.py` makes the list and says which pages count and which were taken out. At a new nuclei-templates release, run it with
-  `--templates DIR --judgments <web/cveFeed/data of the server> --write`, read every added page, put one that acts or hands out secrets in `LEFT_OUT`, and copy the
-  file to the server. The list knows a page by its name: a product can act on a page that only reads elsewhere. Two AI agents read the list, one after the other (the second took 43 pages out and noted 63); no person has;
+  `--templates DIR --judgments <web/cveFeed/data of the server> --write`. A page nobody read is never added: it waits in `scripts/read_pages_pending.json`, which no
+  gate uses, and CI prints it as a warning. Read it, put it in `LEFT_OUT` or name it in `scripts/read_pages_read.json`, and copy the list to the server. The list knows a page by its name: a product can act on a page that only reads elsewhere. Two AI agents read the list, one after the other (the second took 43 pages out and noted 63); no person has;
 - `data/nuclei_supplement.json`, the single upstream templates added between two releases, each with its commit, sha256 and review
   ([docs/template-supplement.md](docs/template-supplement.md)); only an approved one is in the image and the template index;
 - `parsers.py` and `nmap.py`, the readers of tool output (nmap XML and its service inventory, naabu, nuclei JSON lines,

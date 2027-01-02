@@ -214,7 +214,7 @@ RELEASE_DATA = ((ALLOWLIST, 'the service-port allowlist',
                  'verdicts, and commit it'),
                 (READ_PAGES, 'the list of pages known to be read',
                  'regenerate the list (python3 scripts/generate_read_pages.py --templates <the pinned nuclei-templates> --judgments <web/cveFeed/data of the server> --write), '
-                 'read every added page, and commit it here and in the server'))
+                 'read the pages it names as pending (the top of that script says how), and commit it here and in the server'))
 
 
 def allowlist_problem(root=ROOT):

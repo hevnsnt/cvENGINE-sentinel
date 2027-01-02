@@ -1,6 +1,8 @@
 """The list of pages known to be read (``cvengine_scanner/data/read_pages.json``) and the script that makes it (``scripts/generate_read_pages.py``). CI makes the
 list again from the pinned nuclei-templates release (``--check``); here the script runs on templates written for the test."""
+import contextlib
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -90,7 +92,7 @@ class ListTests(unittest.TestCase):
 
 
 class ScriptTests(unittest.TestCase):
-    def build(self, files, held=(), index=None, left_out=None):
+    def build(self, files, held=(), index=None, left_out=None, read=None):
         with tempfile.TemporaryDirectory() as folder:
             for path, text in files.items():
                 file = Path(folder) / path
@@ -98,7 +100,9 @@ class ScriptTests(unittest.TestCase):
                 file.write_text(text, encoding='utf-8')
             index = index or {'nuclei_templates': 'v1', 'reasons': ['why'], 'templates': {path: {'sha256': 'x'} for path in files}}
             with mock.patch.object(make, 'LEFT_OUT', left_out or {}):
-                return make.build(folder, set(held), index)
+                everything = {page for text in files.values() for page in make.asked_pages(text)}
+                listed, self.pending = make.build(folder, set(held), index, everything if read is None else read)
+                return listed
 
     def test_only_a_read_only_template_nobody_holds_gives_a_page(self):
         files = {f'http/cves/{n}.yaml': http(f'/page-{n}') for n in ('fine', 'ro', 'cred', 'refuse', 'ctag', 'held')}
@@ -121,6 +125,28 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.build({'http/cves/x.yaml': http()}, left_out={'/a-page': 'it acts'})['pages'], [])
         with self.assertRaises(SystemExit):
             self.build({'http/cves/x.yaml': http()}, left_out={'/other': 'it acts'})
+
+    def test_a_page_nobody_read_waits_outside_the_list(self):
+        files = {'http/cves/a.yaml': http('/known'), 'http/cves/b.yaml': http('/later-page'), 'http/technologies/c.yaml': http('/later-page'), 'http/cves/d.yaml': http('/')}
+        self.assertEqual(self.build(files, read={'/known', '/gone'})['pages'], ['/known'])
+        self.assertEqual(self.pending['pages'], {'/later-page': ['http/cves/b.yaml', 'http/technologies/c.yaml']})
+        with mock.patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}), contextlib.redirect_stdout(io.StringIO()) as out:
+            make.say_pending(self.pending)
+        self.assertIn('::warning title=A page nobody read::/later-page (asked for by http/cves/b.yaml', out.getvalue())
+        self.assertIn('NOT on the list', out.getvalue())
+
+    def test_a_reading_without_a_reader_a_day_or_pages_counts_for_nothing(self):
+        good = {'by': 'a person', 'date': '2027-01-01', 'pages': ['/a']}
+        for row, read in ((good, {'/a'}), ({**good, 'by': ' '}, set()), ({**good, 'date': 'soon'}, set()), ({**good, 'pages': []}, set()), ('/a', set())):
+            with self.subTest(row=row):
+                self.assertEqual(make.read_pages({'readings': [row]}), read)
+
+    def test_every_listed_page_was_read_and_no_pending_one_may_be_asked_for(self):
+        self.assertEqual(set(LISTED['pages']) - make.read_pages(), set())
+        pending = json.loads(make.PENDING.read_text(encoding='utf-8'))
+        self.assertEqual(pending['nuclei_templates'], LISTED['nuclei_templates'])
+        for page in pending['pages']:
+            self.assertFalse(request_rule.known_page(page), page)
 
     def test_the_held_templates_come_from_the_servers_own_files(self):
         with tempfile.TemporaryDirectory() as folder:

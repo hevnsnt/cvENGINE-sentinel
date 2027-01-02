@@ -1,0 +1,5 @@
+{
+ "about": "Pages an installed read-only template asks for and nobody has read yet. No gate uses this file: a check nobody judged may not ask for them. Made by scripts/generate_read_pages.py, which also says how a page leaves it. Each page with the templates that ask for it.",
+ "nuclei_templates": "v10.5.4",
+ "pages": {}
+}
