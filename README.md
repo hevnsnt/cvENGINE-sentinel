@@ -1123,7 +1123,7 @@ import. The server keeps no copy of its own. It holds:
 - `request_rule.py` and `data/read_pages.json`, what a check nobody judged may ask for: the list of pages known to be read. The server ships the same two
   files. `scripts/generate_read_pages.py` makes the list and says which pages count and which were taken out. At a new nuclei-templates release, run it with
   `--templates DIR --judgments <web/cveFeed/data of the server> --write`, read every added page, put one that acts or hands out secrets in `LEFT_OUT`, and copy the
-  file to the server. The list knows a page by its name: a product can act on a page that only reads elsewhere. An AI agent read the list once; no person has;
+  file to the server. The list knows a page by its name: a product can act on a page that only reads elsewhere. Two AI agents read the list, one after the other (the second took 43 pages out and noted 63); no person has;
 - `data/nuclei_supplement.json`, the single upstream templates added between two releases, each with its commit, sha256 and review
   ([docs/template-supplement.md](docs/template-supplement.md)); only an approved one is in the image and the template index;
 - `parsers.py` and `nmap.py`, the readers of tool output (nmap XML and its service inventory, naabu, nuclei JSON lines,

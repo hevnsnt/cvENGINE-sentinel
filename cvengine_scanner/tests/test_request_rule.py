@@ -12,7 +12,7 @@ from cvengine_scanner import check_allowlist, checks, contract, request_rule
 CASES = [c for c in json.loads((contract.FIXTURES / 'checks' / 'corpus.json').read_text(encoding='utf-8'))['cases'] if 'unjudged' in c]
 # The sha256 of the five files both repositories ship, in this order. The test suite of the other repository holds the same line: change both together.
 SHARED = ('request_rule.py', 'check_allowlist.py', 'data/read_pages.json', 'data/check_judgments.json', 'corpus.json')
-SHARED_SHA256 = '5cce9363b57c907e1ffb855390f0b1208c70520726a7a6907b311abc7b1516cc'
+SHARED_SHA256 = '7205769c914b62ea5c444839b508ec3da5d036243a69ec11c61405d8faf4f30b'
 
 
 class RuleTests(unittest.TestCase):

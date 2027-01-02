@@ -40,8 +40,8 @@ from cvengine_scanner import request_rule, template_index  # noqa: E402
 FILE = request_rule.PAGES
 ABOUT = ('The pages a check nobody judged may ask for (request_rule.py), matched exactly. Made by scripts/generate_read_pages.py of the Sentinel; the same file '
          'ships in the cvENGINE server. pages: an installed read-only template asks for it. standard: a page that exists only to be read. shapes: one part may be '
-         'any name. held: read-only templates the server holds, so their pages do not count. left_out: pages an AI agent took out when it read the list, with the reason. '
-         'No person has read the list yet.')
+         'any name. noted: pages that stay although they show or do a little more on some product. held: read-only templates the server holds, so their pages do not '
+         'count. left_out: pages an AI agent took out when it read the list, with the reason. Two AI agents read the list, one after the other. No person has read it yet.')
 SECRET_FOLDERS = ('http/exposures/', 'http/misconfiguration/')
 # A header that only says what the client can read. Any other one could be what makes the page safe to ask for, or what makes it act.
 PLAIN_HEADERS = frozenset({'accept', 'accept-encoding', 'accept-language', 'connection', 'host', 'user-agent'})
@@ -124,6 +124,122 @@ LEFT_OUT = {
         /index.php/interact.sh /lander /ldlogon.dll /mpl/1234 /oam/server/opensso/sessionservice /overview.asp /plugin /position.js /web/thanks'''),
 }
 
+# Taken out by the second reading (January 1, 2027, an AI agent, each page beside the templates that ask for it): a template of ``cves`` or ``vulnerabilities``
+# that proves a leak asks for the page that leaks.
+READ_AGAIN = {
+    '/test.txt': 'Nortek Linear eMerge E3 (door control): holds the administrator name and password in clear text (CVE-2022-31269) (the template says so)',
+    '/playground': 'OpenFGA 0.1.4 to 1.13.1: the page carries the preshared API key (CVE-2026-40293) (the template says so)',
+    '/render/info.html': 'pyLoad: prints the Flask configuration with SECRET_KEY, which signs every session (CVE-2024-21644) (the template says so)',
+    '/solr/admin/metrics': 'Apache Solr 9.0 to 9.2: lists the environment variables of the host, where passwords and cloud keys are kept (CVE-2023-50290) (the template says so)',
+    '/index.asp': 'Intelbras WIN 300 and WRN 342 routers: the page source carries the wireless password (CVE-2021-3017) (the template says so)',
+    '/api/project': 'FUXA 1.3.0 (SCADA): gives the whole plant project without a sign-in: devices, addresses, scripts, connection settings (CVE-2026-47717) (the template says so)',
+    '/rootDesc.xml': 'NETGEAR routers, and every UPnP router: gives the serial number, which opens the password recovery of the router (the template says so)',
+    '/wp-content/plugins/wp-mail-smtp-pro/': 'WordPress mail plugins: a folder listing that names the debug log, which holds password reset links (CVE-2020-35234). Its twin easy-wp-smtp was taken out already (the template says so)',
+    '/cgi-bin/info.cgi': 'D-Link NAS and cameras, and servers with a CGI test script: model and MAC address; on other servers the same name prints the environment of the web server (the template says so)',
+    '/status.php': 'GLPI: runs the status checks: connects to each LDAP server with the stored account, and older versions print the server names (known of the product)',
+    '/metrics': 'Prometheus exporters: many exporters do their work on this request: a speedtest exporter runs a full bandwidth test, database exporters sign in to the database. It also lists internal hosts (known of the product)',
+    '/console': 'Werkzeug debugger, WebLogic: Werkzeug: a console that runs Python, whose page carries the SECRET needed to use it. WebLogic: the first request deploys the console (known of the product)',
+    '/kfm/index.php': "Kae's File Manager: a file manager that can be open without a sign-in, and that creates its tables on the first request (known of the product)",
+    '/api/v1/namespaces': 'Kubernetes API: names and inner addresses of namespaces, services and nodes when anonymous reading is on (the template says so)',
+    '/api/v1/namespaces/default/services': 'Kubernetes API: names and inner addresses of namespaces, services and nodes when anonymous reading is on (the template says so)',
+    '/api/v1/nodes': 'Kubernetes API: names and inner addresses of namespaces, services and nodes when anonymous reading is on (the template says so)',
+    '/stats/summary': 'Kubernetes kubelet: node, every pod and volume by name (the template says so)',
+    '/cluster-manager': 'Apache mod_cluster: every back end node with its inner address (the template says so)',
+    '/mod_cluster_manager': 'Apache mod_cluster: every back end node with its inner address (the template says so)',
+    '/mcm': 'Apache mod_cluster: every back end node with its inner address (the template says so)',
+    '/jkstatus': 'Apache mod_jk: every worker with inner host and port; the same page switches workers off when a query is added (the template says so)',
+    '/service/v1/service-details': 'CommScope Ruckus IoT Controller: DNS, gateway and system settings without a sign-in (CVE-2021-33221) (the template says so)',
+    '/api/moduleInformation': 'Digital Watchdog DW Spectrum: network settings and remote addresses (CVE-2022-34534) (the template says so)',
+    '/api/system': 'Sony BRAVIA signage, Graylog: network interfaces and the address of the content server (the template says so)',
+    '/api/v2/info': 'Netdata: names and machine ids of all connected hosts (known of the product)',
+    '/WebConsole/api/security/auth/loginServers': 'BeyondTrust: the names of the Windows domains used to sign in (the template says so)',
+    '/actuator/jolokia/list': 'Jolokia: every management bean: data sources, paths, queues. The answer is several megabytes and costs the host time (known of the product)',
+    '/jolokia/list': 'Jolokia: every management bean: data sources, paths, queues. The answer is several megabytes and costs the host time (known of the product)',
+    '/MRTG/': 'MRTG: every measured router and line (known of the product)',
+    '/mrtg/': 'MRTG: every measured router and line (known of the product)',
+    '/xymon/': 'Xymon: every monitored host and what is wrong with it (known of the product)',
+    '/xymon-se/xymon/': 'Xymon: every monitored host and what is wrong with it (known of the product)',
+    '/webalizer/': 'Webalizer: addresses, names and referrers of visitors (known of the product)',
+    '/api/queues': 'Bull Board (OpenPanel): the queued jobs with their data, which can be personal (CVE-2026-116817) (the template says so)',
+    '/api/2.0/preview/mlflow/experiments/list': 'MLflow: names of experiments and the storage they write to (CVE-2023-43472) (the template says so)',
+    '/api/kernels': 'Jupyter, Mage AI: ids of running kernels, which are what a client needs to talk to one (the template says so)',
+    '/api/v4/projects': 'GitLab: the projects open to everyone, with names and addresses (known of the product)',
+    '/_api/web/lists': 'SharePoint: the lists of a site with their metadata (the template says so)',
+    '/phpminiadmin.php': 'phpMiniAdmin: with stored database settings and no password it opens the database: server, databases, tables (known of the product)',
+    '/rails_admin': 'RailsAdmin: without a sign-in: number of records of every table and who changed what last (the template says so)',
+    '/connectioncounts': 'Wowza Streaming Engine: names of applications and streams; a stream name can be all that protects a stream (known of the product)',
+    '/eos/': 'CERN EOS storage: lists the files of the storage (the template says so)',
+    '/pme/media/': 'Akkadian Provisioning Manager: folder listing with sensitive files beside it (CVE-2020-27361) (the template says so)',
+}
+LEFT_OUT |= READ_AGAIN
+
+# Kept by the same reading, because a check for a version needs the page or every visitor asks for it, although it shows or does a little more on some product.
+NOTED = {
+    '/': 'many: the front page. On WordPress it starts due jobs (as does every dynamic WordPress page, so /wp-cron.php is refused and its effect is not). The Kong Admin API prints its settings here. Port 9100 of a printer prints any request',
+    '/health': 'Spring Boot 1.x and others: the health check signs in to the mail server and asks LDAP, queue and database. Monitors do the same',
+    '/healthz': 'many: as /health',
+    '/wp-login.php': 'WordPress: starts due jobs; the feeds name authors',
+    '/feed/': 'WordPress: starts due jobs; the feeds name authors',
+    '/feed/rdf': 'WordPress: starts due jobs; the feeds name authors',
+    '/wp-json/wp/v2/statuses': 'WordPress: starts due jobs; the feeds name authors',
+    '/wp-json/wpadverts/v1/classifieds-types': 'WordPress: starts due jobs; the feeds name authors',
+    '/wp-json/dokan/v1/products/latest': 'Dokan: product data meant for the seller only (CVE-2026-119485)',
+    '/console/': 'WebLogic: the first request deploys the application, which costs time once',
+    '/console/login/LoginForm.jsp': 'WebLogic: the first request deploys the application, which costs time once',
+    '/uddiexplorer/': 'WebLogic: the first request deploys the application, which costs time once',
+    '/h2-console/': 'H2 console: makes a session and shows the stored database address and user, not the password',
+    '/h2-console/login.jsp': 'H2 console: makes a session and shows the stored database address and user, not the password',
+    '/dbconsole/': 'H2 console: makes a session and shows the stored database address and user, not the password',
+    '/phpldapadmin': 'phpLDAPadmin: when set to stored credentials, it signs in to LDAP with them on this page',
+    '/htdocs/index.php': 'phpLDAPadmin: when set to stored credentials, it signs in to LDAP with them on this page',
+    '/my.policy': 'F5 APM: opens a pending access session, which counts for a few minutes',
+    '/login.php': 'Ruijie gateways: the page source holds the administrator name and password. Too common a page to drop',
+    '/info': 'Docker, Spring Boot, OpenStack Swift: Docker without a sign-in: host name, cluster addresses',
+    '/api/v1/info': 'Netdata: names of connected hosts. For others only the version',
+    '/api': 'go2rtc, Zuul, others: path of the settings file; names of projects in the queue',
+    '/api/status': 'go2rtc, Zuul, others: path of the settings file; names of projects in the queue',
+    '/actuator': 'Spring Boot: lists the endpoints, not their content',
+    '/portalapi/actuator': 'Spring Boot: lists the endpoints, not their content',
+    '/jenkins/': 'Jenkins: names of jobs and of build agents when anonymous reading is on (CVE-2025-59474 for the sign-up page)',
+    '/api/xml': 'Jenkins: names of jobs and of build agents when anonymous reading is on (CVE-2025-59474 for the sign-up page)',
+    '/securityRealm/signup': 'Jenkins: names of jobs and of build agents when anonymous reading is on (CVE-2025-59474 for the sign-up page)',
+    '/jenkins/securityRealm/signup': 'Jenkins: names of jobs and of build agents when anonymous reading is on (CVE-2025-59474 for the sign-up page)',
+    '/whoAmI/': 'Jenkins: shows the request headers, also those a proxy adds',
+    '/hangfire': 'Hangfire: when open: server names and job counts',
+    '/jmx-console/': 'JBoss: when open: names of management beans, Java and system version',
+    '/web-console/': 'JBoss: when open: names of management beans, Java and system version',
+    '/web-console/ServerInfo.jsp': 'JBoss: when open: names of management beans, Java and system version',
+    '/portal/info.jsp': 'VMware Horizon: older versions: inner names and address of the gateway (CVE-2019-5513)',
+    '/themes': 'ManageEngine Desktop Central: the redirect names the inner host (CVE-2022-23779)',
+    '/currentsetting.htm': 'NETGEAR: model, firmware, sign-in method, state of the line',
+    '/hp/device/DeviceInformation/View': 'HP and Epson printers: serial number, name, mail address of the printer',
+    '/PRESENTATION/EPSONCONNECT': 'HP and Epson printers: serial number, name, mail address of the printer',
+    '/PRESENTATION/HTML/TOP/PRTINFO.HTML': 'HP and Epson printers: serial number, name, mail address of the printer',
+    '/systemstatus.xml': 'Polycom: state of the device; I do not know whether it names the servers it uses',
+    '/ApplicationStatus': 'Vespa, Hadoop YARN: components and state of the cluster',
+    '/cluster/cluster': 'Vespa, Hadoop YARN: components and state of the cluster',
+    '/arcgis/rest/services': 'ArcGIS: names of the published services',
+    '/server/rest/services': 'ArcGIS: names of the published services',
+    '/fmi/webd/': 'FileMaker WebDirect: can list the names of databases',
+    '/home': 'Tautulli, Axyom: when open: the start page of a media server or a network manager',
+    '/home.html': 'webcamXP: the page of a live camera',
+    '/mobile.html': 'webcamXP: the page of a live camera',
+    '/plc/webvisu.htm': 'WAGO PLC: the page is a file, but it is the operator screen of a machine',
+    '/dashboard': 'Celery Flower, Lightstreamer, Airflow, Kong: when open: whatever that product shows first, such as worker names, sessions or job names',
+    '/dashboard/': 'Celery Flower, Lightstreamer, Airflow, Kong: when open: whatever that product shows first, such as worker names, sessions or job names',
+    '/admin': 'Celery Flower, Lightstreamer, Airflow, Kong: when open: whatever that product shows first, such as worker names, sessions or job names',
+    '/admin/': 'Celery Flower, Lightstreamer, Airflow, Kong: when open: whatever that product shows first, such as worker names, sessions or job names',
+    '/hoteldruid/inizio.php': 'HotelDruid: when open: the start menu of the hotel program',
+    '/inizio.php': 'HotelDruid: when open: the start menu of the hotel program',
+    '/ui/vropspluginui/rest/services/getstatus': 'VMware vCenter: state of a plug-in; I do not know whether the host asks another server for it',
+    '/rest/api/2/screens': 'Jira: names of the forms of the tracker',
+    '/kiali/api/status': 'Kiali: versions and addresses of the services it uses',
+    '/website/info': 'Odoo: installed applications',
+    '/api/v1/instance': 'Mastodon family: mail address of the administrator, which is published on purpose',
+    '/Business/': 'Jetty and others: can be a folder listing',
+    '/static/': 'Jetty and others: can be a folder listing',
+}
+
 
 def held_templates(directory):
     """The templates the server holds, out of its own files: judged to change something or to be unsure, signing in, or not read yet."""
@@ -185,7 +301,7 @@ def build(templates, held, index=None):
     if unused:
         raise SystemExit(f'LEFT_OUT names pages that would not be listed anyway: {" ".join(unused)}')
     return {'about': ABOUT, 'nuclei_templates': index['nuclei_templates'], 'standard': STANDARD, 'shapes': SHAPES,
-            'pages': sorted(pages - set(LEFT_OUT) - set(STANDARD)), 'held': sorted(kept), 'left_out': dict(sorted(LEFT_OUT.items()))}
+            'pages': sorted(pages - set(LEFT_OUT) - set(STANDARD)), 'noted': dict(sorted(NOTED.items())), 'held': sorted(kept), 'left_out': dict(sorted(LEFT_OUT.items()))}
 
 
 def dump(listed):

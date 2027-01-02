@@ -40,6 +40,17 @@ class ListTests(unittest.TestCase):
 
     def test_what_the_script_says_by_itself_is_what_ships(self):
         self.assertEqual((LISTED['standard'], LISTED['shapes'], LISTED['left_out'], LISTED['about']), (make.STANDARD, make.SHAPES, make.LEFT_OUT, make.ABOUT))
+        self.assertEqual(LISTED['noted'], make.NOTED)
+
+    def test_what_the_second_reading_took_out_is_off_the_list_and_what_it_noted_is_on_it(self):
+        self.assertEqual((len(make.READ_AGAIN), len(make.NOTED)), (43, 63))
+        for page, why in make.READ_AGAIN.items():
+            with self.subTest(page=page):
+                self.assertIn('not on the list', request_rule.path_problem('{{BaseURL}}' + page))
+                self.assertGreater(len(why), 20)
+        for page in make.NOTED:
+            with self.subTest(page=page):
+                self.assertTrue(request_rule.known_page(page))
 
     def test_every_page_passes_the_words_as_well_and_none_is_left_out_and_listed(self):
         for page in [*LISTED['pages'], *LISTED['standard'], *(shape.replace('*', 'example') for shape in LISTED['shapes'])]:
