@@ -1380,7 +1380,8 @@ class Daemon:
             # the time limit: the task's own when the server sends one, else sized from the host count (cvengine_scanner.flags.task_seconds)
             seconds = tools.task_seconds(kind, len(addresses) if isinstance(addresses, list) else 1, target.get('timeout'))
             if kind == 'nmap':  # ``ports``: what the fingerprint pass scans (the server's naabu result plus the extended set); absent means the top thousand
-                out = runner(addresses, timeout=seconds, ports=target.get('ports'), register=register)
+                out = runner(addresses, timeout=seconds, ports=target.get('ports'), register=register,
+                             **({'industrial_scripts': True} if target.get('industrial_scripts') is True else {}))  # contract 16: off unless the task says so
             else:
                 out = runner(addresses, timeout=seconds, register=register)
         elif kind in ('nuclei_light', 'nuclei_targeted', 'nuclei_deep'):
@@ -1409,11 +1410,14 @@ class Daemon:
         elif kind == 'testssl':
             out = runner(target.get('host') or '', target.get('ip') or '', target.get('port'), target.get('starttls') or '', register=register)
         elif kind == 'nmap_udp':
-            out = runner(target.get('address') or '', register=register)
+            out = runner(target.get('address') or '', register=register,
+                         **{name: True for name in ('snmp_public', 'industrial_scripts') if target.get(name) is True})  # contract 16: off unless the task says so
         elif kind == 'wpscan':
-            out = runner(target.get('url') or '', target.get('token') or '', register=register)
+            out = runner(target.get('url') or '', target.get('token') or '', register=register,
+                         **({'active_checks': True} if target.get('active_checks') is True else {}))  # contract 16: off unless the task says so
         elif kind == 'wpscan_thorough':  # hours per site: the task's own time limit travels in its target
-            out = runner(target.get('url') or '', target.get('token') or '', target.get('timeout_seconds'), register=register)
+            out = runner(target.get('url') or '', target.get('token') or '', target.get('timeout_seconds'), register=register,
+                         **({'active_checks': True} if target.get('active_checks') is True else {}))
         elif kind == 'discover':
             out = runner(target.get('cidr') or '', register=register)
         elif kind == 'waf':
@@ -1475,7 +1479,10 @@ class Daemon:
                                                                             timeout=source_scan.UPLOAD_TIMEOUT))
         else:  # openvas, the only other kind with a runner
             out = runner(target.get('hosts') or {}, target.get('excluded_families') or [], target.get('max_hours'), register=register,
-                         preferences=target.get('preferences'))
+                         preferences=target.get('preferences'),
+                         # contract 16: off unless the task says so
+                         **{name: True for name in ('login_and_write_checks', 'industrial_scripts', 'snmp_public') if target.get(name) is True},
+                         **({'known_tests': target['known_tests']} if 'known_tests' in target else {}))
         return {'outcome': 'done', **out}
 
     def _approved_check(self, task_id):
@@ -1511,13 +1518,14 @@ class Daemon:
     def _approved_templates(self, target):
         """The directory of the approved nuclei templates a task must run on. From contract 11 the task's ``template_policy`` says ``source: "index"``: the
         set is built here from the baked templates and the library's template index under the policy the task names (``templates.ensure_index_set``;
-        read-only unless the policy says plainly it is not, credentials only when the task allows them). For an older server: its verified bundle, or
+        read-only unless the policy says plainly it is not, credentials only when the task allows them; without the templates the server holds, contract 16). For an older server: its verified bundle, or
         ``None`` when the task names no bundle and the server asks for no policy (the templates baked into this image are used). A task under the
         read-only policy that names no bundle, or a set that cannot be built, fetched or verified, is an error: nothing unapproved is ever run in its place."""
         policy = target.get('template_policy') if isinstance(target.get('template_policy'), dict) else {}
         if policy.get('source') == flags.TEMPLATE_INDEX_SOURCE:
             try:
-                return templates.ensure_index_set(policy.get('read_only') is not False, target.get('allow_credential_checks') is True)
+                said = {'reviewed': policy['reviewed'] or {}} if 'reviewed' in policy else {}  # contract 16: the server's judged set, followed whole or not at all
+                return templates.ensure_index_set(policy.get('read_only') is not False, target.get('allow_credential_checks') is True, **said)
             except templates.TemplateError as exc:
                 raise tools.TargetError(str(exc)) from None
         # the server's shape is ``template_policy.bundle_sha256`` (sentinel_dispatch._nuclei_target); the top level is read too

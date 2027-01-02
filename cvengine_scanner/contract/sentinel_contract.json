@@ -3,10 +3,55 @@
   "$id": "https://github.com/hevnsnt/CVEngine/agentapi/sentinel_contract.json",
   "title": "cvENGINE Sentinel result contract",
   "description": "Both halves of the exchange between cvENGINE and a Sentinel. $defs/targets is what the server hands a Sentinel for each task kind (the task's target); $defs/results is what a Sentinel sends to POST /api/v1/sentinel/tasks/{id}/result; $defs/partials is what a streamed kind (bbot_discovery) sends to POST /api/v1/sentinel/tasks/{id}/partial while it runs, before the result that closes it. The server clips and validates every result anyway (agentapi.sentinel_broker.clean_result); this file is what a correct client keeps to, so the server never has to. Bounds are asserted equal to the server's own limits, and every target the server builds is validated against it, by tests/test_sentinel_contract.py. Bump contract_version (and say so in CHANGELOG) for any change a client must follow.",
-  "contract_version": 15,
+  "contract_version": 16,
   "min_supported_contract_version": 1,
-  "kind_since": {"nmap": 1, "naabu": 1, "nuclei_light": 1, "nuclei_targeted": 1, "nuclei_deep": 1, "testssl": 1, "nmap_udp": 1, "wpscan": 1, "discover": 1, "openvas": 1, "waf": 2, "bbot_discovery": 3, "http_probe": 3, "dns_resolve": 3, "bucket_check": 3, "vhost_probe": 3, "subdir_probe": 3, "alive_check": 3, "supplier_check": 3, "secrets_scan": 3, "nmap_full": 3, "nmap_verify": 3, "node2shell": 3, "rdp_shot": 3, "db_probe": 3, "path_probe": 3, "nuclei_validate": 3, "hygiene_check": 3, "dangling_dns_check": 3, "route_probe": 3, "wpscan_thorough": 3, "identity_check": 3, "web_screenshot": 3, "route_probe_signed": 3, "page_read": 3, "ssh_probe": 3, "java_runtime": 6, "version_read": 7, "version_digest": 8, "version_rows": 9, "source_scan": 14},
-  "external_since": {"nuclei_validate": 4, "path_probe": 3},
+  "kind_since": {
+    "nmap": 1,
+    "naabu": 1,
+    "nuclei_light": 1,
+    "nuclei_targeted": 1,
+    "nuclei_deep": 1,
+    "testssl": 1,
+    "nmap_udp": 1,
+    "wpscan": 1,
+    "discover": 1,
+    "openvas": 1,
+    "waf": 2,
+    "bbot_discovery": 3,
+    "http_probe": 3,
+    "dns_resolve": 3,
+    "bucket_check": 3,
+    "vhost_probe": 3,
+    "subdir_probe": 3,
+    "alive_check": 3,
+    "supplier_check": 3,
+    "secrets_scan": 3,
+    "nmap_full": 3,
+    "nmap_verify": 3,
+    "node2shell": 3,
+    "rdp_shot": 3,
+    "db_probe": 3,
+    "path_probe": 3,
+    "nuclei_validate": 3,
+    "hygiene_check": 3,
+    "dangling_dns_check": 3,
+    "route_probe": 3,
+    "wpscan_thorough": 3,
+    "identity_check": 3,
+    "web_screenshot": 3,
+    "route_probe_signed": 3,
+    "page_read": 3,
+    "ssh_probe": 3,
+    "java_runtime": 6,
+    "version_read": 7,
+    "version_digest": 8,
+    "version_rows": 9,
+    "source_scan": 14
+  },
+  "external_since": {
+    "nuclei_validate": 4,
+    "path_probe": 3
+  },
   "$defs": {
     "version_request": {
       "type": "object",
@@ -1275,6 +1320,19 @@
                 },
                 "description": "Optional: the targets nuclei could not reach (no answer, refused, no such host, or a timeout on every request). They were not scanned: the server records them as failed, not done."
               },
+              "answered": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 260
+                },
+                "description": "Optional, contract 16: the targets that answered every request of this run, so a check that ran and is not among the findings did not match. A target nuclei gave up on in the middle of the run is in unreachable and not_checked instead; one in neither list may have missed a check."
+              },
+              "callbacks": {
+                "type": "boolean",
+                "description": "Optional, contract 16: whether a check that needs the target to call back could see such a call in this run."
+              },
               "not_checked": {
                 "type": "array",
                 "maxItems": 64,
@@ -1506,6 +1564,19 @@
                 },
                 "description": "Optional: the targets nuclei could not reach (no answer, refused, no such host, or a timeout on every request). They were not scanned: the server records them as failed, not done."
               },
+              "answered": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 260
+                },
+                "description": "Optional, contract 16: the targets that answered every request of this run, so a check that ran and is not among the findings did not match. A target nuclei gave up on in the middle of the run is in unreachable and not_checked instead; one in neither list may have missed a check."
+              },
+              "callbacks": {
+                "type": "boolean",
+                "description": "Optional, contract 16: whether a check that needs the target to call back could see such a call in this run."
+              },
               "not_checked": {
                 "type": "array",
                 "maxItems": 64,
@@ -1736,6 +1807,19 @@
                   "maxLength": 260
                 },
                 "description": "Optional: the targets nuclei could not reach (no answer, refused, no such host, or a timeout on every request). They were not scanned: the server records them as failed, not done."
+              },
+              "answered": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 260
+                },
+                "description": "Optional, contract 16: the targets that answered every request of this run, so a check that ran and is not among the findings did not match. A target nuclei gave up on in the middle of the run is in unreachable and not_checked instead; one in neither list may have missed a check."
+              },
+              "callbacks": {
+                "type": "boolean",
+                "description": "Optional, contract 16: whether a check that needs the target to call back could see such a call in this run."
               },
               "not_checked": {
                 "type": "array",
@@ -2134,6 +2218,51 @@
               "partial": {
                 "type": "boolean"
               },
+              "tests_ran": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "description": "Optional, contract 16: which of the task's known_tests ran and could speak. Only such a test's silence says that a finding is gone. A test that was left out, or that needs what a left-out test finds, is not named."
+              },
+              "tests_ran_without_snmp": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "description": "Optional, contract 16: the known_tests that ran and could speak, but that may have known the product only from SNMP, which was not asked in full. With snmp_public alone only the community public is tried; the list of default names needs login_and_write_checks as well."
+              },
+              "tests_silent": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "oid",
+                    "why"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "oid": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "why": {
+                      "type": "array",
+                      "maxItems": 4,
+                      "items": {
+                        "type": "string",
+                        "maxLength": 20
+                      }
+                    }
+                  }
+                },
+                "description": "Optional, contract 16: the other known_tests, and why their silence says nothing. attacks, controllers and snmp: the test, or one it needs, was left out, and login_and_write_checks, industrial_scripts, or snmp_public together with login_and_write_checks brings it back. No switch helps for the others: changed (Greenbone changed the test after the feed this Sentinel's lists were made from), gone (not in the loaded feed), never (a test that can crash a service), no_system (nothing recognized the operating system of a scanned host, and the test is for Windows), unknown."
+              },
               "host_details": {
                 "type": "array",
                 "maxItems": 64,
@@ -2491,6 +2620,10 @@
                   "maxLength": 260
                 },
                 "description": "every host a request was sent to"
+              },
+              "own_port": {
+                "const": true,
+                "description": "every answer was read from the scheme, host and port asked: a redirect to another port of the name was not followed. Absent from a Sentinel built before."
               },
               "refused": {
                 "type": "array",
@@ -6699,6 +6832,10 @@
                 },
                 "description": "every host a request was sent to"
               },
+              "own_port": {
+                "const": true,
+                "description": "every answer was read from the scheme, host and port asked: a redirect to another port of the name was not followed. Absent from a Sentinel built before."
+              },
               "refused": {
                 "type": "array",
                 "maxItems": 2000,
@@ -6781,6 +6918,10 @@
                   "maxLength": 260
                 },
                 "description": "every host a request was sent to"
+              },
+              "own_port": {
+                "const": true,
+                "description": "every answer was read from the scheme, host and port asked: a redirect to another port of the name was not followed. Absent from a Sentinel built before."
               },
               "refused": {
                 "type": "array",
@@ -6865,6 +7006,10 @@
                 },
                 "description": "every host a request was sent to"
               },
+              "own_port": {
+                "const": true,
+                "description": "every answer was read from the scheme, host and port asked: a redirect to another port of the name was not followed. Absent from a Sentinel built before."
+              },
               "refused": {
                 "type": "array",
                 "maxItems": 2000,
@@ -6923,6 +7068,10 @@
               "minimum": 1,
               "maximum": 65535
             }
+          },
+          "industrial_scripts": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows service probes and scripts on the industrial ports (cvengine_scanner.flags.INDUSTRIAL_PORTS), the four scripts that nmap files as intrusive included (INTRUSIVE_OT_NSE_SCRIPTS). Without it those ports are read with a SYN only and the four do not run. An older Sentinel ignores the field and always runs them."
           },
           "timeout": {
             "type": "integer",
@@ -7077,6 +7226,41 @@
                   "index"
                 ],
                 "description": "contract 11: the Sentinel builds the approved set itself, from the templates baked into its image and the template index of its scanner library (cvengine_scanner.template_index): only a file whose path and sha256 the index records, and whose recorded verdict passes this policy (read_only; allow_credential_checks of the target), runs. The server sends it only to a Sentinel that declared 11 or later (flags.TEMPLATE_INDEX_SINCE)"
+              },
+              "reviewed": {
+                "type": "object",
+                "description": "contract 16: the server's judged set, for the web targets of the task. cvENGINE runs no template by itself that changes something on a host, or that can and that nobody judged. set: which set the run starts from (read_only: the read-only templates; all: every approved one). writing: the templates that can do more than read (a method other than GET and HEAD, code, javascript, headless, raw tcp: cvengine_scanner.template_writes) and that were judged to change nothing, each as the first 16 characters of its sha256; every other template that can do more than read is left out. leave_out: the paths of templates that look like plain reads and are held all the same. A list that cannot be read fails the task, nothing runs. read_only beside it is true, so a Sentinel that does not know the field could only run the read-only set; the server sends it only to a Sentinel that declared 16 or later (flags.REVIEWED_SINCE)",
+                "required": [
+                  "set",
+                  "writing",
+                  "leave_out"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "set": {
+                    "enum": [
+                      "read_only",
+                      "all"
+                    ]
+                  },
+                  "writing": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{16}$"
+                    }
+                  },
+                  "leave_out": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 300,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+                    }
+                  }
+                }
               }
             }
           }
@@ -7199,6 +7383,41 @@
                   "index"
                 ],
                 "description": "contract 11: the Sentinel builds the approved set itself, from the templates baked into its image and the template index of its scanner library (cvengine_scanner.template_index): only a file whose path and sha256 the index records, and whose recorded verdict passes this policy (read_only; allow_credential_checks of the target), runs. The server sends it only to a Sentinel that declared 11 or later (flags.TEMPLATE_INDEX_SINCE)"
+              },
+              "reviewed": {
+                "type": "object",
+                "description": "contract 16: the server's judged set, for the web targets of the task. cvENGINE runs no template by itself that changes something on a host, or that can and that nobody judged. set: which set the run starts from (read_only: the read-only templates; all: every approved one). writing: the templates that can do more than read (a method other than GET and HEAD, code, javascript, headless, raw tcp: cvengine_scanner.template_writes) and that were judged to change nothing, each as the first 16 characters of its sha256; every other template that can do more than read is left out. leave_out: the paths of templates that look like plain reads and are held all the same. A list that cannot be read fails the task, nothing runs. read_only beside it is true, so a Sentinel that does not know the field could only run the read-only set; the server sends it only to a Sentinel that declared 16 or later (flags.REVIEWED_SINCE)",
+                "required": [
+                  "set",
+                  "writing",
+                  "leave_out"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "set": {
+                    "enum": [
+                      "read_only",
+                      "all"
+                    ]
+                  },
+                  "writing": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{16}$"
+                    }
+                  },
+                  "leave_out": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 300,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+                    }
+                  }
+                }
               }
             }
           }
@@ -7321,6 +7540,41 @@
                   "index"
                 ],
                 "description": "contract 11: the Sentinel builds the approved set itself, from the templates baked into its image and the template index of its scanner library (cvengine_scanner.template_index): only a file whose path and sha256 the index records, and whose recorded verdict passes this policy (read_only; allow_credential_checks of the target), runs. The server sends it only to a Sentinel that declared 11 or later (flags.TEMPLATE_INDEX_SINCE)"
+              },
+              "reviewed": {
+                "type": "object",
+                "description": "contract 16: the server's judged set, for the web targets of the task. cvENGINE runs no template by itself that changes something on a host, or that can and that nobody judged. set: which set the run starts from (read_only: the read-only templates; all: every approved one). writing: the templates that can do more than read (a method other than GET and HEAD, code, javascript, headless, raw tcp: cvengine_scanner.template_writes) and that were judged to change nothing, each as the first 16 characters of its sha256; every other template that can do more than read is left out. leave_out: the paths of templates that look like plain reads and are held all the same. A list that cannot be read fails the task, nothing runs. read_only beside it is true, so a Sentinel that does not know the field could only run the read-only set; the server sends it only to a Sentinel that declared 16 or later (flags.REVIEWED_SINCE)",
+                "required": [
+                  "set",
+                  "writing",
+                  "leave_out"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "set": {
+                    "enum": [
+                      "read_only",
+                      "all"
+                    ]
+                  },
+                  "writing": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{16}$"
+                    }
+                  },
+                  "leave_out": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 300,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+                    }
+                  }
+                }
               }
             }
           }
@@ -7364,6 +7618,14 @@
           "address": {
             "type": "string",
             "maxLength": 60
+          },
+          "snmp_public": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows SNMP reads with the community \"public\", a default password (UDP 161). Without it that port is not in the sweep. An older Sentinel ignores the field and always asks."
+          },
+          "industrial_scripts": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows requests to industrial and building controllers (cvengine_scanner.flags.INDUSTRIAL_UDP_PORTS: KNX/IP 3671, Omron FINS 9600, EtherNet/IP 44818, BACnet 47808). Without it those ports are not in the sweep. An older Sentinel ignores the field and always asks."
           }
         }
       },
@@ -7383,6 +7645,10 @@
             "type": "string",
             "maxLength": 256,
             "description": "the project's WPScan API token, for this one run; the server replaces it with *** once the task ends"
+          },
+          "active_checks": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows WPScan to call wp-cron.php, which starts the site's scheduled jobs, and to try one wrong password for every user name it finds. Without it the run does neither. An older Sentinel ignores the field and always does both."
           }
         }
       },
@@ -7409,6 +7675,10 @@
             "minimum": 600,
             "maximum": 86400,
             "description": "the whole scan of this one site, in seconds (hours): the client ends it 30 seconds before and reports what it read; the server keeps the task's lease alive for this long plus a grace to report, and no longer"
+          },
+          "active_checks": {
+            "const": true,
+            "description": "Optional, contract 16: as in a wpscan task."
           }
         }
       },
@@ -7453,6 +7723,27 @@
           "max_hours": {
             "type": "number",
             "minimum": 0
+          },
+          "login_and_write_checks": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows the NVT family Default Accounts, which tries the passwords vendors ship, and the tests that can attack, sign in, write to the target or crash a service: every test of the categories attack, mixed attack, destructive attack, denial, kill host and flood, every test whose category is unknown, and the tests of client/openvas_left_out.py. Without it none of them runs, whatever excluded_families says, and Greenbone's options \"Disable brute force checks\" and \"Disable default account checks\" are set. An older Sentinel ignores the field, leaves out only the families the task names, and always runs the tests."
+          },
+          "snmp_public": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows SNMP reads with the default community name public. The list of other default names needs login_and_write_checks as well. Without it the NVT family SNMP does not run and the target's port list has no UDP 161. An older Sentinel ignores the field and always asks."
+          },
+          "industrial_scripts": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows requests to industrial and building controllers. Without it the target's port list has none of cvengine_scanner.flags.INDUSTRIAL_PORTS (TCP) and INDUSTRIAL_UDP_PORTS (UDP). An older Sentinel ignores the field and always scans them."
+          },
+          "known_tests": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9.]{3,64}$"
+            },
+            "description": "Optional, contract 16: the OIDs of the OpenVAS findings the server holds on these hosts. The result says which of them answered (tests_ran, tests_ran_without_snmp). A server that sends it, an empty list included, closes nothing for a test the result does not name. Without it a scan that left tests out is reported as partial."
           },
           "preferences": {
             "type": "object"
@@ -9419,6 +9710,10 @@
           },
           "scope": {
             "$ref": "#/$defs/probe_scope"
+          },
+          "login_checks": {
+            "const": true,
+            "description": "Optional, contract 16: the owner of the server allows the SSH checks that send random passwords or run a command where a flaw lets them in (cvengine_scanner.probes.ssh_probe.LOGIN_CHECKS). Without it they do not run. An older Sentinel ignores the field and always runs them."
           }
         }
       },

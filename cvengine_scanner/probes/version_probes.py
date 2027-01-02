@@ -39,7 +39,7 @@ PROBES = (
      'requests': (('GET', '/'),), 'handler': 'headers', 'safety': 'one GET of the front page'},
     {'id': 'error-page', 'label': 'Server error page signature (nginx, Apache, Tomcat, JBoss Web, Jetty, IIS footers)', 'family': 'http',
      'leads': r'nginx|openresty|apache|httpd|tomcat|jboss|jetty|iis|internetinformation|express|nextjs|springboot|ingress', 'requests': (('GET', PROBE_PATH),),
-     'safety': 'one GET of a path no site serves', 'rules': (
+     'safety': 'one GET of a path no site serves', 'errors_only': True, 'rules': (
          {'request': 0, 'where': 'body', 'regex': r'<center>nginx/(\d+\.\d+\.\d+)</center>', 'product': 'nginx', 'version': 1,
           'kind': 'version', 'confidence': 0.95, 'source': 'body:nginx-error-page'},
          {'request': 0, 'where': 'body', 'regex': r'<center>openresty/(\d+\.\d+\.\d+(?:\.\d+)?)</center>', 'product': 'OpenResty', 'version': 1,
@@ -51,7 +51,7 @@ PROBES = (
          # Apache's footer (ServerSignature On) is the whole server banner, modules included when ServerTokens allows them:
          # "<address>Apache/2.4.6 (CentOS) OpenSSL/1.0.2k-fips PHP/7.4.33 Server at example.com Port 80</address>" (server/core.c
          # ap_psignature): the web server, and the OpenSSL, PHP and Python releases it lists
-         {'request': 0, 'where': 'body', 'regex': r'(?i)Apache/(\d+\.\d+\.\d+) (?:[^<>]{1,300}? )?Server at ', 'product': 'Apache HTTP Server',
+         {'request': 0, 'where': 'body', 'regex': r'(?i)<address>Apache/(\d+\.\d+\.\d+) (?:[^<>]{1,300}? )?Server at ', 'product': 'Apache HTTP Server',
           'version': 1, 'kind': 'version', 'confidence': 0.9, 'source': 'body:apache-error-page'},
          {'request': 0, 'where': 'body', 'regex': r'(?i)<address>Apache/\d+\.\d+\.\d+ [^<>]{0,300}?\bOpenSSL/(\d+\.\d+\.\d+[a-z]{0,2})(?:-[A-Za-z0-9]{1,12})? [^<>]{0,300}?Server at ',
           'product': 'OpenSSL', 'version': 1, 'kind': 'version', 'confidence': 0.85, 'source': 'body:apache-error-page'},
@@ -59,9 +59,9 @@ PROBES = (
           'product': 'PHP', 'version': 1, 'kind': 'version', 'confidence': 0.85, 'source': 'body:apache-error-page'},
          {'request': 0, 'where': 'body', 'regex': r'(?i)<address>Apache/\d+\.\d+\.\d+ [^<>]{0,300}?\bPython/(\d+\.\d+\.\d+)[^ <>]{0,40} [^<>]{0,300}?Server at ',
           'product': 'Python', 'version': 1, 'kind': 'version', 'confidence': 0.85, 'source': 'body:apache-error-page'},
-         {'request': 0, 'where': 'body', 'regex': r'Apache Tomcat/(\d+\.\d+\.\d+[\w.-]*)', 'product': 'Apache Tomcat', 'version': 1,
+         {'request': 0, 'where': 'body', 'regex': r'<h3>Apache Tomcat/(\d+\.\d+\.\d+[\w.-]*)</h3>', 'product': 'Apache Tomcat', 'version': 1,
           'kind': 'version', 'confidence': 0.9, 'source': 'body:tomcat-error-page'},
-         {'request': 0, 'where': 'body', 'regex': r'Powered by Jetty:// (\d+\.\d+\.\d+[\w.-]*)', 'product': 'Jetty', 'version': 1,
+         {'request': 0, 'where': 'body', 'regex': r'>Powered by Jetty:// (\d+\.\d+\.\d+[\w.-]*)(?=[\s<])', 'product': 'Jetty', 'version': 1,
           'kind': 'version', 'confidence': 0.9, 'source': 'body:jetty-error-page'},
          # JBoss AS 4 to 7 and EAP 5 and 6 serve Tomcat's error template with their own servlet container's name: "<h3>JBoss Web/7.0.13.Final</h3>"
          # (AS 7.1), "<h3>JBossWeb/2.0.1.GA</h3>" (AS 4.2); WildFly's Undertow page states no version and is not read
@@ -73,9 +73,9 @@ PROBES = (
           'kind': 'identity', 'confidence': 0.8, 'source': 'body:default-backend'},
          {'request': 0, 'where': 'body', 'regex': r'<pre>Cannot GET /', 'product': 'Express', 'variant': 'express', 'kind': 'identity',
           'confidence': 0.8, 'source': 'body:express-404'},
-         {'request': 0, 'where': 'body', 'regex': r'Whitelabel Error Page', 'product': 'Spring Boot', 'variant': 'spring-boot', 'kind': 'identity',
+         {'request': 0, 'where': 'body', 'regex': r'<h1>Whitelabel Error Page</h1>', 'product': 'Spring Boot', 'variant': 'spring-boot', 'kind': 'identity',
           'confidence': 0.85, 'source': 'body:spring-whitelabel'},
-         {'request': 0, 'where': 'body', 'regex': r'__NEXT_DATA__|This page could not be found', 'product': 'Next.js', 'variant': 'next.js',
+         {'request': 0, 'where': 'body', 'regex': r'id="__NEXT_DATA__"|<h[12][^<>]{0,300}>This page could not be found', 'product': 'Next.js', 'variant': 'next.js',
           'kind': 'identity', 'confidence': 0.6, 'source': 'body:next-404'},
      )},
     {'id': 'nginx-variants', 'label': 'Tell nginx apart from nginx-ui, Nginx Proxy Manager and an ingress controller', 'family': 'http',
@@ -179,16 +179,20 @@ def challenge_of(response):
     return ''
 
 
-def fetch(url, policy, probe=None, sleep=time.sleep, allowed=None, max_bytes=None, headers=None, hop=None):
+def fetch(url, policy, probe=None, sleep=time.sleep, allowed=None, max_bytes=None, headers=None, hop=None, stay=False, retry=True):
     """One probe GET with browser-like headers, following at most MAX_REDIRECTS redirects that stay inside ``allowed`` (the names of this host's
     group: apex and www answer for each other) and that ``policy`` (the task's ``ScopePolicy``: names, exclusions, addresses) accepts at every
     hop, and ``hop(host)`` too when given (a further rule of the caller: '' when the host may be asked, else why not). A refusal raises
     ValueError. A "try later" (429, 503) is asked again once after a pause; an edge challenge is never retried and never pushed against: it is
     returned with ``challenge`` naming the edge. Returns the probe dict plus ``final_url`` and ``challenge``, and, after a redirect,
-    ``redirected_from``: the first answer (the asked URL's own redirect, its headers without a body)."""
+    ``redirected_from``: the first answer (the asked URL's own redirect, its headers without a body).
+
+    ``stay`` follows a redirect only inside the asked scheme, host and port (``same_origin``): one that leads to another port of the same name is the
+    answer itself, because what answers there is another server. ``retry`` False asks a "try later" only once."""
     probe = probe or http.probe_url
     last = None
-    for attempt in range(len(RETRY_DELAYS) + 1):
+    delays = RETRY_DELAYS if retry else ()
+    for attempt in range(len(delays) + 1):
         current, hops, first = url, 0, None
         while True:
             if policy.host_refusal(urlsplit(current).hostname or ''):
@@ -201,7 +205,7 @@ def fetch(url, policy, probe=None, sleep=time.sleep, allowed=None, max_bytes=Non
             location = response.get('location') or ''
             if 300 <= (response.get('status') or 0) < 400 and location and hops < MAX_REDIRECTS:
                 nxt = urljoin(current, location)
-                if urlsplit(nxt).hostname and (allowed is None or urlsplit(nxt).hostname.lower() in allowed):
+                if urlsplit(nxt).hostname and (allowed is None or urlsplit(nxt).hostname.lower() in allowed) and (not stay or same_origin(nxt, url)):
                     first = first or {**response, 'url': current, 'final_url': current, 'body': '', 'title': '', 'challenge': ''}
                     current, hops = nxt, hops + 1
                     sleep(REQUEST_GAP)
@@ -212,8 +216,8 @@ def fetch(url, policy, probe=None, sleep=time.sleep, allowed=None, max_bytes=Non
             last['redirected_from'] = first  # the asked host's own answer (a redirect), headers only: what it says about itself
         if last['challenge'] or (response.get('status') or 0) not in (429, 503):
             return last
-        if attempt < len(RETRY_DELAYS):
-            sleep(RETRY_DELAYS[attempt])
+        if attempt < len(delays):
+            sleep(delays[attempt])
     return last
 
 
@@ -236,12 +240,15 @@ def _where(response, where):
 
 
 def apply_rules(probe, responses):
-    """Observations from the probe's data rules over ``responses`` (one response dict per request, in order, None for a request that failed)."""
+    """Observations from the probe's data rules over ``responses`` (one response dict per request, in order, None for a request that failed). A probe
+    marked ``errors_only`` reads no page answered 2xx: a site that serves its own page for every path may write about any server."""
     out = []
     for rule in probe.get('rules', ()):
         index = rule['request']
         response = responses[index] if index < len(responses) else None
         if not response or response.get('challenge'):  # an edge's challenge page says nothing about the site behind it
+            continue
+        if probe.get('errors_only') and 200 <= (response.get('status') or 0) < 300:
             continue
         found = rule['_re'].search(_where(response, rule['where']))
         if not found:
@@ -398,9 +405,10 @@ def run_http_probe(probe_id, base, allowed, policy=None, get=None, sleep=time.sl
         raise ValueError('a probe needs the task\'s scope policy')
     probe = BY_ID[probe_id]
     # a script is read further than a page (js_libraries.MAX_SCRIPT_BYTES); a test's ``get`` reads both
+    site = probe_id in SITE_PROBES
     script_get = None if get else (lambda url, headers=None: fetch(url, policy, allowed=allowed, sleep=sleep,
                                                                    max_bytes=js_libraries.MAX_SCRIPT_BYTES, headers=headers))
-    get = get or (lambda url: fetch(url, policy, allowed=allowed, sleep=sleep))
+    get = get or (lambda url: fetch(url, policy, allowed=allowed, sleep=sleep, stay=not site))
     handler = probe.get('handler')
     if handler == 'wordpress':
         return wordpress_observations(_wordpress_responses(base, get, sleep))
@@ -415,8 +423,8 @@ def run_http_probe(probe_id, base, allowed, policy=None, get=None, sleep=time.sl
             responses.append(None)
     # fetch follows a redirect inside the host's group (apex and www answer for each other): a page another host served is that host's
     # (its scripts, Server header and generator tags; the other host's own probe records them). Only what this host answered itself, its
-    # redirect, is read for it
-    responses = [own_answer(r, base) for r in responses]
+    # redirect, is read for it. The same holds for another port of the host: 80 that sends everyone to 443 is not the server 443 runs
+    responses = [own_answer(r, base, site=site) for r in responses]
     out = []
     first = responses[0] if responses else None
     if seen is not None:
@@ -456,13 +464,31 @@ def java_observations(response, source, path):
     return out[:3]
 
 
-def own_answer(response, base):
-    """``response`` when ``base``'s own host served it, else that host's own first answer (``redirected_from``: a redirect, headers only),
-    or None when there is none to read: what another host served is never attributed to this one."""
-    if not response or served_by(response, base):
+SITE_PROBES = ('wordpress-detect', 'html-libraries')  # what these read belongs to the site of the name, whichever port serves it, and is stored for the host
+
+
+def same_origin(url, base):
+    """Whether ``url`` is on ``base``'s own scheme, host and port."""
+    def origin(value):
+        parts = urlsplit(value)
+        return parts.scheme, (parts.hostname or '').lower().rstrip('.'), parts.port or {'http': 80, 'https': 443}.get(parts.scheme)
+    try:
+        return origin(url) == origin(base)
+    except ValueError:
+        return False
+
+
+def own_answer(response, base, site=False):
+    """``response`` when ``base``'s own scheme, host and port served it, else that port's own first answer (``redirected_from``: a redirect, headers
+    only), or None when there is none to read: what another host or another port served is never attributed to this one. ``site`` asks for the host
+    alone (``served_by``)."""
+    def own(r):
+        final = r.get('final_url') or r.get('url') or ''
+        return served_by(r, base) if site or not final else same_origin(final, base)
+    if not response or own(response):
         return response
     origin = response.get('redirected_from')
-    return origin if origin and served_by(origin, base) else None
+    return origin if origin and own(origin) else None
 
 
 def served_by(response, base):
@@ -675,7 +701,7 @@ def run_batch(target, probe=None, sleep=time.sleep, clock=time.monotonic, worker
     def getter(entry):
         if probe is None:
             return None  # run_http_probe builds its own fetch through http.probe_url
-        return lambda url, headers=None: fetch(url, policy, probe=probe, allowed=entry['allowed'], sleep=sleep, headers=headers)
+        return lambda url, headers=None: fetch(url, policy, probe=probe, allowed=entry['allowed'], sleep=sleep, headers=headers, stay=entry['probe'] not in SITE_PROBES)
 
     def run_host(host, mine):
         read_bases = set()  # (base, read) pairs this host was already read for: each read runs once per web base
@@ -704,7 +730,7 @@ def run_batch(target, probe=None, sleep=time.sleep, clock=time.monotonic, worker
         for future in [pool.submit(run_host, host, mine) for host, mine in by_host.items()]:
             future.result()
     from .. import features
-    return {'probes': [results[e['id']] for e in entries if e['id'] in results], 'touched': policy.touched, 'refused': policy.refused,
+    return {'probes': [results[e['id']] for e in entries if e['id'] in results], 'own_port': True, 'touched': policy.touched, 'refused': policy.refused,
             'service_features': features.clean_features(feature_items[:features.MAX_ITEMS])}
 
 

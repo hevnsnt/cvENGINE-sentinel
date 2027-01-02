@@ -101,7 +101,8 @@ _HELD_OUT = ('nowafpls', 'js_unpacker', 'jadx')
 #  - trufflehog and what feeds it: git_clone, docker_pull and dockerhub download the code repositories and container images
 #    discovery finds, and trufflehog checks them (and every page fetched) for secrets. It still runs only when the task allows it (``trufflehog``)
 #    and never for a bug bounty project;
-#  - fingerprintx: names the service on an open port that is not a web port.
+#  - fingerprintx: names the service on an open port that is not a web port. It sends the hello of many protocols to every such port, a printer's included
+#    (which prints what it gets), so the server names it only when its owner set CVENGINE_BBOT_SERVICE_PROBES=1.
 _EXTRA_MODULES = ('dnsbrute', 'waf_bypass', 'trufflehog', 'git', 'git_clone', 'docker_pull', 'dockerhub', 'github_org', 'postman',
                   'postman_download', 'fingerprintx', 'baddns_zone')
 # Modules bbot no longer has. bbot stops with an error on a name it does not know, in -m and in -em alike, and every cvENGINE server up to 1.5.4.2 names
@@ -120,6 +121,9 @@ _DNS_THREADS = {'subdomain-enum': 25, 'kitchen-sink': 25}
 _DNS_THREADS_OTHER = 10
 _BRUTE_RATE = 1000
 _BRUTE_RETRIES = 3
+# HTTP requests a second of the whole discovery, over all its hosts (bbot 3.1.1's ``web.http_rate_limit``, 0 as shipped: no limit). It is set on the one HTTP
+# client every module shares (bbot/core/helpers/helper.py), so the directory search (webbrute), the spider and the page reads are held together.
+_HTTP_RATE = 50
 # baddns runs every check it has in every mode: dangling CNAME, NS (a delegation to a name server anyone can claim hands over the whole zone), MX, TXT,
 # references, DMARC, SPF, MTA-STS, WILDCARD and DELEGATION (a delegated _acme-challenge, _dmarc or DKIM name left dangling). They are DNS lookups and
 # reads of the customer's own records; baddns_zone (NSEC walking, zone transfer) runs beside it under the subdomain-enum preset.
@@ -690,7 +694,7 @@ def build_command(target, out_dir, blacklist_file, keys_file=None, keys=None):
         cmd += ['-em', *exclude]
     threads = max([_DNS_THREADS.get(p, _DNS_THREADS_OTHER) for p in presets])
     cmd += ['-c', f'dns.threads={threads}', f'dns.max_concurrency={threads}', f'dns.brute_rate_limit={_BRUTE_RATE}', f'dns.brute_retries={_BRUTE_RETRIES}',
-            f'modules.baddns.enabled_submodules={_BADDNS}', 'modules.lightfuzz.avoid_wafs=always', *_WAF_BYPASS]
+            f'web.http_rate_limit={_HTTP_RATE}', f'modules.baddns.enabled_submodules={_BADDNS}', 'modules.lightfuzz.avoid_wafs=always', *_WAF_BYPASS]
     if target.get('strict_scope') is True:
         cmd.append('--strict-scope')
     if flags:

@@ -939,7 +939,7 @@ class RunOutcomeTests(OpenvasTestCase):
         gmp = self.happy()
         with sessions(gmp), self.assertLogs('sentinel.openvas', 'INFO') as logs:
             openvas.run_openvas({HOST: 'www.example.test'})
-        summary = next(line for line in logs.output if 'GVM task task-1' in line)
+        summary = next(line for line in logs.output if 'GVM task task-1' in line and 'reported as partial' not in line)
         for part in ('status Done', 'report rep1', 'www.example.test'):
             self.assertIn(part, summary)
 
@@ -1032,7 +1032,7 @@ class RunOutcomeTests(OpenvasTestCase):
         with sessions(gmp), self.assertLogs('sentinel.openvas', 'WARNING') as logs:
             result = openvas.run_openvas({HOST: ''})
         self.assertEqual(len(result['results']), openvas.MAX_RESULTS)
-        # every run is reported partial, so what can be told apart is the reason the log gives
+        # a run is partial for more than one reason, so the one under test is read from the log
         self.assertIn(f'hit the cap of {openvas.MAX_RESULTS} results', '\n'.join(logs.output))
 
     def test_a_run_that_read_fewer_results_than_gvmd_counts_is_partial(self):

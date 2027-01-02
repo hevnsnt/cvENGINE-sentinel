@@ -456,6 +456,25 @@ class IndexSetTests(BundleTestCase):
         with mock.patch('cvengine_scanner.template_index.approved', side_effect=AssertionError('built again')):
             self.assertEqual(templates.ensure_index_set(True, False, source=source, index=index), first)
 
+    def test_a_judged_set_holds_only_what_reads_or_was_judged(self):
+        get = b'id: x\nhttp:\n  - method: GET\n    path: ["{{BaseURL}}/a"]\n'
+        files = {'http/ok.yaml': (b'# ok\n' + get, {}), 'http/wipes.yaml': (b'# wipes\n' + get, {}), 'http/loose.yaml': (b'# loose\n' + get, {'ro': 0}),
+                 'http/judged.yaml': (b'# judged\n' + get.replace(b'GET', b'POST'), {'ro': 0}), 'http/unjudged.yaml': (b'# unjudged\n' + get.replace(b'GET', b'POST'), {'ro': 0})}
+        index, source = _index(files), self.baked(files)
+        said = {'set': 'all', 'writing': [index['templates']['http/judged.yaml']['sha256'][:16]], 'leave_out': ['http/wipes.yaml']}
+        path = templates.ensure_index_set(True, False, source=source, index=index, reviewed=said)
+        self.assertEqual(self.listed(path), ['http/judged.yaml', 'http/loose.yaml', 'http/ok.yaml'])
+        other = templates.ensure_index_set(True, False, source=source, index=index, reviewed={**said, 'set': 'read_only'})
+        self.assertEqual(self.listed(other), ['http/ok.yaml'])
+        moved = templates.ensure_index_set(True, False, source=source, index=index, reviewed={**said, 'leave_out': [index['templates']['http/wipes.yaml']['sha256'][:16]]})
+        self.assertEqual(self.listed(moved), ['http/judged.yaml', 'http/loose.yaml', 'http/ok.yaml'])  # left out by its text, whatever its path
+        shorter = templates.ensure_index_set(True, False, source=source, index=index, reviewed={**said, 'writing': []})  # a verdict taken back is another set, never the old one
+        self.assertEqual(self.listed(shorter), ['http/loose.yaml', 'http/ok.yaml'])
+        self.assertEqual(len({path, other, shorter, templates.index_set_path(True, False, index)}), 4)
+        for bad in ({}, {**said, 'leave_out': 'http/wipes.yaml'}, {**said, 'more': []}):
+            with self.assertRaises(templates.TemplateError):
+                templates.ensure_index_set(True, False, source=source, index=index, reviewed=bad)
+
     def test_an_installed_template_is_read_only_when_index_and_file_agree(self):
         index, source = _index(self.FILES), self.baked(changed={'http/write.yaml'})
         sha = index['templates']['http/ok.yaml']['sha256']
@@ -488,6 +507,21 @@ class DaemonIndexPolicyTests(unittest.TestCase):
             d._execute({'kind': 'nuclei_light', 'target': {**target, 'external': True}}, None)
         self.assertIs(runner.call_args.kwargs['external'], True)
         bundle.assert_not_called()
+
+    def test_a_judged_set_is_followed_or_the_task_fails(self):
+        d = self.make()
+        runner = mock.Mock(return_value={'findings': []})
+        said = {'set': 'all', 'writing': [], 'leave_out': []}
+        target = {**_fixture_target('nuclei_light'), 'template_policy': {'rev': 'judged-1', 'read_only': True, 'source': 'index', 'reviewed': said}}
+        with mock.patch('client.templates.ensure_index_set', return_value='/x') as build, mock.patch.dict(tools.RUNNERS, {'nuclei_light': runner}):
+            d._execute({'kind': 'nuclei_light', 'target': target}, None)
+        self.assertEqual(build.call_args, mock.call(True, False, reviewed=said))
+        runner.reset_mock()
+        for bad in (None, {}, 'all', {**said, 'set': 'x'}):  # also a null: the field was there and says nothing
+            target['template_policy']['reviewed'] = bad
+            with mock.patch.dict(tools.RUNNERS, {'nuclei_light': runner}), self.assertRaises(tools.TargetError):
+                d._execute({'kind': 'nuclei_light', 'target': target}, None)
+        runner.assert_not_called()
 
     def test_a_set_that_cannot_be_built_is_an_error_and_nothing_runs(self):
         d = self.make()

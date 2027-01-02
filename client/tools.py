@@ -36,10 +36,11 @@ from cvengine_scanner.flags import (DISCOVER_FLAGS, KERNEL_MARKERS, MAX_DISCOVER
                                     MAX_PATH_TARGETS, MAX_TARGETS, MAX_TEMPLATE_BYTES, MAX_VERIFY_PORTS, NAABU_FLAGS, NMAP_FULL_FLAGS, TASK_LIMITS,
                                     nmap_pass_flags, task_seconds,
                                     NMAP_VERIFY_FLAGS, NSE_SCRIPT_TIMEOUT, NSE_SCRIPTS, NUCLEI_FIXTURE_FLAGS, NUCLEI_FLAGS, NUCLEI_TEMPLATE_FLAGS,
-                                    NUCLEI_VALIDATE_FLAGS, PATH_PROBE_ODD, PATH_PROBE_PLAIN, TESTSSL_FLAGS, UDP_NSE_SCRIPTS, UDP_PORTS, WAFW00F_TIMEOUT,
-                                    WPSCAN_ARGS, WPSCAN_QUICK_TIMEOUT, WPSCAN_THOROUGH_ARGS, host_of, thorough_timeout, udp_nmap_flags, wafw00f_flags)
+                                    NUCLEI_VALIDATE_FLAGS, PATH_PROBE_ODD, PATH_PROBE_PLAIN, TESTSSL_FLAGS, UDP_NSE_SCRIPTS, WAFW00F_TIMEOUT,
+                                    WPSCAN_ARGS, WPSCAN_QUICK_TIMEOUT, WPSCAN_THOROUGH_ARGS, host_of, thorough_timeout, udp_nmap_flags, wafw00f_flags, wpscan_active)
 from cvengine_scanner.parsers import (MAX_FINDINGS, MAX_FINDINGS_BYTES, MAX_LIST_ITEMS, Cuts, ToolOutputError, parse_discover_xml,  # noqa: F401
-                                      nmap_scanned_total, parse_naabu_output, parse_nmap_xml, parse_nuclei_errors, parse_nuclei_jsonl, parse_port_reasons, parse_testssl_report,
+                                      nmap_scanned_total, nuclei_coverage, nuclei_had_callbacks, parse_naabu_output, parse_nmap_xml, parse_nuclei_errors,
+                                      parse_nuclei_jsonl, parse_port_reasons, parse_testssl_report,
                                       testssl_result, unreached_targets,
                                       parse_waf_output)
 
@@ -417,13 +418,14 @@ def nmap_timeout(count):
     return task_seconds('nmap', count)
 
 
-def run_nmap(addresses, timeout=None, register=None, ports=None):
+def run_nmap(addresses, timeout=None, register=None, ports=None, industrial_scripts=False):
     """nmap scans one address family per run and needs ``-6`` for IPv6 (without it the address is "failed to resolve" and the report has no host),
     so the IPv4 and IPv6 addresses of the task run separately and their hosts are returned together. Host names are replaced by the address
     they were judged by (the result is keyed by IP either way). ``timeout`` defaults to one sized from the number of hosts. ``ports`` (the
-    task's, from the naabu result) are the ports the fingerprint pass scans; without them it scans the top thousand (``flags.nmap_pass_flags``)."""
+    task's, from the naabu result) are the ports the fingerprint pass scans; without them it scans the top thousand (``flags.nmap_pass_flags``).
+    ``industrial_scripts`` (contract 16, only the task's own ``True``): the owner of the server allows the four intrusive industrial scripts."""
     try:
-        pass_flags = nmap_pass_flags(ports)
+        pass_flags = nmap_pass_flags(ports, industrial=industrial_scripts is True)
     except ValueError as exc:
         raise TargetError(str(exc)) from None
     resolve = _resolver()
@@ -441,7 +443,7 @@ def run_nmap(addresses, timeout=None, register=None, ports=None):
             rows = parsed['hosts']
             cuts.merge(parsed.get('cuts'))  # a host nmap gave up on, a port list or a text cut: said in the result, never silent (contract 5)
             rows = rows + _scanned_without_open_ports(group, rows, nmap_scanned_total(xml))
-            _add_print_ports(rows, flags, path, register)
+            _add_syn_only_ports(rows, flags, path, register, industrial=industrial_scripts is True)
             out.extend(rows)
             readings.extend(service_probes.nse_readings(xml))  # SSH (ssh2-enum-algos) and RDP (rdp-enum-encryption) features: no new traffic
         finally:
@@ -477,24 +479,25 @@ def _nmap_follow_up(hosts, addresses, readings, cuts, left):
 
 
 FOLLOW_UP_MARGIN = 30  # seconds of the task's time the feature probes always leave unused
-PRINT_PORT_SECONDS = 120  # the SYN-only pass over the raw print ports of one group
+PRINT_PORT_SECONDS = 120  # the SYN-only pass over the raw print ports and the industrial ports of one group
 
 
-def _add_print_ports(rows, family_flags, path, register):
-    """Add the open raw print ports (``printers.PRINT_PORTS``) of the hosts in ``rows`` to their port lists, read by a SYN-only nmap pass
-    (``flags.NMAP_PRINT_PORT_FLAGS``: no service probe, no script, no OS probe, so no byte of data reaches them). The fingerprint pass leaves
-    those ports out whole (``--exclude-ports``), so this is how the server still learns a printer's print ports are open. Only hosts the
+def _add_syn_only_ports(rows, family_flags, path, register, industrial=False):
+    """Add the open raw print ports and industrial ports (``flags.syn_only_ports``) of the hosts in ``rows`` to their port lists, read by a SYN-only nmap pass
+    (``flags.nmap_syn_only_flags``: no service probe, no script, no OS probe, so no byte of data reaches them). The fingerprint pass leaves
+    those ports out whole (``--exclude-ports``), so this is how the server still learns they are open. Only hosts the
     fingerprint pass already has a row for are completed: a host it did not cover is not made to look covered. Never fails the pass."""
     if not rows:
         return
+    wanted = flags.syn_only_ports(industrial)
     try:
-        xml = _run([NMAP_BIN, *family_flags, *flags.NMAP_PRINT_PORT_FLAGS, '-oX', '-', '-iL', path], PRINT_PORT_SECONDS, register)
+        xml = _run([NMAP_BIN, *family_flags, *flags.nmap_syn_only_flags(industrial), '-oX', '-', '-iL', path], PRINT_PORT_SECONDS, register)
         found = {_normal_address(h.get('ip')): h.get('ports') or [] for h in parse_nmap_xml(xml)['hosts']}
-    except Exception:  # noqa: BLE001 - the fingerprint pass stands without the print ports
-        logger.warning('the SYN-only pass over the raw print ports failed', exc_info=True)
+    except Exception:  # noqa: BLE001 - the fingerprint pass stands without these ports
+        logger.warning('the SYN-only pass over the raw print and industrial ports failed', exc_info=True)
         return
     for row in rows:
-        extra = [p for p in found.get(_normal_address(row.get('ip')), []) if printers.is_print_port(p.get('number')) and p.get('protocol', 'tcp') == 'tcp']
+        extra = [p for p in found.get(_normal_address(row.get('ip')), []) if p.get('number') in wanted and p.get('protocol', 'tcp') == 'tcp']
         known = {p.get('number') for p in row.get('ports') or []}
         row['ports'] = list(row.get('ports') or []) + [p for p in extra if p.get('number') not in known]
 
@@ -787,6 +790,7 @@ def _allowed_on_port(path, port):
 
 
 NO_CHECK_REASON = 'no check exists for this service'  # the server shows it as it is, and reads it as "nothing to check", not as a failure (it records it as covered for now)
+CUT_OFF_REASON = 'the target stopped answering during the run, so some checks were not asked'
 NO_LIST_REASON = 'the service-port allowlist is missing or empty'  # a fault of this Sentinel: nothing was checked, and the port stays unreachable and due
 DETECTION_WEB_REASON = 'the network detection pass runs on non-web ports only'  # a web target in a network detection task: not run, never an http template
 
@@ -811,9 +815,10 @@ def _run_service_port(target, klass, tags, budget, deadline, extra, templates, r
     run failed is reported as not checked, with the reason.
     ``detection`` is the network detection pass (contract 10, ``flags.nuclei_detection_selection``): only the class's tcp templates whose reviewed path is under
     ``network/detection/``, whatever ``tags`` says; a class with none has no check (``nuclei_allowlist.detection_classes``).
-    Returns ``{'findings', 'unreachable', 'incomplete', 'no_templates', 'reason'}``; ``reason`` is why the port was not fully checked, else ``None``."""
+    Returns ``{'findings', 'unreachable', 'incomplete', 'no_templates', 'reason', 'answered', 'callbacks'}``; ``reason`` is why the port was not fully checked,
+    else ``None``, and ``answered`` says that every template ran without an error."""
     selection = flags.nuclei_detection_selection(klass) if detection else flags.nuclei_service_selection(klass, tags)
-    out = {'findings': [], 'unreachable': False, 'incomplete': False, 'no_templates': False, 'reason': None}
+    out = {'findings': [], 'unreachable': False, 'incomplete': False, 'no_templates': False, 'reason': None, 'answered': False, 'callbacks': True}
     covered = klass in nuclei_allowlist.detection_classes() if detection else nuclei_allowlist.covers(klass)
     if not covered:  # the list has no template for this service at all (or no list): nothing was checked, and the answer says so
         out['no_templates'] = True
@@ -849,7 +854,7 @@ def _run_service_port(target, klass, tags, budget, deadline, extra, templates, r
     argv = nuclei_flags_for_budget(flags.nuclei_service_flags(selection, budget)) + extra
     port_deadline = min(deadline, _clock() + budget['seconds'] - spent)  # what the banner probe took is part of the port's budget
     pause = flags.nuclei_service_pause_ms(klass, budget) / 1000.0
-    reached = failed = quiet = silent = changed = 0
+    reached = failed = quiet = silent = changed = troubled = 0
     last_error = None
     for index, path in enumerate(files):
         left = port_deadline - _clock()
@@ -871,6 +876,8 @@ def _run_service_port(target, klass, tags, budget, deadline, extra, templates, r
             else:
                 out['findings'] += got['findings']
                 out['incomplete'] = out['incomplete'] or got['incomplete']
+                out['callbacks'] = out['callbacks'] and got.get('callbacks', True)
+                troubled += bool(got.get('any_error'))
                 quiet += got['no_templates']
                 if got['unreachable']:
                     silent += 1
@@ -892,6 +899,7 @@ def _run_service_port(target, klass, tags, budget, deadline, extra, templates, r
     elif out['reason'] or failed:
         out['reason'] = out['reason'] or f'{failed} of {len(files)} template runs failed'
         out['incomplete'] = True
+    out['answered'] = bool(reached) and not (silent or troubled or out['reason'] or out['incomplete'] or out['unreachable'])  # every template ran and none logged an error
     return out
 
 
@@ -1030,6 +1038,7 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
     started = _clock()
     deadline = started + timeout
     findings, unreachable, not_checked, incomplete = [], [], [], False
+    answered, callbacks = [], '-ni' not in extra
     no_check = False  # a port of a service no allowlisted template speaks to: named in ``not_checked`` (never in ``unreachable``: it was not tried and failed)
     quiet = []  # per pass: whether its filter matched no template (nothing to check)
     attempts = failures = 0
@@ -1082,6 +1091,11 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
                 findings += got['findings']
                 unreachable += got['unreachable']
                 incomplete = incomplete or got['incomplete']
+                answered += got.get('answered') or []
+                callbacks = callbacks and got.get('callbacks', True)
+                if got.get('cut_off'):  # nuclei dropped it in the middle: the templates after that were never asked, so it is not fully checked and stays due
+                    unreachable += got['cut_off']
+                    not_checked.extend({'target': t, 'reason': CUT_OFF_REASON} for t in got['cut_off'])
                 if got['incomplete']:
                     not_checked.extend({'target': t, 'reason': 'the run ran out of time'} for t in got['unreachable'])
                 quiet.append(got['no_templates'])
@@ -1110,6 +1124,9 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
         findings += got['findings']
         incomplete = incomplete or got['incomplete']
         quiet.append(got['no_templates'])
+        callbacks = callbacks and got.get('callbacks', True)
+        if got.get('answered'):
+            answered.append(target)
         if got['reason'] == NO_CHECK_REASON:
             no_check = True
             not_checked.append({'target': target, 'reason': NO_CHECK_REASON})
@@ -1123,7 +1140,9 @@ def run_nuclei(targets, tags=None, severities=None, timeout=3600, register=None,
     if quiet and all(quiet) and not findings and not incomplete and not unreachable and not no_check and not skipped_web and not refused:
         # the filter this task asked for matches no template in this set: there is nothing to check on these targets, which is an answer, not a failure
         return {'findings': [], 'templates_release': release, 'unreachable': [], 'no_templates': True}
-    out = {'findings': findings, 'templates_release': release, 'unreachable': [t for t in targets if t in set(unreachable)] + list(refused)}
+    out = {'findings': findings, 'templates_release': release, 'unreachable': [t for t in targets if t in set(unreachable)] + list(refused),
+           # contract 16: what the server may read from a finding this run did not report again (``nuclei_coverage``)
+           'answered': [t for t in targets if t in set(answered) - set(unreachable)], 'callbacks': callbacks}
     if incomplete:
         out['incomplete'] = True
     if not_checked:
@@ -1198,7 +1217,10 @@ def _nuclei_pass(targets, argv_flags, timeout, register, secret_file, filtered):
             os.unlink(path)
         found = parse_nuclei_jsonl(output, evidence=secret_file is None, cuts=_nuclei_cuts())  # a signed-in run keeps no request or response (its sign-in is in them)
         errors = parse_nuclei_errors(_read_error_log(errlog))
-    return {'findings': found, 'unreachable': unreached_targets(targets, errors, {f['host'] for f in found}), 'incomplete': False, 'no_templates': False}
+    unreached = unreached_targets(targets, errors, {f['host'] for f in found})
+    answered, cut_off = nuclei_coverage(targets, errors, found)
+    return {'findings': found, 'unreachable': unreached, 'incomplete': False, 'no_templates': False, 'answered': answered,
+            'cut_off': [t for t in cut_off if t not in unreached], 'any_error': any(errors.values()), 'callbacks': nuclei_had_callbacks(errors)}
 
 
 def _read_error_log(path):
@@ -1316,15 +1338,18 @@ def run_key_exchange(host, ip, port, starttls=None, register=None):
 MAX_NMAP_UDP_REPORT = 512 * 1024  # the contract's bound on nmap_udp's report (agentapi.sentinel_broker.MAX_NMAP_UDP_XML): a larger one stops the run
 
 
-def run_nmap_udp(address, timeout=1500, register=None):
+def run_nmap_udp(address, timeout=1500, register=None, snmp_public=False, industrial_scripts=False):
     """Run ``nmap -sU`` against one address with the curated port list and low-rate options of ``cvengine_scanner.flags.udp_nmap_flags`` (the
     server's local sweep builds its flags with the same function), and return its raw XML report text. The contract carries the raw report for
     this kind: the server reads UDP's ``open|filtered`` vocabulary and the NSE script output with ``cvengine_scanner.nmap.parse_xml``. A host
     name stays a name, because the raw report carries it; it was judged by scope with every address it resolved to just before nmap resolves it
     again, so a DNS answer that changes in between is the one gap. A report larger than ``MAX_NMAP_UDP_REPORT`` stops the run (``ToolOutputError``):
-    the server would refuse it, and 18 ports of one address are a few KiB, so only a runaway gets there."""
+    the server would refuse it, and 18 ports of one address are a few KiB, so only a runaway gets there.
+    ``snmp_public`` (contract 16, only the task's own ``True``): the owner of the server allows the community "public", so UDP 161 is asked too.
+    ``industrial_scripts`` (the same): the owner allows requests to industrial and building controllers, so ``flags.INDUSTRIAL_UDP_PORTS`` are asked too."""
     address = validate_targets([address], limit=1)[0]
-    argv = [NMAP_BIN, *(['-6'] if _is_ipv6(address) else []), *udp_nmap_flags(), '-oX', '-', address]
+    ports = flags.udp_ports(snmp_public=snmp_public, industrial=industrial_scripts)
+    argv = [NMAP_BIN, *(['-6'] if _is_ipv6(address) else []), *udp_nmap_flags(ports), '-oX', '-', address]
     return {'xml': _run(argv, timeout, register, max_bytes=MAX_NMAP_UDP_REPORT)}
 
 
@@ -1417,22 +1442,24 @@ def _wpscan_following(url, token, timeout, register, args):
     return outcome
 
 
-def run_wpscan(url, token='', timeout=WPSCAN_QUICK_TIMEOUT, register=None):
+def run_wpscan(url, token='', timeout=WPSCAN_QUICK_TIMEOUT, register=None, active_checks=False):
     """Run the quick pass of WPScan on one site and return its raw outcome: ``{'report', 'returncode', 'stderr_tail'}``, exactly what
     ``cveFeed.wpscan_scan._classify`` already reads from a local run: the one function, local or dispatched, that
     turns a wpscan process's outcome into a report or a classified failure. The API token travels in the environment,
     never a command line argument, and never logged. The URL's host is judged by scope (with every address it resolves
-    to); WPScan resolves it again, so a DNS answer that changes in between is the one gap."""
-    return _wpscan_following(url, token, timeout, register, WPSCAN_ARGS)
+    to); WPScan resolves it again, so a DNS answer that changes in between is the one gap. ``active_checks`` (contract 16, only the task's own ``True``): the
+    owner of the server allows the requests that start scheduled jobs and try a password (``flags.wpscan_active``)."""
+    return _wpscan_following(url, token, timeout, register, wpscan_active(WPSCAN_ARGS) if active_checks is True else WPSCAN_ARGS)
 
 
-def run_wpscan_thorough(url, token='', timeout_seconds=None, register=None):
+def run_wpscan_thorough(url, token='', timeout_seconds=None, register=None, active_checks=False):
     """The thorough pass of WPScan on one site (task kind ``wpscan_thorough``): every plugin and theme WPScan knows in mixed detection mode, plus the
     timthumb check (``WPSCAN_THOROUGH_ARGS``, a fixed list), for as long as the task's ``timeout_seconds`` allows (hours; held to the contract's range by
     ``flags.thorough_timeout``). Same URL, scope, token and result handling as the quick pass: ``{'report', 'returncode', 'stderr_tail'}``, where a
     run cut at its limit still reports what it read (WPScan ends its scan 30 seconds before the process would be killed, exit code 4 with a partial
     report)."""
-    return _wpscan_following(url, token, thorough_timeout(timeout_seconds), register, WPSCAN_THOROUGH_ARGS)
+    return _wpscan_following(url, token, thorough_timeout(timeout_seconds), register,
+                             wpscan_active(WPSCAN_THOROUGH_ARGS) if active_checks is True else WPSCAN_THOROUGH_ARGS)
 
 
 def _wpscan(url, token, timeout, register, args):
@@ -1762,7 +1789,8 @@ def _checked_url(url):
 
 
 def run_node2shell(url, timeout=NODE2SHELL_TIMEOUT, register=None):
-    """Assetnote's read-only detector on one URL: about 23 MB is uploaded, nothing is executed and no credential is sent. Returns its verdict (``vulnerable``
+    """Assetnote's detector on one URL: about 23 MB is uploaded, and it triggers the flaw, so a host that has it can crash or hang (the server sends this task
+    only when its owner switched the check on). No command is run and no credential is sent. Returns its verdict (``vulnerable``
     True, False or None for inconclusive), reason, status code and a bounded excerpt of the response. The URL's host is judged by scope; the detector
     resolves it again, so a DNS answer that changes in between is the one gap."""
     url = _checked_url(url)
@@ -2214,13 +2242,14 @@ def _verified_template(path, text, template_sha256, approved, mode, builtin, tar
     the bytes on disk, read back, hash to it; and the text passes this Sentinel's own rules (``cvengine_scanner.checks.check_problem``: read-only,
     only the task's own target and port, and the whole-document allowlist). The built-in scanner runs with the server's own trust, as before (an
     older server sends no hash, the all-templates setting may send an installed template that is not read-only), but a hash or an answer it is
-    given is still checked. The file is left read-only for the run.
+    given is still checked. On every Sentinel a text that is no installed template and that nobody judged sends one plain page and nothing else
+    (``cvengine_scanner.request_rule``). The file is left read-only for the run.
 
     What the hash does and does not protect (review D4): it catches a check changed in transit, a task edited after the server made it (the server
     hashes its stored text again before it answers), and a file changed on disk between this write and the run. It does NOT protect against a
     compromised or malicious server: the task and the answer come from the same server, which can name any hash it likes. Against that, this
     Sentinel's own allowlist (``check_problem``) and its target limit (scope, one task's own hosts and ports, ``_template_test``) are the defence."""
-    from cvengine_scanner import checks
+    from cvengine_scanner import checks, request_rule, template_index
     if not builtin or template_sha256 is not None:
         if not isinstance(template_sha256, str) or not checks.SHA256.fullmatch(template_sha256):
             raise Refused('refused: the check names no valid template hash, so this Sentinel cannot tell it is the one the server approved')
@@ -2246,6 +2275,13 @@ def _verified_template(path, text, template_sha256, approved, mode, builtin, tar
         problem = checks.check_problem(on_disk)
         if problem:
             raise Refused(f'refused: {problem}'[:280])
+    # Whoever approved it, on every Sentinel: a text nobody judged sends one plain page and nothing else. An installed template, told by the sha256 of its
+    # exact text, has judgments of its own (the index) and is not asked; ``check_problem`` above still is.
+    if not template_index.by_sha256(checks.digest(on_disk or '')):
+        problem = request_rule.problem(on_disk)
+        if problem:
+            raise Refused(f'refused: {problem}'[:280])
+    if not builtin:
         problem = nuclei_floor_problem()
         if problem:
             raise Refused(problem[:280])
@@ -2357,7 +2393,7 @@ def _badkeys_age(badkeys_dir):
     return None if stamp is None else max(0, int((time.time() - stamp) // 3600))
 
 
-def _ssh_probe_one(address, port, register, badkeys_dir, features=None):
+def _ssh_probe_one(address, port, register, badkeys_dir, features=None, login_checks=False):
     from cvengine_scanner.probes import ssh_probe
     with tempfile.TemporaryDirectory(prefix='sshamble-') as work:
         out = os.path.join(work, 'out.jsonl')
@@ -2367,7 +2403,7 @@ def _ssh_probe_one(address, port, register, badkeys_dir, features=None):
         os.makedirs(os.path.join(home, '.cache'))
         if checked:  # the tool reads $HOME/.cache/badkeys: a link to the data, which a scan never writes
             os.symlink(badkeys_dir, os.path.join(home, '.cache', 'badkeys'))
-        argv = ssh_probe.build_argv(SSHAMBLE_BIN, address, port, out)
+        argv = ssh_probe.build_argv(SSHAMBLE_BIN, address, port, out, checks=ssh_probe.ALL_CHECKS if login_checks else ssh_probe.CHECKS)
         env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'HOME': home, 'TERM': 'dumb', 'LC_ALL': 'C'}
         try:
             _run(argv, SSH_PROBE_TIMEOUT, register, max_bytes=SSH_PROBE_STDOUT, env=env)
@@ -2383,11 +2419,15 @@ def _ssh_probe_one(address, port, register, badkeys_dir, features=None):
             return ssh_probe.unverified(address, port, 'the tool output was larger than is read', 'ssh_oversized', badkeys_checked=checked)
         with open(out, 'rb') as handle:
             text = handle.read(ssh_probe.MAX_OUTPUT_BYTES + 1).decode('utf-8', errors='replace')
-        return ssh_probe.parse_host(address, port, text, checked, age, features=features)
+        row = ssh_probe.parse_host(address, port, text, checked, age, features=features, login_checks=login_checks)
+        if config.server_reads_silence_as_gone():  # it would close a finding of a check that did not run: it hears nothing about the bypass checks
+            row['observations'] = [o for o in row['observations'] if o['id'] != ssh_probe.BYPASS_CLEAR_ID]
+        return row
 
 
 def run_ssh_probe(target, register=None, badkeys_dir=None):
-    """The ``ssh_probe`` kind (``cvengine_scanner.probes.ssh_probe``): for each address and port, one read-only ``sshamble scan --checks badkeys-blocklist``.
+    """The ``ssh_probe`` kind (``cvengine_scanner.probes.ssh_probe``): for each address and port, one ``sshamble scan`` of the host key check and the bypass checks, which
+    send no password. The checks that sign in run only when the target says ``login_checks`` (contract 16).
     Every address is held to the task's scope policy and this Sentinel's floor before anything is sent; a target that is refused, times out, writes nothing or
     writes something unreadable is reported unverified (unknown), never as a clean host."""
     from cvengine_scanner.probes import ssh_probe
@@ -2414,7 +2454,7 @@ def run_ssh_probe(target, register=None, badkeys_dir=None):
             hosts.append(ssh_probe.unverified(address, port, f'not run: {exc}', 'ssh_refused'))
             continue
         policy.touch(address)
-        hosts.append(_ssh_probe_one(address, port, register, badkeys_dir, features=readings))
+        hosts.append(_ssh_probe_one(address, port, register, badkeys_dir, features=readings, login_checks=target.get('login_checks') is True))
     result = {'hosts': hosts, 'touched': policy.touched, 'refused': policy.refused}
     kept, _dropped = service_probes.bounded(readings)  # at most 25 endpoints of at most 4 readings: never cut
     if kept:  # the KEXINIT and authentication method readings of the servers that answered (cvengine_scanner.features)

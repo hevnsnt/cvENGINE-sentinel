@@ -678,6 +678,42 @@ def unreached_targets(targets, errors, answered_hosts):
     return out
 
 
+# Errors after which nuclei drops a host and port for the rest of its run at once (projectdiscovery/utils ``errkit.isNetworkPermanentErr``, read by nuclei 3.11
+# ``hosterrorscache``). It also drops one after ``NUCLEI_GIVES_UP_AFTER`` failures in a row (its ``-mhe`` default). It logs neither.
+NUCLEI_PERMANENT_ERRORS = re.compile(r'no address found|no such host|could not resolve|port closed or filtered|connection refused|unable to connect|host unreachable', re.IGNORECASE)
+NUCLEI_GIVES_UP_AFTER = 30
+
+
+def _failed_requests(target, errors, ports):
+    """The texts of the requests to ``target`` that failed to connect, on ``ports`` or on a port the log does not name."""
+    return [text for port, text in getattr(errors, 'ports', {}).get(host_of({'host': target})) or [] if (port is None or port in ports)
+            and NUCLEI_CONNECTION_ERRORS.search(text) and not NUCLEI_TEMPLATE_PROBLEMS.search(text)]
+
+
+def nuclei_coverage(targets, errors, findings):
+    """``(answered, cut_off)`` of one nuclei run over web targets. ``cut_off``: something answered on the target and then nuclei gave up on it, so the templates
+    after that were never asked. ``answered``: a finding shows that the target answered and not one request to it failed to connect. A target in neither may have
+    missed a template, and nothing says which."""
+    seen = {}
+    for finding in findings:
+        seen.setdefault(finding['host'], set()).update({finding['port']} if finding.get('port') else _target_ports(finding.get('matched_at') or finding['host']))
+    answered, cut_off = [], []
+    for target in targets:
+        own = _target_ports(target)
+        live = own & seen.get(host_of({'host': target}), set())
+        failed = _failed_requests(target, errors, live or own)
+        if live and not _failed_requests(target, errors, own):  # a bare name is asked on 80 and 443: one that refused was not asked, whatever the other said
+            answered.append(target)
+        elif (live or len(own) == 1) and (len(failed) >= NUCLEI_GIVES_UP_AFTER or any(NUCLEI_PERMANENT_ERRORS.search(text) for text in failed)):
+            cut_off.append(target)
+    return answered, cut_off
+
+
+def nuclei_had_callbacks(errors):
+    """Whether the run could see a callback: no template logged that the interactsh client was missing."""
+    return not any('interactsh client not initialized' in text.lower() for texts in errors.values() for text in texts)
+
+
 def parse_testssl_report(raw):
     """The finding objects of a testssl.sh JSON report, flat (``--jsonfile``) or grouped (``--jsonfile-pretty``); mirrors
     ``cveFeed.testssl_scan.flatten``."""

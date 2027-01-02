@@ -246,7 +246,7 @@ def run_batch(target, probe=None, connect=socket.create_connection, sleep=time.s
 
     def getter(entry):
         kwargs = {'probe': probe} if probe is not None else {}
-        return lambda url: version_probes.fetch(url, policy, allowed=entry['allowed'], sleep=sleep, max_bytes=MAX_BODY, **kwargs)
+        return lambda url: version_probes.fetch(url, policy, allowed=entry['allowed'], sleep=sleep, max_bytes=MAX_BODY, stay=True, **kwargs)
 
     def run_host(entry):
         if clock() > deadline:

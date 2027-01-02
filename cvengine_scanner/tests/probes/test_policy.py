@@ -91,7 +91,7 @@ class HttpProbeBatchTests(unittest.TestCase):
     def test_a_redirect_outside_the_policy_is_not_followed(self):
         table = {'https://www.example.com/': page(301, url='https://www.example.com/', location='https://example.com/')}
         policy = {'domains': ['example.com'], 'excluded': ['example.com']}  # the apex is excluded; www is not
-        result, asked = run(table, policy, [HEADERS])
+        result, asked = run(table, policy, [{**HEADERS, 'probe': 'html-libraries'}])  # a read of the site, which still follows a redirect of the name (SITE_PROBES)
         self.assertEqual(asked, ['https://www.example.com/'])  # the hop to the excluded apex is never asked
         self.assertNotIn('example.com', result['touched'])
         self.assertEqual(result['refused'], ['example.com'])

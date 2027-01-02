@@ -150,7 +150,7 @@ def destination_problem(doc):
             for key in ('host', 'address'):
                 values = block.get(key) or []
                 for h in values if isinstance(values, list) else [values]:
-                    requests_seen += 1
+                    requests_seen += max(1, len(inputs))  # each read of a connection keeps it open, so it counts as a request
                     if not _HOST_OK.match(str(h)):
                         return f'network {key} must be {{{{Hostname}}}} or {{{{Host}}}} (optionally with a port): {str(h)[:60]!r}'
     for block in doc.get('ssl') or []:

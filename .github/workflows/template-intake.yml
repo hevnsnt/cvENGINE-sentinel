@@ -1,0 +1,77 @@
+name: Template intake
+
+# Once a day: the upstream nuclei templates for known exploited CVEs that the pinned release lacks (scripts/template_intake.py). The files the default
+# policy would run are proposed in one draft pull request, under held/, with their requests, sha256 and the verdict of the rules. A held file is in neither the
+# image nor the template index, so merging the pull request runs nothing. Approving a template stays a person's work (docs/template-supplement.md).
+#
+# It reads the templates as text and runs none. TEMPLATE_INTAKE_AI_KEY (a secret) with TEMPLATE_INTAKE_AI_MODEL (a variable) adds a model's note for the
+# reviewer. Without them there is none.
+on:
+  schedule:
+    - cron: '47 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: template-intake
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      BRANCH: intake/upstream-templates
+      TITLE: New upstream templates for known exploited CVEs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install ".[test]"
+      - name: Compare upstream with the pinned release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TEMPLATE_INTAKE_AI_KEY: ${{ secrets.TEMPLATE_INTAKE_AI_KEY }}
+          TEMPLATE_INTAKE_AI_MODEL: ${{ vars.TEMPLATE_INTAKE_AI_MODEL }}
+        run: |
+          set -euo pipefail
+          # the readings of the open pull request are reused for a file that did not change
+          if git fetch --depth 1 origin "$BRANCH"; then
+            git show "FETCH_HEAD:cvengine_scanner/data/nuclei_supplement.json" > "$RUNNER_TEMP/previous.json"
+          fi
+          python3 scripts/template_intake.py --write --report "$RUNNER_TEMP/intake.md" --previous "$RUNNER_TEMP/previous.json"
+          cat "$RUNNER_TEMP/intake.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep one draft pull request with the proposals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git add docker/nuclei-supplement/held cvengine_scanner/data/nuclei_supplement.json
+          if git diff --cached --quiet; then
+            echo "Nothing new to propose."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -m "$TITLE"
+          git push --force origin "$BRANCH"
+          number=$(gh pr list --state open --head "$BRANCH" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --body-file "$RUNNER_TEMP/intake.md"
+          elif ! gh pr create --draft --base "$GITHUB_REF_NAME" --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/intake.md"; then
+            # the repository may not let a workflow open pull requests: the proposal is kept as an issue that names the branch
+            issue=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --body-file "$RUNNER_TEMP/intake.md"
+            else
+              gh issue create --title "$TITLE (branch $BRANCH)" --body-file "$RUNNER_TEMP/intake.md"
+            fi
+          fi

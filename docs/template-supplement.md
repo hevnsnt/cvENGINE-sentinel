@@ -33,6 +33,27 @@ What keeps it safe:
   release's own, until the default policy accepts that one.
 - Only `http/` templates are accepted. Other protocols also need the service-port allowlist, which is reviewed for a whole release.
 
+## New templates are found by themselves
+
+`.github/workflows/template-intake.yml` runs `scripts/template_intake.py` once a day, from the default branch. It compares upstream's list of CVE templates with the
+template index and the supplement, and keeps the known exploited CVEs (CISA list). Each new file is read at a full commit and judged by the rules:
+
+- A file the default policy would run is proposed in one draft pull request: the file under `held/`, a manifest entry with its commit and sha256, its
+  requests as plain lines, the signs that a request uses the flaw itself, and whether a server could also send it as text (contract 4).
+- A file the policy refuses is listed with the reason and not added.
+
+**Nothing runs because of it.** A held file is in neither the image nor the index. The review of a prepared entry starts with `PREPARED, NOT REVIEWED.`, and
+`scripts/template_supplement.py` refuses an approved entry that still says so. A person does steps 3 to 6 below.
+
+With the secret `TEMPLATE_INTAKE_AI_KEY` and the variable `TEMPLATE_INTAKE_AI_MODEL` a model reads each proposed file once and adds a note: whether a request could
+change something, whether it uses the exploit, and what a hit keeps. The note decides nothing. Without them there is no note and no cost.
+
+Checks do not start by themselves on a pull request a workflow opened: close and reopen it, or push to it. When the repository does not let workflows open pull
+requests, the proposal is an issue that names the branch.
+
+A cvENGINE server does not wait for this. It finds the same files itself, and one that passes its own gates is sent to a Sentinel as text, bound by sha256,
+when its administrator turned on the validation of AI-written checks. The supplement is the way for every install, whatever that setting says.
+
 ## Adding one
 
 1. Take the file from a full commit on upstream `main`, unchanged, signature line included. If you must edit it, remove the

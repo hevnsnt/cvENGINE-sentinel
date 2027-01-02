@@ -15,7 +15,7 @@ class Recheck(g.GmpTests if hasattr(g, 'GmpTests') else next(v for v in vars(g).
         return gvmd
 
     def test_fa_the_family_with_the_default_snmp_communities_is_left_out(self):
-        chosen = {f.findtext('name') for c in self.sent().commands('modify_config') for f in c.findall('family_selection/family')}
+        chosen = self.selected(self.sent())
         print('FR families', sorted(chosen))
         self.assertNotIn('Default Accounts', chosen)  # control
         self.assertNotIn('SNMP', chosen)

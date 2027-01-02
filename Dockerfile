@@ -212,6 +212,12 @@ RUN set -e; cd /tmp \
     && nmap --version | head -2
 ENV NMAPDIR=/usr/local/share/nmap
 RUN test -s "$NMAPDIR/nmap-service-probes"
+# nmap runs every script of its "version" category by itself whenever -sV runs, whatever --script says, and it files iec61850-mms there although it calls it
+# intrusive as well: a fragile controller can hang on it. Out of that category it runs only when it is named, which cvengine_scanner.flags does only for a
+# task that allows it (INTRUSIVE_OT_NSE_SCRIPTS). The build stops when the line is not the one this expects, or another intrusive script is in the category.
+RUN sed -i '/"iec61850-mms.nse"/s/"version", //' "$NMAPDIR/scripts/script.db" \
+    && grep -q '"iec61850-mms.nse"' "$NMAPDIR/scripts/script.db" \
+    && ! grep '"intrusive"' "$NMAPDIR/scripts/script.db" | grep '"version"'
 
 # nuclei and naabu, built in the gotools stage above; nothing at runtime runs go, only the binaries, in /usr/local/bin where the unprivileged user can run them.
 ARG NUCLEI_VERSION

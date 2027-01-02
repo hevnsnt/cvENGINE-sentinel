@@ -26,9 +26,9 @@ import time
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 
-from cvengine_scanner import printers
+from cvengine_scanner import flags, printers
 
-from . import openvas_rule, scope
+from . import config, openvas_reach, openvas_rule, scope
 
 logger = logging.getLogger('sentinel.openvas')
 
@@ -53,29 +53,30 @@ STOP_TIMEOUT = 300  # seconds gvmd may take to answer stop_task; it once took lo
 
 NAME_PREFIX = 'cvengine-sentinel-'  # every task and target this Sentinel creates is named so; nothing else is ever swept
 # Families never scanned from a Sentinel, whatever the server's excluded list says (it can add to these, never remove them).
-# "Default Accounts" signs in with the passwords vendors ship, which can lock an account; "SNMP" tries a list of default community names, and every other test
-# that reads SNMP needs the name it found. ``safe_checks`` stops neither. Every other test is judged one by one by ``openvas_rule.may_run``: no test of an attack
-# category runs, and none of ``openvas_left_out``. There is no switch for any of this.
-MIN_EXCLUDED_FAMILIES = frozenset({'Denial of Service', 'Brute force attacks', 'Default Accounts', 'SNMP'})
+MIN_EXCLUDED_FAMILIES = frozenset({'Denial of Service', 'Brute force attacks'})
+# Left out as well unless the task says ``login_and_write_checks`` (contract 16: the owner of the server set CVENGINE_OPENVAS_LOGINS_AND_WRITES=1).
+# ``safe_checks`` stops none of it: these tests are of the category "attack" or "gather information". The family signs in with the passwords vendors ship, which
+# can lock an account. Every other test is judged one by one by ``openvas_rule.may_run``: no test of an attack category runs, and none of ``openvas_left_out``.
+LOGIN_FAMILIES = frozenset({'Default Accounts'})
+WRITING_OID = '1.3.6.1.4.1.25623.1.0.10498'
 # Greenbone's own options for the same purpose, in its test "Options for Brute Force NVTs": the tests that know them do not start. gvmd names an option
 # ``OID:id:type:name`` (``modify_config_preference``). Both are "no" as shipped.
 ACCOUNT_OPTIONS_OID = '1.3.6.1.4.1.25623.1.0.103697'
 ACCOUNT_OPTIONS = {'Disable brute force checks': f'{ACCOUNT_OPTIONS_OID}:3:checkbox:Disable brute force checks',
                    'Disable default account checks': f'{ACCOUNT_OPTIONS_OID}:4:checkbox:Disable default account checks'}
-# As shipped the scanner also runs every test a selected one depends on, whatever the configuration leaves out: that would bring back left-out tests.
-# Always "no": a test whose dependency is left out finds nothing to work with and ends.
+# As shipped the scanner also runs every test a selected one depends on, whatever the configuration leaves out: that brought back "Check default community names
+# of the SNMP Agent", "FTP Writeable Directories" and ten more. Always "no": a test whose dependency is left out finds nothing to work with and ends.
 DEPENDENCIES_PREFERENCE = 'auto_enable_dependencies'
+# Left out unless the task says ``snmp_public`` (contract 16: CVENGINE_SNMP_PUBLIC=1): the family tries a list of default community names, and every other test
+# that reads SNMP needs the name it found. UDP 161 leaves the port list with it.
+SNMP_FAMILIES = frozenset({'SNMP'})
 SNMP_PORT = 161
-# The ports of industrial and building controllers: the data service detection sends can hang a fragile one.
-# The families gvmd selects whole or not at all (gvmd 26.48.0 ``FAMILIES_WHOLE_ONLY``), so their tests cannot be chosen one by one. They are left out: they judge
-# the packages a login over SSH or SMB lists, and no target of this Sentinel has a login.
+MAX_KNOWN_TESTS = 2000  # the tests of open findings a task may ask about
+# The families gvmd selects whole or not at all (gvmd 26.48.0 ``FAMILIES_WHOLE_ONLY``), so their tests cannot be chosen one by one. As shipped they are left out:
+# they judge the packages a login over SSH or SMB lists, and no target of this Sentinel has a login.
 WHOLE_ONLY_FAMILIES = frozenset(f'{name} Local Security Checks' for name in (
     'AIX', 'AlmaLinux', 'Amazon Linux', 'Arch Linux', 'CentOS', 'Debian', 'Fedora', 'FreeBSD', 'Gentoo', 'HCE', 'HP-UX', 'Huawei EulerOS', 'Mageia Linux',
     'Mandrake', 'Microsoft Office', 'openEuler', 'openSUSE', 'Oracle Linux', 'Red Hat', 'Rocky Linux', 'Slackware', 'Solaris', 'SuSE', 'Ubuntu', 'Windows'))
-INDUSTRIAL_PORTS = frozenset({102, 502, 1911, 1962, 2404, 4911, 5094, 9600, 20000, 44818})
-INDUSTRIAL_UDP_PORTS = frozenset({3671, 9600, 44818, 47808})
-NEVER_TCP = frozenset({*printers.PRINT_PORTS, *INDUSTRIAL_PORTS})
-NEVER_UDP = frozenset({*printers.PRINT_PORTS, *INDUSTRIAL_UDP_PORTS, SNMP_PORT})
 
 # GVM community-edition built-ins (fixed ids; each is confirmed by name when looked up, see _find).
 FULL_AND_FAST = ('daba56c8-73ec-11df-a475-002264764cea', 'Full and fast')
@@ -84,13 +85,18 @@ PORT_LIST = ('4a4717fe-57d2-11e1-9a26-406186ea4fc5', 'All IANA assigned TCP and 
 # What a target is scanned on: Greenbone's "All IANA assigned TCP and UDP" without the raw print ports (cvengine_scanner.printers.PRINT_PORTS: 515
 # and 9100 to 9107, left out of both protocols). OpenVAS's service detection (find_service and the NVTs after it) sends data to every port of the
 # list it finds open, and a printer prints what reaches those ports. UDP is in the list so the SNMP, IKE, NTP, DNS and other UDP NVTs run. Built once
-# from the built-in list, found by name after that, and checked each time it is used. The ports of industrial controllers (``INDUSTRIAL_PORTS``,
-# ``INDUSTRIAL_UDP_PORTS``) and UDP 161 are cut out too. A list gvmd already holds under a name is used as it is, so a change of what is left out needs a
-# new name; the lists of earlier releases stay in gvmd and are no longer used.
+# from the built-in list, found by name after that, and checked each time it is used. (Until 1.5.0 the list was TCP only, under the name
+# "cvengine-sentinel IANA TCP without print ports"; that list is left in gvmd and no longer used.)
+PRINT_SAFE_PORT_LIST = 'cvengine-sentinel IANA TCP and UDP without print ports'
+# The list a target gets when the task allows nothing. Unless it says ``industrial_scripts`` (contract 16: the owner of the server set
+# CVENGINE_NMAP_INDUSTRIAL_SCRIPTS=1) the ports of industrial and building controllers (flags.INDUSTRIAL_PORTS and INDUSTRIAL_UDP_PORTS) are cut out too, because
+# the data service detection sends can hang a fragile one; unless it says ``snmp_public``, UDP 161. Each choice has a name of its own (``port_list_name``): a
+# list gvmd already holds is used as it is.
 SAFE_PORT_LIST = 'cvengine-sentinel IANA TCP and UDP without print, industrial and SNMP ports'
-# A new name as well: gvmd does not change a configuration another task is using, and "cvengine-sentinel safe scan" of earlier releases, which stays in gvmd,
-# is never used again.
+# The configuration of a task that allows no logins and writes, and the one of a task that does. Two names, because gvmd does not change a configuration another
+# task is using, and because the second is the name of every release before contract 16: what those left in gvmd is never used for a safe scan.
 CONFIG_NAME = 'cvengine-sentinel scan of tests that do not attack'
+OPEN_CONFIG_NAME = 'cvengine-sentinel safe scan'
 ALL_ROWS = 'rows=-1'  # gvmd pages list answers (10 rows by default); a built-in must never fall off the first page
 TASK_PREFERENCES = {'max_checks': '4', 'max_hosts': '1'}  # the defaults (Greenbone's own 4 NVTs at a time); the server's task may set max_checks
 
@@ -815,6 +821,12 @@ def _safely_set(config):
     return _scanner_preference(config, 'safe_checks') == 'yes' and _scanner_preference(config, DEPENDENCIES_PREFERENCE) == 'no'
 
 
+def _whole(config):
+    """Whether every family the configuration selects is selected with all its tests."""
+    return all(_int(_text(f, 'nvt_count')) >= _int(_text(f, 'max_nvt_count')) for f in config.findall('families/family')
+               if _text(f, 'growing') == '1') if config is not None else False
+
+
 def _nvt_count(config):
     return _int(_text(config, 'nvt_count')) if config is not None else 0
 
@@ -827,9 +839,10 @@ def _selected_tests(gmp, config_id, family):
     return {n.get('oid') for n in gmp.get_scan_config_nvts(config_id=config_id, family=family).findall('.//nvt') if n.get('oid')}
 
 
-def _runnable_tests(gmp, families):
+def _runnable_tests(gmp, families, gaps):
     """``{family: {oid}}``: the tests of ``families`` that may run (``openvas_rule.may_run``), by the category gvmd reports for each one now. Read one family at a
-    time, so one answer at a time is held. No scan starts when the categories cannot be read."""
+    time, so one answer at a time is held. No scan starts when the categories cannot be read. ``gaps`` gets the families whose left-out tests the lists of
+    ``openvas_reach`` do not know."""
     from gvm.errors import GvmError
     out = {}
     for family in families:
@@ -842,14 +855,124 @@ def _runnable_tests(gmp, families):
             raise OpenvasError(f'gvmd names no category for any test of the family "{clean(family, 100)}", so which of them attack cannot be told; no scan '
                                'configuration is made without that, so no scan starts')
         out[family] = {test.get('oid') for test in tests if openvas_rule.may_run(test.get('oid'), test.findtext('category'))}
+        if not openvas_reach.table_fits(family, {test.get('oid') for test in tests} - out[family]):
+            gaps.append(family)
     if not any(out.values()):
         raise OpenvasError('gvmd lists no test that may run (the vulnerability tests may still be loading); the scan configuration would be empty, try again later')
     return out
 
 
+def _select_tests(gmp, config_id, wanted, lowered, gaps):
+    """As shipped: test by test, what ``openvas_rule`` lets run of the families ``wanted``. No family grows, so a test a later feed adds is not in it until it was
+    judged here. What gvmd reports is written only when it differs, and read back: the scanner preferences, the families and every family's tests. A selected
+    test that may not run stops the scan. ``lowered``: the left-out families, in lower case."""
+    from gvm.errors import GvmResponseError
+    whole = {name.lower() for name in WHOLE_ONLY_FAMILIES}
+    wanted = [name for name in wanted if name.lower() not in whole]
+    runnable = _runnable_tests(gmp, wanted, gaps)
+    in_use = []
+
+    def write(step):
+        try:
+            step()
+        except GvmResponseError as exc:
+            if not _in_use(exc):
+                raise
+            in_use.append(reason(exc))  # another task holds it: what is read back below decides
+
+    current = _config_element(gmp.get_scan_config(config_id))
+    if not _safely_set(current):
+        write(lambda: gmp.modify_scan_config_set_scanner_preference(config_id, 'safe_checks', value='yes'))
+        write(lambda: gmp.modify_scan_config_set_scanner_preference(config_id, DEPENDENCIES_PREFERENCE, value='no'))
+    selected = _selected_families(current) or {}
+    if any(selected.values()) or any(name.lower() in lowered | whole for name in selected):
+        # every family static; one that was selected whole and is not wanted ends up empty (manage_set_config_families)
+        write(lambda: gmp.modify_scan_config_set_family_selection(config_id, [(name, False, False) for name in wanted], auto_add_new_families=False))
+        selected = _selected_families(_config_element(gmp.get_scan_config(config_id))) or {}
+    for family in sorted({*wanted, *selected}):
+        if family.lower() in whole:
+            continue  # gvmd takes no choice of tests for these; the read-back refuses one that is still selected
+        want = runnable.get(family, set())
+        if _selected_tests(gmp, config_id, family) != want:
+            write(lambda: gmp.modify_scan_config_set_nvt_selection(config_id, family, sorted(want)))
+
+    why = f' ({in_use[0]})' if in_use else ''
+    current = _config_element(gmp.get_scan_config(config_id))
+    if not _safely_set(current):
+        raise OpenvasError(f'gvmd does not show safe_checks as on and {DEPENDENCIES_PREFERENCE} as off in the scan configuration{why}; no scan starts, because '
+                           'the scanner would also run tests the configuration leaves out')
+    selected = _selected_families(current)
+    chosen = set()
+    if not selected:
+        raise OpenvasError(f'gvmd shows no NVT family in the scan configuration{why} (it selects no NVTs, or cannot be read back); no scan starts')
+    for family, grows in sorted(selected.items()):
+        name = clean(family, 100)
+        if family not in runnable:
+            raise OpenvasError(f'gvmd kept the family "{name}", which is left out, in the scan configuration{why}; no scan starts with it')
+        if grows:
+            raise OpenvasError(f'the family "{name}" of the scan configuration still takes new tests by itself{why}; no scan starts with it')
+        tests = _selected_tests(gmp, config_id, family)
+        chosen |= tests
+        kept = tests - runnable[family]
+        if kept:
+            raise OpenvasError(f'gvmd kept the test {clean(min(kept), 80)} of the family "{name}", which may not run, in the scan configuration{why}; no scan '
+                               'starts with it')
+    if ACCOUNT_OPTIONS_OID not in chosen:
+        raise OpenvasError(f'the scan configuration leaves out the test {ACCOUNT_OPTIONS_OID}{why}, which keeps others from trying known passwords; take its family '
+                           'off the excluded list')
+    return current
+
+
+def _why_not_selected(family, category, snmp):
+    """Why a test of the feed is not in the configuration (``openvas_reach``). No switch helps a local security check: it needs a login, which no target has."""
+    if family.lower() in {name.lower() for name in (*MIN_EXCLUDED_FAMILIES, *WHOLE_ONLY_FAMILIES)} or category in openvas_reach.SKIPPED_CATEGORIES:
+        return openvas_reach.NEVER
+    return openvas_reach.SNMP if family in SNMP_FAMILIES and not snmp else openvas_reach.ATTACKS
+
+
+def tests_that_ran(gmp, config_id, known_tests, excluded, writes=False, snmp=False, industrial=False, gaps=()):
+    """``{'tests_ran': [oid], 'tests_ran_without_snmp': [oid], 'tests_silent': [{'oid', 'why'}]}``: which of ``known_tests``, the tests of the findings the server
+    holds on these hosts, are selected in the configuration and can still speak (``openvas_reach``), and why the others cannot. Nothing is named as answered when
+    that cannot be told: the server left out more families than this Sentinel does, or a later feed changed which detections run. Never raises: a test that did
+    not answer proves nothing, and its finding stays open."""
+    from gvm.errors import GvmError
+    out = {openvas_reach.RAN: [], openvas_reach.WITHOUT_SNMP: [], openvas_reach.SILENT: []}
+
+    def silent(oid, *why):
+        out[openvas_reach.SILENT].append({'oid': oid, 'why': list(why)})
+    more = {name.lower() for name in excluded} - {name.lower() for name in (*MIN_EXCLUDED_FAMILIES, *LOGIN_FAMILIES, *SNMP_FAMILIES, *WHOLE_ONLY_FAMILIES)}
+    if gaps or more:
+        logger.warning('which OpenVAS tests answered is not reported (%s), so the server closes none of their findings',
+                       f'the family "{clean(gaps[0], 100)}" leaves out a detection this release does not know' if gaps else 'the server left out more families')
+        for oid in known_tests:
+            silent(oid, openvas_reach.UNKNOWN)
+        return out
+    selected = {}
+    for oid in known_tests:
+        try:
+            test = gmp.get_scan_config_nvt(oid).find('.//nvt')
+            family = _text(test, 'family') if test is not None else ''
+            if family and family not in selected:
+                selected[family] = _selected_tests(gmp, config_id, family)
+        except GvmError:  # not in this feed any more, or not readable: no answer
+            family = ''
+        if not family:
+            silent(oid, openvas_reach.GONE)
+            continue
+        category, modified = _text(test, 'category'), _text(test, 'modification_time')
+        if oid not in selected[family] or category in openvas_reach.SKIPPED_CATEGORIES:
+            silent(oid, _why_not_selected(family, category, snmp))
+            continue
+        said = openvas_reach.answer_of(oid, modified, writes, snmp, industrial)
+        if said:
+            out[said].append(oid)
+        else:
+            silent(oid, *openvas_reach.why_silent(oid, modified, writes, snmp, industrial))
+    return out
+
+
 def _refuse_known_accounts(gmp, config_id):
-    """Set Greenbone's two options against known passwords (``ACCOUNT_OPTIONS``) and read them back. No scan starts when gvmd does not show both as set, or when
-    the configuration does not run the test that hands them to the others."""
+    """Set Greenbone's two options against known passwords (``ACCOUNT_OPTIONS``) and read them back. No scan starts when gvmd does not show both as set."""
     from gvm.errors import GvmResponseError
 
     def missing():
@@ -868,22 +991,25 @@ def _refuse_known_accounts(gmp, config_id):
                            'try known passwords')
 
 
-def ensure_config(gmp, excluded):
-    """The id of this Sentinel's own scan configuration: found by name, or made from a copy of "Full and fast". It selects, test by test, what ``openvas_rule``
-    lets run of every NVT family but ``excluded``, this Sentinel's own minimum and ``WHOLE_ONLY_FAMILIES`` (names compared without regard to case). No family grows,
-    so a test a later feed adds is not in it until it was judged here. What gvmd reports is written only when it differs, one caller at a time, and read back:
-    the scanner preferences, Greenbone's options against known passwords, the families and every family's tests. A selected test that may not run stops the scan."""
+def ensure_config(gmp, excluded, writes=False, gaps=None):
+    """The id of this Sentinel's own scan configuration: found by name, or made from a copy of "Full and fast", without the families ``excluded`` and this
+    Sentinel's own minimum (names compared without regard to case). As shipped its tests are chosen one by one (``_select_tests``) and Greenbone's options
+    against known passwords are set (``_refuse_known_accounts``). For a task whose owner allows logins and writes (``writes``) every other family is selected whole.
+    One caller at a time, and everything is read back: a configuration with no NVTs would finish "Done" at once with nothing found. ``gaps``: see
+    ``_runnable_tests``."""
     from gvm.errors import GvmResponseError
+    own_name = OPEN_CONFIG_NAME if writes else CONFIG_NAME
     with _CONFIG_LOCK:
         configs = gmp.get_scan_configs(filter_string=ALL_ROWS)
-        existing = [c for c in configs.findall('config') if _text(c, 'name') == CONFIG_NAME]
+        existing = [c for c in configs.findall('config') if _text(c, 'name') == own_name]
         if existing:
             config_id = existing[0].get('id')
         else:
             base = _find(configs, FULL_AND_FAST, 'config')
             if base is None:
                 raise OpenvasError('the "Full and fast" scan configuration is not in gvmd yet (the feed is not loaded)')
-            created = gmp.create_scan_config(base.get('id'), CONFIG_NAME, comment='cvENGINE Sentinel: only tests that do not attack, sign in or write')
+            created = gmp.create_scan_config(base.get('id'), own_name,
+                                             comment="cvENGINE Sentinel: Full and fast without the server's excluded families")
             config_id = created.get('id')
         families = [_text(f, 'name') for f in gmp.get_nvt_families().findall('./families/family') if _text(f, 'name')]
         if not families:
@@ -894,63 +1020,46 @@ def ensure_config(gmp, excluded):
         unknown = sorted(name for name in excluded if name.lower() not in known)
         if unknown:  # most likely misspelt: it excludes nothing
             logger.warning('excluded NVT families that match no family in the feed: %s', ', '.join(clean(n, 100) for n in unknown))
-        whole = {name.lower() for name in WHOLE_ONLY_FAMILIES}
-        wanted = [name for name in families if name.lower() not in lowered | whole]
-        runnable = _runnable_tests(gmp, wanted)
-        in_use = []
-
-        def write(step):
-            try:
-                step()
-            except GvmResponseError as exc:
-                if not _in_use(exc):
-                    raise
-                in_use.append(reason(exc))  # another task holds it: what is read back below decides
-
-        current = _config_element(gmp.get_scan_config(config_id))
-        if not _safely_set(current):
-            write(lambda: gmp.modify_scan_config_set_scanner_preference(config_id, 'safe_checks', value='yes'))
-            write(lambda: gmp.modify_scan_config_set_scanner_preference(config_id, DEPENDENCIES_PREFERENCE, value='no'))
-        selected = _selected_families(current) or {}
-        if any(selected.values()) or any(name.lower() in lowered | whole for name in selected):
-            # every family static; one that was selected whole and is not wanted ends up empty (manage_set_config_families)
-            write(lambda: gmp.modify_scan_config_set_family_selection(config_id, [(name, False, False) for name in wanted], auto_add_new_families=False))
-            selected = _selected_families(_config_element(gmp.get_scan_config(config_id))) or {}
-        for family in sorted({*wanted, *selected}):
-            if family.lower() in whole:
-                continue  # gvmd takes no choice of tests for these; the read-back refuses one that is still selected
-            want = runnable.get(family, set())
-            if _selected_tests(gmp, config_id, family) != want:
-                write(lambda: gmp.modify_scan_config_set_nvt_selection(config_id, family, sorted(want)))
-
-        why = f' ({in_use[0]})' if in_use else ''
-        current = _config_element(gmp.get_scan_config(config_id))
-        if not _safely_set(current):
-            raise OpenvasError(f'gvmd does not show safe_checks as on and {DEPENDENCIES_PREFERENCE} as off in the scan configuration{why}; no scan starts, because '
-                               'the scanner would also run tests the configuration leaves out')
-        selected = _selected_families(current)
-        chosen = set()
-        if not selected:
-            raise OpenvasError(f'gvmd shows no NVT family in the scan configuration{why} (it selects no NVTs, or cannot be read back); no scan starts')
-        for family, grows in sorted(selected.items()):
-            name = clean(family, 100)
-            if family not in runnable:
-                raise OpenvasError(f'gvmd kept the family "{name}", which is left out, in the scan configuration{why}; no scan starts with it')
-            if grows:
-                raise OpenvasError(f'the family "{name}" of the scan configuration still takes new tests by itself{why}; no scan starts with it')
-            tests = _selected_tests(gmp, config_id, family)
-            chosen |= tests
-            kept = tests - runnable[family]
-            if kept:
-                raise OpenvasError(f'gvmd kept the test {clean(min(kept), 80)} of the family "{name}", which may not run, in the scan configuration{why}; no scan '
-                                   'starts with it')
-        if ACCOUNT_OPTIONS_OID not in chosen:
-            raise OpenvasError(f'the scan configuration leaves out the test {ACCOUNT_OPTIONS_OID}{why}, which keeps others from trying known passwords; take its family '
-                               'off the excluded list')
-        _refuse_known_accounts(gmp, config_id)
+        wanted = [name for name in families if name.lower() not in lowered]
+        if not writes:
+            current = _select_tests(gmp, config_id, wanted, lowered, [] if gaps is None else gaps)
+            _refuse_known_accounts(gmp, config_id)
+        else:
+            current = _select_whole_families(gmp, config_id, wanted)
         if _nvt_count(current) <= 0:
             raise OpenvasError('the scan configuration selects no NVTs (gvmd may still be loading its vulnerability tests); try again later')
         return config_id
+
+
+def _select_whole_families(gmp, config_id, wanted):
+    """For a task whose owner allows logins and writes: every family of ``wanted`` with all its tests. Returns the configuration as read back."""
+    from gvm.errors import GvmResponseError
+    current = _config_element(gmp.get_scan_config(config_id))
+    if _selected_families(current) == {name: True for name in wanted} and _safely_set(current) and _whole(current):  # an earlier build took tests out of a family
+        logger.info('the scan configuration already selects what this task asked for')
+        return current
+    # (family, add new NVTs automatically, include all NVTs): gvmd refuses a family that includes all VTs without also growing ("must be growing and include all
+    # VTs or it must be static and empty"), so every kept family is (name, True, True); an excluded family is left out, hence unselected.
+    try:
+        gmp.modify_scan_config_set_family_selection(config_id, [(name, True, True) for name in wanted], auto_add_new_families=False)
+        gmp.modify_scan_config_set_scanner_preference(config_id, 'safe_checks', value='yes')
+        gmp.modify_scan_config_set_scanner_preference(config_id, DEPENDENCIES_PREFERENCE, value='no')
+    except GvmResponseError as exc:
+        if not _in_use(exc):
+            raise
+        selected = _selected_families(current)
+        # Only a configuration that already leaves out at least everything this task excludes is good enough to scan with.
+        if selected is None or not set(selected) <= set(wanted) or not _safely_set(current):
+            raise OpenvasError(f'the scan configuration is in use by another task and does not match what this one asked for ({reason(exc)})') from None
+        logger.warning('the scan configuration is in use by another task (%s); scanning with it as it is', reason(exc))
+    current = _config_element(gmp.get_scan_config(config_id))
+    if not _safely_set(current):
+        raise OpenvasError(f'gvmd does not show safe_checks as on and {DEPENDENCIES_PREFERENCE} as off in the scan configuration; no scan starts, because '
+                           'the scanner would also run tests the configuration leaves out')
+    kept = set(_selected_families(current) or ()) - set(wanted)
+    if kept:
+        raise OpenvasError(f'gvmd kept the family "{clean(min(kept), 100)}", which is left out, in the scan configuration; no scan starts with it')
+    return current
 
 
 def _port_ranges(answer, protocol='tcp'):
@@ -965,9 +1074,27 @@ def _port_ranges(answer, protocol='tcp'):
     return out
 
 
-def safe_ranges(ranges, udp=()):
-    """``ranges`` (TCP) without ``NEVER_TCP`` and ``udp`` without ``NEVER_UDP``, as gvmd's port range text (``T:1-101,103-501,U:53,123``)."""
-    tcp_text, udp_text = _range_text(ranges, NEVER_TCP), _range_text(udp, NEVER_UDP)
+def _never_scanned(industrial, snmp=False):
+    """``(TCP, UDP)``: the ports no target of a task may have. Only ``True`` lets the ones of industrial controllers, or UDP 161, in."""
+    tcp, udp = {*printers.PRINT_PORTS}, {*printers.PRINT_PORTS}
+    if industrial is not True:
+        tcp, udp = tcp | {*flags.INDUSTRIAL_PORTS}, udp | {*flags.INDUSTRIAL_UDP_PORTS}
+    if snmp is not True:
+        udp.add(SNMP_PORT)
+    return frozenset(tcp), frozenset(udp)
+
+
+def port_list_name(industrial=False, snmp=False):
+    """A name for each choice, because a list gvmd already holds under a name is used as it is."""
+    if industrial is True:
+        return PRINT_SAFE_PORT_LIST if snmp is True else 'cvengine-sentinel IANA TCP and UDP without print and SNMP ports'
+    return 'cvengine-sentinel IANA TCP and UDP without print and industrial ports' if snmp is True else SAFE_PORT_LIST
+
+
+def safe_ranges(ranges, udp=(), industrial=False, snmp=False):
+    """``ranges`` (TCP) and ``udp`` without the ports ``_never_scanned`` names, as gvmd's port range text (``T:1-514,516-9099,9108-65535,U:53,123``)."""
+    no_tcp, no_udp = _never_scanned(industrial, snmp)
+    tcp_text, udp_text = _range_text(ranges, no_tcp), _range_text(udp, no_udp)
     if not tcp_text:
         return ''
     return 'T:' + tcp_text + (',U:' + udp_text if udp_text else '')
@@ -991,12 +1118,13 @@ def _names_any(ranges, ports):
     return any(start <= port <= end for start, end in ranges for port in ports)
 
 
-def ensure_port_list(gmp):
-    """The id of the port list every target of this Sentinel uses (``SAFE_PORT_LIST``): found by name, or made from the built-in "All IANA assigned TCP and
-    UDP" without the ports that are left out. A list that is empty or still names one of them is refused (fail closed): no scan starts rather than one that
-    would reach a printer's print port, a controller or an SNMP agent."""
+def ensure_port_list(gmp, industrial=False, snmp=False):
+    """The id of the port list the target of a task uses (``port_list_name``): found by name, or made from the built-in "All IANA assigned TCP and UDP" without
+    the ports that are left out. A list that is empty or still names one of them is refused (fail closed): no scan starts rather than one that would reach a
+    printer's print port, a controller or an SNMP agent."""
+    wanted = port_list_name(industrial, snmp)
     lists = gmp.get_port_lists(filter_string=ALL_ROWS)
-    mine = [p for p in lists.findall('port_list') if _text(p, 'name') == SAFE_PORT_LIST]
+    mine = [p for p in lists.findall('port_list') if _text(p, 'name') == wanted]
     if mine:
         list_id = mine[0].get('id')
     else:
@@ -1004,17 +1132,18 @@ def ensure_port_list(gmp):
         if base is None:
             raise OpenvasError('gvmd has no "All IANA assigned TCP and UDP" port list yet (the feed data is not loaded)')
         answer = gmp.get_port_list(base.get('id'))
-        text = safe_ranges(_port_ranges(answer), _port_ranges(answer, 'udp'))
+        text = safe_ranges(_port_ranges(answer), _port_ranges(answer, 'udp'), industrial, snmp)
         if not text:
             raise OpenvasError('the "All IANA assigned TCP and UDP" port list has no TCP ranges gvmd would show')
-        created = gmp.create_port_list(SAFE_PORT_LIST, text, comment='cvENGINE Sentinel: All IANA assigned TCP and UDP without the raw print ports (515, 9100 '
-                                       'to 9107), the ports of industrial and building controllers, and UDP 161 (SNMP)')
+        created = gmp.create_port_list(wanted, text, comment='cvENGINE Sentinel: All IANA assigned TCP and UDP without the raw print ports (515, 9100 to 9107), '
+                                       'which printers print from' + ('' if industrial is True else ', and without the ports of industrial and building controllers')
+                                       + ('' if snmp is True else ', and without UDP 161 (SNMP)'))
         list_id = created.get('id')
     answer = gmp.get_port_list(list_id)
-    ranges = _port_ranges(answer)
-    if not ranges or _names_any(ranges, NEVER_TCP) or _names_any(_port_ranges(answer, 'udp'), NEVER_UDP):
-        raise OpenvasError(f'the port list "{SAFE_PORT_LIST}" is empty or names a port it must not have (a raw print port, one of an industrial controller, or '
-                           'UDP 161); no scan starts with it')
+    ranges, (no_tcp, no_udp) = _port_ranges(answer), _never_scanned(industrial, snmp)
+    if not ranges or _names_any(ranges, no_tcp) or _names_any(_port_ranges(answer, 'udp'), no_udp):
+        raise OpenvasError(f'the port list "{wanted}" is empty or names a port it must not have (a raw print port, one of an industrial controller, or UDP 161); no '
+                           'scan starts with it')
     return list_id
 
 
@@ -1106,6 +1235,7 @@ class OpenvasRun:
         self.labels = {}
         self.keep = False  # set when gvmd's answer could not be read: the task and its report stay for a person to look at
         self.stale = 0  # results that came without their CVE references (a stale gvmd NVT cache, ``parse_result``)
+        self.answers = {}  # which tests of the server's open findings answered (``tests_that_ran``)
         self._removed = set()
         self._cleanup_lock = threading.Lock()
 
@@ -1243,16 +1373,19 @@ def _wait_for_task(run, task_id, deadline):
         run.cancelled.wait(POLL_INTERVAL)
 
 
-def _start(run, gmp, addresses, excluded, preferences):
+def _start(run, gmp, addresses, excluded, preferences, writes=False, industrial=False, snmp=False, known_tests=None):
     """Build the configuration, target and task in one session and start the task. Not retried: none of it is safe to repeat."""
     from gvm.protocols.gmp.requests.v224 import AliveTest
     if not os.path.exists(_ready_marker()) and (syncing := _syncing_feeds(gmp)):
         raise OpenvasError(f'GVM is still syncing its {", ".join(syncing)} feed(s); it cannot scan yet')
-    config_id = ensure_config(gmp, excluded)
+    gaps = []
+    config_id = ensure_config(gmp, excluded, writes, gaps)
+    if known_tests is not None:
+        run.answers = tests_that_ran(gmp, config_id, known_tests, excluded, writes, snmp, industrial, gaps)
     scanner = _find(gmp.get_scanners(filter_string=ALL_ROWS), OPENVAS_SCANNER, 'scanner')
     if scanner is None:
         raise OpenvasError('gvmd does not list the OpenVAS scanner yet')
-    port_list_id = ensure_port_list(gmp)
+    port_list_id = ensure_port_list(gmp, industrial, snmp)
     name = f'{NAME_PREFIX}{secrets.token_hex(6)}'
     # The server already decided the host is up and in scope; gvmd's default alive test (ICMP and TCP-ACK ping) would call a firewalled host
     # dead and finish "Done" with nothing scanned.
@@ -1301,10 +1434,10 @@ def _empty_error(run):
                         f'{summary.get("hosts", 0)} host(s), {summary.get("results", 0)} result(s){errors})')
 
 
-def _execute(run, addresses, excluded, hours, preferences):
+def _execute(run, addresses, excluded, hours, preferences, writes=False, industrial=False, snmp=False, known_tests=None):
     deadline = time.monotonic() + hours * 3600
     with session(run.connection_factory) as gmp:
-        _start(run, gmp, addresses, excluded, preferences)
+        _start(run, gmp, addresses, excluded, preferences, writes, industrial, snmp, known_tests)
     ended = None  # why the task ended early, when it did
     try:
         status = _wait_for_task(run, run.task_id, deadline)
@@ -1348,20 +1481,36 @@ def _execute(run, addresses, excluded, hours, preferences):
     if stale:  # their CVEs exist and were not sent: an absence of them proves nothing (the server closes nothing for a partial run)
         incomplete.append(f'{stale} result(s) came without their CVE references: gvmd\'s NVT cache is out of date, restart openvas-gvmd on this host '
                           '(docker compose restart openvas-gvmd)')
+    # A server before contract 16, or one that does not ask which tests answered, resolves what a complete scan no longer reports and cannot know what was left out
+    unaware = not (writes and industrial and snmp) and (known_tests is None or config.server_reads_silence_as_gone())
+    if unaware:
+        incomplete.append('this server does not ask which tests and ports were left out (attacks, known passwords, SNMP, tests that write, industrial controllers): '
+                          'it closes nothing for a partial run')
     if incomplete:
         logger.warning('GVM task %s is reported as partial: %s', run.task_id, '; '.join(incomplete))
-    # Always partial, also for a run that finished: a server resolves what a complete scan no longer reports, and cannot know which tests and ports this
-    # Sentinel leaves out. For a partial scan it stores what was found, marks the host scanned and closes nothing.
+    named = {host['address'] for host in host_inventory(run.detail, scanned) if host['os_cpe']}  # the hosts whose system something recognized
+    answers = openvas_reach.for_systems(run.answers, scanned <= named or (writes and industrial and snmp))
     out = {'results': results, 'scanned_addresses': sorted(scanned), 'without_cve': no_cve, 'unusable': unusable,
-           'partial': True, 'nvt_cache_stale': stale}
-    # No ``host_details`` (``host_inventory``), on purpose: a server takes them as the whole inventory of a host whatever ``partial`` says, drops the reading
-    # of a port they do not name and can then close a match that rested on it. Left-out detections and ports make such gaps.
+           'partial': partial or bool(dropped_cve) or bool(incomplete), 'nvt_cache_stale': stale, **answers}
+    # the OS and application CPEs gvmd's own detection recorded per host: a second software inventory for CVE matching. Such a server takes them as the whole
+    # inventory of a host, drops the reading of a port they do not name, and can then close a match that rested on it
+    inventory = None if unaware else host_inventory(run.detail, scanned)
+    if inventory:
+        out['host_details'] = inventory
     if unanswered:  # listed by gvmd, never answered: not scanned, so nothing earlier on them is closed (the server reads ``unreached_hosts``)
         out['unreached_hosts'] = sorted(unanswered)
     return out
 
 
-def run_openvas(hosts, excluded_families=None, max_hours_=None, register=None, connection_factory=None, preferences=None):
+def check_known_tests(values):
+    """The OIDs of the task's ``known_tests``, or None when the task does not ask (a server that closes on silence alone)."""
+    if not isinstance(values, list):
+        return None
+    return list(dict.fromkeys(v for v in values if isinstance(v, str) and re.fullmatch(r'[0-9.]{3,64}', v)))[:MAX_KNOWN_TESTS]
+
+
+def run_openvas(hosts, excluded_families=None, max_hours_=None, register=None, connection_factory=None, preferences=None,
+                login_and_write_checks=False, industrial_scripts=False, snmp_public=False, known_tests=None):
     """Run one GVM task against ``hosts`` (``{ip: hostname}``) and return ``{'results', 'scanned_addresses',
     'without_cve', 'unusable', 'partial'}``, the exact shape ``agentapi.sentinel_broker._clean_openvas_result`` expects. A task that runs past its
     time budget, or that gvmd interrupts, is stopped and what it found so far is returned with ``partial: True`` (the server keeps it and closes
@@ -1373,14 +1522,16 @@ def run_openvas(hosts, excluded_families=None, max_hours_=None, register=None, c
     addresses only (``check_hosts``), a time budget within this machine's own ceiling, and a list of excluded families that always keeps this
     Sentinel's own minimum."""
     addresses, labels = check_hosts(hosts)
+    writes, snmp = login_and_write_checks is True, snmp_public is True  # only the task's own True: off for every other value, and for a server that says nothing
     excluded = check_excluded_families(excluded_families)
+    excluded = sorted({*excluded, *(() if writes else LOGIN_FAMILIES), *(() if snmp else SNMP_FAMILIES)})
     hours = budget_hours(max_hours_)
     run = OpenvasRun(connection_factory)
     run.labels = labels
     if register is not None:
         register(run)
     try:
-        return _execute(run, addresses, excluded, hours, preferences)
+        return _execute(run, addresses, excluded, hours, preferences, writes, industrial_scripts is True, snmp, check_known_tests(known_tests))
     except OpenvasError as exc:
         if run.cancelled.is_set():  # whatever failed after the kill, the cause is the kill
             raise OpenvasError('the task was stopped') from None

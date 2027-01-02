@@ -63,7 +63,7 @@ class FlagTests(unittest.TestCase):
 
     def test_the_fingerprint_pass_excludes_print_ports(self):
         for argv in (flags.nmap_pass_flags(), flags.nmap_pass_flags([22, 515, 9100, 9103]), flags.NMAP_FAST_FLAGS):
-            self.assertEqual(argv[argv.index('--exclude-ports') + 1], '515,9100-9107')
+            self.assertEqual(argv[argv.index('--exclude-ports') + 1], '102,502,515,1911,1962,2404,4911,5094,9100-9107,9600,20000,44818')
             self.assertNotIn('--allports', argv)
         listed = flags.nmap_pass_flags([22, 515, 9100, 9103])
         ports = listed[listed.index('-p') + 1].split(',')

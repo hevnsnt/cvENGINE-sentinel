@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = Path('cvengine_scanner/data/nuclei_supplement.json')
 FILES = Path('docker/nuclei-supplement')
 APPROVED, HELD = 'approved', 'held'
+PREPARED = 'PREPARED, NOT REVIEWED.'  # how the review of an entry starts that scripts/template_intake.py wrote: a person replaces it before approving
 RUNS_UNDER = ('readonly', 'all')  # the narrowest template policy that runs it, credentials off
 RAW = 'https://raw.githubusercontent.com/{}/{}/{}'
 REPOSITORY = 'projectdiscovery/nuclei-templates'
@@ -56,6 +57,8 @@ def load(root=ROOT):
             raise SupplementError(f'{path}: decision must be approved or held, and runs_under readonly or all')
         if not _DAY.match(str(entry.get('reviewed'))) or not str(entry.get('review') or '').strip():
             raise SupplementError(f'{path}: no dated review')
+        if entry['decision'] == APPROVED and str(entry['review']).strip().startswith(PREPARED):
+            raise SupplementError(f'{path}: approved, but no person has reviewed it')
         if ('edits' in entry or 'upstream_sha256' in entry) and not (is_edited(entry) and _SHA256.match(str(entry.get('upstream_sha256')))):
             raise SupplementError(f'{path}: an edited file needs both edits and upstream_sha256')
         file = Path(root) / FILES / entry['decision'] / path

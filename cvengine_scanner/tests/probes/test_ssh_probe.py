@@ -187,12 +187,18 @@ class ArgvTests(unittest.TestCase):
     def test_the_checks_are_the_host_key_check_and_the_pre_auth_bypass_checks_only(self):
         names = ssh_probe.CHECKS.split(',')
         self.assertEqual(names[0], 'badkeys-blocklist')
-        self.assertEqual(set(names[1:]), set(ssh_probe.BYPASS_CHECKS) | set(ssh_probe.VULN_CHECKS))
-        for name in names:  # nothing that guesses users or passwords at length, or runs inside a session
-            self.assertFalse(name.startswith(('userenum', 'password-', 'keyboard-', 'pubkey-', 'gssapi')), name)
-            self.assertNotIn(name, ('vuln-exec-skip-auth', 'vuln-exec-skip-userauth', 'vuln-tcp-forward', 'vuln-gogs-env', 'vuln-softserve-env',
-                                    'vuln-generic-env', 'vuln-ruckus-password-escape', 'vuln-mikrotik-pubkey-bypass'))
-        self.assertEqual(set(ssh_probe.BYPASS_TITLES), set(names[1:]))
+        self.assertEqual(names[1:], list(ssh_probe.BYPASS_CHECKS))
+        for name in names:  # nothing that sends a password, runs a command, or runs inside a session
+            self.assertFalse(name.startswith(('userenum', 'password-', 'keyboard-', 'pubkey-', 'gssapi', 'vuln-')), name)
+        self.assertEqual(set(ssh_probe.BYPASS_TITLES), {*names[1:], *ssh_probe.LOGIN_CHECKS})
+
+    def test_the_checks_that_sign_in_are_a_second_list_that_the_caller_must_ask_for(self):
+        self.assertEqual(set(ssh_probe.LOGIN_CHECKS), {'vuln-sshhole', 'vuln-coreos-pam-permit', 'vuln-mikrotik-preauth-rekey', 'vuln-mikrotik-fd2-inject'})
+        self.assertFalse(set(ssh_probe.LOGIN_CHECKS) & set(self.argv()[5].split(',')))
+        allowed = ssh_probe.build_argv('sshamble', ADDRESS, 22, '/tmp/o', checks=ssh_probe.ALL_CHECKS)
+        self.assertEqual(allowed[5].split(','), ['badkeys-blocklist', *ssh_probe.BYPASS_CHECKS, *ssh_probe.LOGIN_CHECKS])
+        with self.assertRaises(ssh_probe.ArgvError):  # the default guard refuses the wider list
+            ssh_probe.check_argv(allowed)
 
     def test_any_other_checks_value_is_refused(self):
         for checks in ('', 'badkeys-blocklist', 'badkeys-blocklist,vuln-sshhole', 'all', 'userenum', None, ['badkeys-blocklist'], ssh_probe.CHECKS + ',password-any'):
