@@ -204,17 +204,21 @@ def pins(root):
 
 ALLOWLIST = 'cvengine_scanner/data/nuclei_service_allowlist.json'
 TEMPLATE_INDEX = 'cvengine_scanner/data/nuclei_template_index.json'
+READ_PAGES = 'cvengine_scanner/data/read_pages.json'
 # (the file, what it is, how to make it again): each is made for ONE nuclei-templates release
 RELEASE_DATA = ((ALLOWLIST, 'the service-port allowlist',
                  'regenerate the service-port allowlist (python3 scripts/generate_service_allowlist.py --templates <the pinned nuclei-templates> --write), review what it '
                  'keeps and leaves out, and commit it'),
                 (TEMPLATE_INDEX, 'the template index',
                  'regenerate the template index (python3 scripts/generate_template_index.py --templates <the pinned nuclei-templates> --write), review the diff of the '
-                 'verdicts, and commit it'))
+                 'verdicts, and commit it'),
+                (READ_PAGES, 'the list of pages known to be read',
+                 'regenerate the list (python3 scripts/generate_read_pages.py --templates <the pinned nuclei-templates> --judgments <web/cveFeed/data of the server> --write), '
+                 'read the pages it names as pending (the top of that script says how), and commit it here and in the server'))
 
 
 def allowlist_problem(root=ROOT):
-    """The line to print when the service-port allowlist or the template index is not the one for the pinned nuclei-templates release, else ``None``: a
+    """The line to print when the service-port allowlist, the template index or the list of pages known to be read is not the one for the pinned nuclei-templates release, else ``None``: a
     different release, or a file that is missing or unreadable (the gate fails closed, like every other pin)."""
     match = re.search(r'(?m)^ARG NUCLEI_TEMPLATES_VERSION=v?(\S+)$', read(root, 'Dockerfile'))
     if not match:

@@ -2242,7 +2242,7 @@ def _verified_template(path, text, template_sha256, approved, mode, builtin, tar
     the bytes on disk, read back, hash to it; and the text passes this Sentinel's own rules (``cvengine_scanner.checks.check_problem``: read-only,
     only the task's own target and port, and the whole-document allowlist). The built-in scanner runs with the server's own trust, as before (an
     older server sends no hash, the all-templates setting may send an installed template that is not read-only), but a hash or an answer it is
-    given is still checked. On every Sentinel a text that is no installed template and that nobody judged sends one plain page and nothing else
+    given is still checked. On every Sentinel a text that is no installed template and that nobody judged asks only for pages known to be read
     (``cvengine_scanner.request_rule``). The file is left read-only for the run.
 
     What the hash does and does not protect (review D4): it catches a check changed in transit, a task edited after the server made it (the server
@@ -2275,10 +2275,10 @@ def _verified_template(path, text, template_sha256, approved, mode, builtin, tar
         problem = checks.check_problem(on_disk)
         if problem:
             raise Refused(f'refused: {problem}'[:280])
-    # Whoever approved it, on every Sentinel: a text nobody judged sends one plain page and nothing else. An installed template, told by the sha256 of its
+    # Whoever approved it, on every Sentinel: a text nobody judged asks only for pages known to be read. An installed template, told by the sha256 of its
     # exact text, has judgments of its own (the index) and is not asked; ``check_problem`` above still is.
     if not template_index.by_sha256(checks.digest(on_disk or '')):
-        problem = request_rule.problem(on_disk)
+        problem = request_rule.problem(on_disk, targets)
         if problem:
             raise Refused(f'refused: {problem}'[:280])
     if not builtin:
