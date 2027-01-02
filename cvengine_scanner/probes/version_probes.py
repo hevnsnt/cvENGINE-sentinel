@@ -397,10 +397,27 @@ def technology_names(observations):
 
 # ----------------------------------------------------------------------------- running one probe
 
+def _counted(get, seen):
+    """``get``, noting in ``seen`` how many requests were answered and why the last other one was not. A probe with a timeout on every request finds nothing, and
+    so does one whose host answers and names no product: only this tells the two apart."""
+    seen.setdefault('answers', 0)
+
+    def counted(url, **kwargs):
+        try:
+            answer = get(url, **kwargs)
+        except (OSError, ValueError) as exc:
+            seen['unanswered'] = type(exc).__name__
+            raise
+        seen['answers'] += 1
+        return answer
+    return counted
+
+
 def run_http_probe(probe_id, base, allowed, policy=None, get=None, sleep=time.sleep, reader=None, seen=None):
     """Run one http probe against ``base`` and return its observations. Without ``get`` every request is a ``fetch`` under ``policy`` (the task's
     ``ScopePolicy``, required then); ``get(url)`` replaces that fetch (``run_batch`` and tests). Without a policy no script of another host is read.
-    ``seen``, a dict when given, receives ``first``: the host's own answer to the probe's first request (the service feature reads use it)."""
+    ``seen``, a dict when given, receives ``first``: the host's own answer to the probe's first request (the service feature reads use it), ``answers``: how many
+    of its requests any answer came to, and ``unanswered``: why the last one that got none did not (``_counted``)."""
     if get is None and policy is None:
         raise ValueError('a probe needs the task\'s scope policy')
     probe = BY_ID[probe_id]
@@ -409,6 +426,8 @@ def run_http_probe(probe_id, base, allowed, policy=None, get=None, sleep=time.sl
     script_get = None if get else (lambda url, headers=None: fetch(url, policy, allowed=allowed, sleep=sleep,
                                                                    max_bytes=js_libraries.MAX_SCRIPT_BYTES, headers=headers))
     get = get or (lambda url: fetch(url, policy, allowed=allowed, sleep=sleep, stay=not site))
+    if seen is not None:
+        get = _counted(get, seen)
     handler = probe.get('handler')
     if handler == 'wordpress':
         return wordpress_observations(_wordpress_responses(base, get, sleep))
@@ -674,7 +693,8 @@ def run_batch(target, probe=None, sleep=time.sleep, clock=time.monotonic, worker
     """Run an ``http_probe`` task: ``target['probes']`` (planned probes, see ``_entry``) under ``target['scope']`` (``policy.ScopePolicy``).
     Returns ``{'probes': [{'id', 'observations', 'error'?}], 'touched': [hosts asked], 'refused': [hosts a hop was refused for],
     'service_features': [...]}``. A probe whose host the policy refuses is not run (its
-    error says so); a probe that fails is reported with its error and no observations, never as clean. ``probe`` replaces ``http.probe_url``,
+    error says so); a probe that fails is reported with its error and no observations, never as clean, and so is one of which no request got an answer
+    (``no answer: ...``). ``probe`` replaces ``http.probe_url``,
     the network (tests): every request still goes through ``fetch``, so the policy is asked at every hop, redirects included.
 
     ``service_features`` (``cvengine_scanner.features``, ``service_reads``): what the ``headers-root`` front page answer says with no request of
@@ -718,6 +738,8 @@ def run_batch(target, probe=None, sleep=time.sleep, clock=time.monotonic, worker
                 found = run_http_probe(entry['probe'], entry['base'], entry['allowed'], policy, get=getter(entry), sleep=sleep, reader=reader,
                                        seen=seen)
                 results[entry['id']] = {'id': entry['id'], 'observations': found[:MAX_OBSERVATIONS]}
+                if not seen['answers']:  # a timeout, a refused connection, no address for the name: nothing was read, so it must not pass for an empty answer
+                    results[entry['id']]['error'] = f"no answer: {seen.get('unanswered') or 'nothing was asked'}"
             except Exception as exc:  # noqa: BLE001 - one probe failing never stops the rest; the server retries it, never records it clean
                 logger.info('probe %s on %s failed: %s', entry['probe'], host, type(exc).__name__)
                 results[entry['id']] = {'id': entry['id'], 'observations': [], 'error': f'{type(exc).__name__}: {exc}'[:200]}
